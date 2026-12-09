@@ -15,7 +15,7 @@ compatibility: >-
   Requires Node.js 18+ for scholarly search, OA full-text retrieval, BibTeX/RIS export, and PDF
   CLI/MCP tools; outbound network access required for live academic API queries.
 metadata:
-  version: "2.1.0"
+  version: "2.2.0"
   author: "SamuelEdowardo"
 ---
 
@@ -72,7 +72,7 @@ First verify the request is within scope (ideation, feasibility, academic search
 - **Single-Context Mode:** For 1–2 focused modules, 1 short paper, or draft refinement/paraphrasing, read the corresponding `./references/modules/*.md` file(s) and execute in the active conversation.
 - **Delegation Mode (3+ PDFs or multi-database sweeps):** If the host agent supports isolated subagents or parallel task runners, delegate per-paper `Lens` extraction or multi-source `Scholar` sweeps in parallel and require structured handoffs. If the host runs single-threaded without subagents, process papers sequentially by section to protect context accuracy.
 - **Deterministic CLI & MCP Tooling:** If Achlysia MCP tools (`achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`) are active on the host, call them directly. Otherwise resolve CLI paths from the directory containing this `SKILL.md`:
-  - Academic search, DOI verification, citations, OA text retrieval, and BibTeX/RIS export: `node "<skill-dir>/scripts/scholarly_search.mjs" ...`
+  - Academic search, DOI verification, citations, OA text/PDF retrieval (`--with-pdf`), and BibTeX/RIS export: `node "<skill-dir>/scripts/scholarly_search.mjs" ...`
   - PDF inspection and text extraction: run `node "<skill-dir>/scripts/pdf_inspect.mjs" "<file.pdf>"`, then read via the host agent's native PDF reader (if supported) or extract text with `node "<skill-dir>/scripts/pdf_extract.mjs" "<file.pdf>"`.
   - If outbound network access is blocked by a host sandbox, report the block honestly and ask either for network execution approval or user-provided DOIs/PDFs.
 

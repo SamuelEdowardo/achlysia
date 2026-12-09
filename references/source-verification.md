@@ -17,7 +17,7 @@ Use this reference inside **Achlysia Scholar** to query public academic APIs det
 | **bioRxiv / medRxiv** | Europe PMC preprint index (`SRC:PPR`) | Keyword-searchable life sciences & clinical preprints | `doi`, `title`, `authorString`, `pubYear`, `abstractText` |
 
 ### Polite-Pool & Rate-Limit Etiquette
-- Optionally set `ACHLYSIA_MAILTO` in the environment so `scholarly_search.mjs` passes a polite contact email to OpenAlex (`mailto=`) and Crossref `User-Agent` headers (never hardcode personal emails or API keys in skill files).
+- Optionally set `ACHLYSIA_MAILTO` in the environment so `scholarly_search.mjs` passes a polite contact email to OpenAlex (`mailto=`) and Crossref `User-Agent` headers, and optionally set `S2_API_KEY` (`SEMANTIC_SCHOLAR_API_KEY`) for dedicated Semantic Scholar quota (never hardcode personal emails or API keys in skill files).
 - Keep default `--limit` modest (`5–10` per source) and use `--timeout <ms>` (default `15000`) when endpoints respond slowly.
 
 ## 2. Deterministic Commands & Citation Export
@@ -25,7 +25,7 @@ Use this reference inside **Achlysia Scholar** to query public academic APIs det
 1. **Discovery (`search`):** Run `scholarly_search.mjs search` across relevant sources (`openalex,crossref,arxiv,europepmc,pubmed,semanticscholar,biorxiv`) with automatic DOI deduplication and `--sort relevance|citations|recent`.
 2. **DOI Audit (`verify`):** Run `scholarly_search.mjs verify --doi "<doi>"` against Crossref + OpenAlex.
 3. **Citation Chaining (`citations`):** Run `scholarly_search.mjs citations --doi "<doi>" --direction both|cited-by|references` to find newer citing papers and foundational referenced works via OpenAlex.
-4. **Open-Access Full-Text (`fetch`):** Run `scholarly_search.mjs fetch --doi "<doi>"` (or `--pmcid` / `--arxiv`) to retrieve full-text XML/HTML (`FULL_TEXT_XML` / `FULL_TEXT_HTML`) or verified abstract fallback (`ABSTRACT_ONLY`).
+4. **Open-Access Full-Text (`fetch`):** Run `scholarly_search.mjs fetch --doi "<doi>"` (or `--pmcid` / `--arxiv`, optionally with `--with-pdf`) to retrieve full-text XML/HTML/PDF (`FULL_TEXT_XML` / `FULL_TEXT_HTML` / `FULL_TEXT_PDF`) or verified abstract fallback (`ABSTRACT_ONLY`).
 5. **BibTeX / RIS Export:** Use `--format bibtex` (with automatic unique citekey deduplication) or `--format ris`.
 
 ## 3. Publication Type & Verification Status Taxonomy

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import zlib from "node:zlib";
-import { extractPdfTextFromBuffer, scoreTextReadability } from "../scripts/pdf_extract.mjs";
+import {
+  extractPdfTextFromBuffer,
+  parseToUnicodeCmap,
+  scoreTextReadability,
+} from "../scripts/pdf_extract.mjs";
 import { inspectPdfBuffer } from "../scripts/pdf_inspect.mjs";
 
 test("inspectPdfBuffer detects valid, encrypted, and invalid PDF headers", () => {
@@ -55,6 +59,95 @@ test("extractPdfTextFromBuffer extracts uncompressed, FlateDecode, hex, and page
   assert.equal(page2Only.segmentsSelected, 1);
   assert.match(page2Only.text, /Page 2 UTF16 study text!/);
   assert.doesNotMatch(page2Only.text, /Page 1 hex literal/);
+});
+
+test("parseToUnicodeCmap and extractPdfTextFromBuffer decode /ToUnicode CID font streams", () => {
+  const cmap1 = `
+/CIDInit /ProcSet findresource begin
+begincmap
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+2 beginbfchar
+<0003> <0020>
+<0004> <00660069>
+endbfchar
+2 beginbfrange
+<0010> <0014> <0041>
+<0020> <0022> [<0078> <0079> <007A>]
+endbfrange
+endcmap
+`;
+  const parsed = parseToUnicodeCmap(cmap1);
+  assert.ok(parsed);
+  assert.equal(parsed.codeHexLen, 4);
+  assert.equal(parsed.map.get("0003"), " ");
+  assert.equal(parsed.map.get("0004"), "fi");
+  assert.equal(parsed.map.get("0012"), "C");
+  assert.equal(parsed.map.get("0021"), "y");
+
+  const cmap2 = `
+begincmap
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+2 beginbfchar
+<0003> <0020>
+<0010> <005A>
+endbfchar
+endcmap
+`;
+
+  const cmap1Deflated = zlib.deflateSync(Buffer.from(cmap1, "latin1"));
+  const cmap2Deflated = zlib.deflateSync(Buffer.from(cmap2, "latin1"));
+  // /F1 decodes <0010..0014 0003 0004 0020 0021 0022 ...> -> "ABCDE fixyz ABCDE"
+  // /F2 remaps <0010> -> "Z"
+  const pageDeflated = zlib.deflateSync(
+    Buffer.from(
+      "BT /F1 12 Tf <0010001100120013001400030004002000210022000300100011001200130014> Tj /F2 12 Tf <00030010001000100010001000100010> Tj ET",
+      "latin1"
+    )
+  );
+
+  const pdfBuf = Buffer.concat([
+    Buffer.from(
+      "%PDF-1.6\n1 0 obj << /Type /Page /Resources << /Font << /F1 2 0 R /F2 4 0 R >> >> >> endobj\n" +
+        "2 0 obj << /Type /Font /Subtype /Type0 /ToUnicode 3 0 R >> endobj\n" +
+        "4 0 obj << /Type /Font /Subtype /Type0 /ToUnicode 5 0 R >> endobj\n" +
+        "3 0 obj << /Filter /FlateDecode >>\nstream\n",
+      "latin1"
+    ),
+    cmap1Deflated,
+    Buffer.from("\nendstream\nendobj\n5 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    cmap2Deflated,
+    Buffer.from("\nendstream\nendobj\n6 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    pageDeflated,
+    Buffer.from("\nendstream\nendobj\n%%EOF", "latin1"),
+  ]);
+
+  const extracted = extractPdfTextFromBuffer(pdfBuf, { filePath: "tounicode.pdf" });
+  assert.equal(extracted.extractionStatus, "extracted_ok");
+  assert.equal(extracted.toUnicodeCmapsFound, 2);
+  assert.match(extracted.text, /ABCDE fixyz ABCDE ZZZZZZZ/);
+
+  // Ensure TJ kerning spaces (-250) and stream/endstream without preceding newline work
+  // while compressed binary streams containing accidental "BT...ET" bytes are ignored
+  const kernStream = zlib.deflateSync(
+    Buffer.from(
+      "BT /F1 12 Tf [(Acti)10(v)10(e)-250(Retrie)15(v)10(al)-250(Study)]TJ ET",
+      "latin1"
+    )
+  );
+  const noNewlinePdf = Buffer.concat([
+    Buffer.from("%PDF-1.5\n1 0 obj << /Filter /DCTDecode >>\nstream\nBT \x00\x01\x02 garbage ET\nendstream\n2 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    kernStream,
+    Buffer.from("endstream\n%%EOF", "latin1"),
+  ]);
+  const kernRes = extractPdfTextFromBuffer(noNewlinePdf, { filePath: "kern.pdf" });
+  assert.equal(kernRes.extractionStatus, "extracted_ok");
+  assert.equal(kernRes.segmentsTotal, 1);
+  assert.match(kernRes.text, /Active Retrieval Study/);
+  assert.doesNotMatch(kernRes.text, /garbage/);
 });
 
 test("extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly", () => {

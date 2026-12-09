@@ -14,7 +14,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "2.1.0");
+  assert.equal(init.result.serverInfo.version, "2.2.0");
   assert.ok(init.result.capabilities.resources);
 
   const notif = await handleJsonRpcMessage({
@@ -46,6 +46,9 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
 
   const promptsRes = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 4, method: "prompts/list" });
   assert.equal(promptsRes.result.prompts.length, 7);
+
+  const oaTool = toolsRes.result.tools.find((t) => t.name === "achlysia_fetch_oa_text");
+  assert.ok(oaTool?.inputSchema?.properties?.withPdf);
 
   const forgePrompt = await handleJsonRpcMessage({
     jsonrpc: "2.0",

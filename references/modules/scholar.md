@@ -28,11 +28,11 @@ node "<skill-dir>/scripts/scholarly_search.mjs" verify --doi "10.xxxx/xxxxx"
 # Trace forward (cited-by) and backward (references) citations via OpenAlex
 node "<skill-dir>/scripts/scholarly_search.mjs" citations --doi "10.xxxx/xxxxx" --direction both --limit 5
 
-# Retrieve Open-Access full text (Europe PMC XML / arXiv HTML) or abstract fallback for Lens
-node "<skill-dir>/scripts/scholarly_search.mjs" fetch --doi "10.xxxx/xxxxx" --format markdown
+# Retrieve Open-Access full text (Europe PMC XML / arXiv HTML, plus optional --with-pdf fallback) or abstract fallback for Lens
+node "<skill-dir>/scripts/scholarly_search.mjs" fetch --doi "10.xxxx/xxxxx" --with-pdf --format markdown
 ```
 
-- **Tier 1 (Primary APIs):** OpenAlex, Crossref, arXiv, Europe PMC (automatic `core -> lite` fallback), PubMed E-utilities, Semantic Scholar, and bioRxiv/medRxiv (with HTTP 429/503 retry).
+- **Tier 1 (Primary APIs):** OpenAlex, Crossref, arXiv, Europe PMC (automatic `core -> lite` fallback), PubMed E-utilities, Semantic Scholar (reads optional `S2_API_KEY`), and bioRxiv/medRxiv (with HTTP 429/503 retry).
 - **Tier 2 (Secondary Cross-Check):** Use the host agent's web search tool (if available) only to find official publisher landing pages or confirm Open Access PDF availability when Tier 1 lacks an abstract or full-text link.
 - **Network / Sandbox Failure Protocol:** If outbound network access fails or is blocked, **STOP searching**. Never synthesize placeholder citations from memory. Inform the user clearly that live API verification failed due to network restrictions and ask either for network execution approval or user-provided DOIs/PDFs.
 

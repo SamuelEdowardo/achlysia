@@ -11,7 +11,7 @@ Achlysia adalah sistem intelijen riset dan pemikiran kritis personal yang berjal
 Achlysia menggabungkan satu master orchestrator (`achlysia`) dengan enam modul spesialisasi:
 
 1. **Forge:** Brainstorming teknologi berbasis *first-principles*, analisis anggaran, bobot kelayakan dinamis per konteks proyek, dan *Decision Gate* (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
-2. **Scholar:** Penelusuran literatur akademik lintas 7 sumber (**OpenAlex**, **Crossref**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**) dengan deduplikasi otomatis berbasis DOI, retry HTTP `429/503`, verifikasi DOI, *citation chaining*, pengambilan teks full-text Open Access (`fetch`), dan ekspor BibTeX (citekey unik)/RIS.
+2. **Scholar:** Penelusuran literatur akademik lintas 7 sumber (**OpenAlex**, **Crossref**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**) dengan deduplikasi otomatis berbasis DOI, retry HTTP `429/503`, dukungan opsional `S2_API_KEY`, verifikasi DOI, *citation chaining*, pengambilan teks full-text Open Access (`fetch` XML/HTML/opsional `--with-pdf`), dan ekspor BibTeX (citekey unik)/RIS.
 3. **Lens:** Pembacaan dan perbandingan paper lintas disiplin (AI/ML, Eksperimental/Medis, Kualitatif/Sosial, Systems, Literature Review) dengan rujukan lokasi bukti dan penanda `[NOT REPORTED IN DOCUMENT]`.
 4. **Argus:** Evaluasi pemikiran kritis dengan *Steelmanning*, pemisahan fakta vs asumsi, *Pre-Mortem Analysis*, dan *Confidence Calibration* (`HIGH` / `MEDIUM` / `LOW`).
 5. **Enchant:** Audit diagnostik dan penyempurnaan struktur, kejelasan, serta ketajaman draf ide, proposal, maupun naskah tanpa mengarang bukti (`[NEEDS SOURCE / DATA]`).
@@ -23,12 +23,12 @@ Achlysia menggabungkan satu master orchestrator (`achlysia`) dengan enam modul s
 
 ```text
 achlysia/
-├── SKILL.md                          # Master Orchestrator (agentskills.io v2.1.0)
+├── SKILL.md                          # Master Orchestrator (agentskills.io v2.2.0)
 ├── package.json                      # Metadata, npm scripts, & zero-dep CLI bins
 ├── scripts/
-│   ├── scholarly_search.mjs          # CLI & library: 7 sumber, dedup, verify, citations, fetch OA, BibTeX/RIS
+│   ├── scholarly_search.mjs          # CLI & library: 7 sumber, dedup, verify, citations, fetch OA (XML/HTML/PDF), BibTeX/RIS
 │   ├── pdf_inspect.mjs               # Inspeksi struktur, enkripsi & jumlah halaman PDF
-│   ├── pdf_extract.mjs               # Ekstraksi teks PDF (pdftotext / pure-Node zlib literal+hex & --pages)
+│   ├── pdf_extract.mjs               # Ekstraksi teks PDF (pdftotext / pure-Node zlib + hex + /ToUnicode CMap & --pages)
 │   ├── mcp_server.mjs                # MCP Server (stdio JSON-RPC 2.0: 6 tools, 11 resources, 7 prompts)
 │   └── build_adapters.mjs            # Generator & drift-checker untuk adapters/ mandiri
 ├── adapters/
@@ -62,7 +62,7 @@ achlysia/
 ## Prasyarat
 
 - **Node.js 18+** (diperlukan untuk skrip CLI, MCP server, adapter generator, dan `npm test`, tanpa perlu `npm install`).
-- **Opsional:** `pdftotext` (Poppler) meningkatkan akurasi ekstraksi PDF lokal pada agent tanpa pembaca PDF biner native (otomatis fallback ke ekstraktor `zlib` bawaan Node.js yang mendukung string literal, hex `<...>`, UTF-16BE, dan `--pages`).
+- **Opsional:** `pdftotext` (Poppler) meningkatkan akurasi ekstraksi PDF lokal pada agent tanpa pembaca PDF biner native (otomatis fallback ke ekstraktor `zlib` bawaan Node.js yang mendukung string literal, hex `<...>`, UTF-16BE, `/ToUnicode` CMap dasar, dan `--pages`).
 - Akses jaringan keluar dibutuhkan hanya untuk query/verifikasi API akademik di **Scholar**.
 
 ---
@@ -119,17 +119,17 @@ npm run adapters:check
 # Cari paper lintas sumber (otomatis terdeduplikasi berdasarkan DOI) lalu ekspor BibTeX
 node scripts/scholarly_search.mjs search --query "retrieval augmented generation" --sources openalex,crossref,arxiv,pubmed,semanticscholar --limit 3 --format bibtex
 
-# Verifikasi DOI, telusuri sitasi, dan ambil full-text Open Access (Europe PMC XML / arXiv HTML)
+# Verifikasi DOI, telusuri sitasi, dan ambil full-text Open Access (Europe PMC XML / arXiv HTML / opsional --with-pdf)
 node scripts/scholarly_search.mjs verify --doi "10.1038/s41586-021-03819-2" --format markdown
 node scripts/scholarly_search.mjs citations --doi "10.1038/s41586-021-03819-2" --direction both --limit 3 --format markdown
-node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --format markdown
+node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --format markdown
 
 # Inspeksi & ekstraksi teks PDF lokal (mendukung --pages pada pure-JS maupun pdftotext)
 node scripts/pdf_inspect.mjs "./paper.pdf"
 node scripts/pdf_extract.mjs "./paper.pdf" --pages 1-5 --format text
 ```
 
-Opsional: set `ACHLYSIA_MAILTO=email@anda.com` untuk jalur polite-pool OpenAlex/Crossref.
+Opsional: set `ACHLYSIA_MAILTO=email@anda.com` untuk jalur polite-pool OpenAlex/Crossref dan `S2_API_KEY` untuk kuota API Semantic Scholar yang lebih tinggi.
 
 ---
 

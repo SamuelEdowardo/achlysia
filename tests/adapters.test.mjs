@@ -21,6 +21,9 @@ test("Portable adapters contain zero broken relative links and stay within size 
     "adapters/SYSTEM_PROMPT.md",
   ];
   const relLinkRe = /\[[^\]]+\]\(\.\.?\/[^)]+\)/;
+  const relPathRe = /\.\.?\/references\//;
+  const orphanModuleRefRe =
+    /(?:\((?:forge|scholar|lens|argus|enchant|paraphrasing)\.md\)|`\.\/references\/modules\/\*\.md`|containing this `SKILL\.md`)/;
 
   for (const rel of adapterFiles) {
     const abs = path.join(ROOT, rel);
@@ -29,6 +32,16 @@ test("Portable adapters contain zero broken relative links and stay within size 
       content,
       relLinkRe,
       `Portable adapter ${rel} must be self-contained without relative links`
+    );
+    assert.doesNotMatch(
+      content,
+      relPathRe,
+      `Portable adapter ${rel} must not contain raw relative reference paths`
+    );
+    assert.doesNotMatch(
+      content,
+      orphanModuleRefRe,
+      `Portable adapter ${rel} must not instruct agents to look up external module files`
     );
   }
 

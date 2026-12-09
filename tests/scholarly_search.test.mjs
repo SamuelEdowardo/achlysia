@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import zlib from "node:zlib";
 import {
   decodeXmlEntities,
   deduplicateResults,
   extractTextFromEuropePmcXml,
+  extractTextFromHtml,
   fetchOaText,
   fetchWithTimeout,
   formatArxivQuery,
@@ -88,6 +90,7 @@ test("parseArgs parses fetch, citations, sort, timeout, no-dedupe, and formats",
     "fetch",
     "--pmcid",
     "PMC999999",
+    "--with-pdf",
     "--max-chars",
     "4000",
     "--format",
@@ -95,6 +98,7 @@ test("parseArgs parses fetch, citations, sort, timeout, no-dedupe, and formats",
   ]);
   assert.equal(fetchParsed.command, "fetch");
   assert.equal(fetchParsed.opts.pmcid, "PMC999999");
+  assert.equal(fetchParsed.opts.withPdf, true);
   assert.equal(fetchParsed.opts.maxChars, 4000);
   assert.equal(fetchParsed.opts.format, "text");
 
@@ -291,12 +295,90 @@ test("toBibtex deduplicates colliding keys, toRis and toMarkdown work cleanly", 
   );
 });
 
-test("Mocked HTTP fetch verifies retry 429, Europe PMC fallback, searchPapers, verifyDoi, citations, and fetchOaText", async () => {
-  const originalFetch = globalThis.fetch;
-  let retryCalls = 0;
+test("extractTextFromHtml isolates article content and drops hidden modals", () => {
+  const html = `
+    <html>
+      <body>
+        <header><p>Site Header Navigation</p></header>
+        <div class="modal-body">
+          <p id="selectedTextModalDescription" hidden>Content selection saved. Describe the issue below:</p>
+        </div>
+        <article class="ltx_document">
+          <h1>Active Retrieval Augmented Generation</h1>
+          <p>Iterative forward-looking active retrieval reduces hallucination across long-form generation benchmarks significantly.</p>
+          <p aria-hidden="true">Screen-reader hidden noise</p>
+          <h2>Methodology</h2>
+          <p>Experiments evaluate multi-hop QA, commonsense reasoning, and biography generation with repeatable retrieval triggers.</p>
+        </article>
+      </body>
+    </html>
+  `;
+  const text = extractTextFromHtml(html);
+  assert.match(text, /## Active Retrieval Augmented Generation/);
+  assert.match(text, /Iterative forward-looking active retrieval/);
+  assert.doesNotMatch(text, /Content selection saved/);
+  assert.doesNotMatch(text, /Site Header Navigation/);
+  assert.doesNotMatch(text, /Screen-reader hidden noise/);
+});
 
-  globalThis.fetch = async (url) => {
+test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe PMC fallback, searchPapers, verifyDoi, citations, and fetchOaText", async () => {
+  const originalFetch = globalThis.fetch;
+  const prevS2Key = process.env.S2_API_KEY;
+  process.env.S2_API_KEY = "test-s2-secret";
+  let retryCalls = 0;
+  let capturedS2Key = null;
+
+  const samplePdfStream = zlib.deflateSync(
+    Buffer.from(
+      "BT /F1 12 Tf (Open access PDF fallback methodology with 120 clinical samples.) Tj ET",
+      "latin1"
+    )
+  );
+  const sampleOaPdf = Buffer.concat([
+    Buffer.from("%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n2 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    samplePdfStream,
+    Buffer.from("\nendstream\nendobj\n%%EOF", "latin1"),
+  ]);
+
+  globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
+    if (u.includes("api.semanticscholar.org")) {
+      capturedS2Key = init?.headers?.["x-api-key"] || null;
+      return new Response(
+        JSON.stringify({
+          data: [
+            {
+              title: "S2 Keyed Paper",
+              year: 2025,
+              venue: "ICLR",
+              authors: [{ name: "Ada Lovelace" }],
+              externalIds: { DOI: "10.5555/s2keyed" },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Fpdfonly")) {
+      return new Response(
+        JSON.stringify({
+          id: "https://openalex.org/W777",
+          title: "PDF Only Open Access Study",
+          publication_year: 2025,
+          type: "article",
+          doi: "https://doi.org/10.1000/pdfonly",
+          best_oa_location: { pdf_url: "https://example.org/pdfonly.pdf" },
+          abstract_inverted_index: { Short: [0], fallback: [1], abstract: [2] },
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("example.org/pdfonly.pdf")) {
+      return new Response(sampleOaPdf, {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      });
+    }
     if (u.includes("mock-retry-429")) {
       retryCalls++;
       if (retryCalls === 1) {
@@ -356,6 +438,9 @@ test("Mocked HTTP fetch verifies retry 429, Europe PMC fallback, searchPapers, v
         }),
         { status: 200 }
       );
+    }
+    if (u.includes("europepmc/webservices/rest/search") && u.includes("pdfonly")) {
+      return new Response(JSON.stringify({ resultList: { result: [] } }), { status: 200 });
     }
     if (u.includes("europepmc/webservices/rest/search") && u.includes("resultType=core")) {
       return new Response("Timeout", { status: 504, statusText: "Gateway Timeout" });
@@ -436,7 +521,25 @@ test("Mocked HTTP fetch verifies retry 429, Europe PMC fallback, searchPapers, v
     assert.equal(oaRes.scope, "FULL_TEXT_XML");
     assert.match(oaRes.text, /## Introduction/);
     assert.match(oaRes.text, /Full XML text body retrieved cleanly/);
+
+    const s2Search = await searchPapers({
+      query: "s2 keyed",
+      sources: ["semanticscholar"],
+      limit: 1,
+    });
+    assert.equal(capturedS2Key, "test-s2-secret");
+    assert.equal(s2Search.results[0].doi, "10.5555/s2keyed");
+
+    const pdfFallbackRes = await fetchOaText({
+      doi: "10.1000/pdfonly",
+      withPdf: true,
+      maxChars: 1000,
+    });
+    assert.equal(pdfFallbackRes.scope, "FULL_TEXT_PDF");
+    assert.match(pdfFallbackRes.text, /Open access PDF fallback methodology with 120 clinical samples/);
   } finally {
     globalThis.fetch = originalFetch;
+    if (prevS2Key === undefined) delete process.env.S2_API_KEY;
+    else process.env.S2_API_KEY = prevS2Key;
   }
 });

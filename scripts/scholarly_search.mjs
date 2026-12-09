@@ -1,23 +1,25 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v2.1.0 — Deterministic Academic Search, Cross-Source Deduplication,
- * DOI Verification, Citation Chaining, Open-Access Text Retrieval, and BibTeX/RIS Export.
+ * Achlysia Scholar v2.2.0 — Deterministic Academic Search, Cross-Source Deduplication,
+ * DOI Verification, Citation Chaining, Open-Access Text Retrieval (XML/HTML/PDF), and BibTeX/RIS Export.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
  */
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { extractPdfTextFromBuffer } from "./pdf_extract.mjs";
 
 const DEFAULT_TIMEOUT_MS = 15000;
+const MAX_OA_PDF_BYTES = 15 * 1024 * 1024;
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/2.1.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/2.2.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v2.1.0 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v2.2.0 (Node.js zero-dependency)
 
 Commands:
   search     Search open scholarly APIs (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv)
@@ -53,12 +55,14 @@ Fetch Options:
   --doi <doi>             DOI to resolve via OpenAlex/Europe PMC/arXiv
   --pmcid <PMCID>         Europe PMC identifier (e.g. PMC8247123)
   --arxiv <id>            arXiv identifier (e.g. 2305.06983)
+  --with-pdf              Download & extract OA PDF fallback if XML/HTML is unavailable
   --max-chars <n>         Max extracted characters, 500-200000 (default: 30000)
   --timeout <ms>          Request timeout in ms (default: 15000)
   --format <fmt>          json | text | markdown (default: json)
 
 Environment:
   ACHLYSIA_MAILTO         Optional contact email for OpenAlex/Crossref polite pool
+  S2_API_KEY              Optional Semantic Scholar API key (x-api-key) for higher rate limits
 `);
 }
 
@@ -75,6 +79,7 @@ export function parseArgs(argv) {
     dedupe: true,
     sort: "relevance",
     direction: "both",
+    withPdf: false,
     maxChars: 30000,
     timeoutMs: DEFAULT_TIMEOUT_MS,
     format: "json",
@@ -153,6 +158,9 @@ export function parseArgs(argv) {
       case "--no-dedupe":
         opts.dedupe = false;
         break;
+      case "--with-pdf":
+        opts.withPdf = true;
+        break;
       case "--format": {
         const fmt = (next || "json").toLowerCase();
         if (!["json", "markdown", "bibtex", "ris", "text"].includes(fmt)) {
@@ -195,7 +203,8 @@ export async function fetchWithTimeout(
   accept,
   asJson,
   timeoutMs = DEFAULT_TIMEOUT_MS,
-  maxRetries = 2
+  maxRetries = 2,
+  extraHeaders = {}
 ) {
   let lastError;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -206,6 +215,7 @@ export async function fetchWithTimeout(
         headers: {
           "User-Agent": getUserAgent(),
           Accept: accept,
+          ...extraHeaders,
         },
         signal: controller.signal,
       });
@@ -232,12 +242,49 @@ export async function fetchWithTimeout(
   throw lastError;
 }
 
-function fetchJson(url, timeoutMs) {
-  return fetchWithTimeout(url, "application/json", true, timeoutMs);
+function fetchJson(url, timeoutMs, extraHeaders = {}) {
+  return fetchWithTimeout(url, "application/json", true, timeoutMs, 2, extraHeaders);
 }
 
 function fetchText(url, timeoutMs, accept = "application/atom+xml, application/xml, text/xml") {
   return fetchWithTimeout(url, accept, false, timeoutMs);
+}
+
+async function fetchPdfBuffer(url, timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = MAX_OA_PDF_BYTES) {
+  const parsedUrl = new URL(url);
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new Error(`Unsupported PDF URL protocol: ${parsedUrl.protocol}`);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
+  try {
+    const res = await fetch(parsedUrl.toString(), {
+      headers: {
+        "User-Agent": getUserAgent(),
+        Accept: "application/pdf, application/octet-stream",
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    }
+    const contentLength = Number.parseInt(res.headers?.get?.("content-length") || "0", 10);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      throw new Error(`PDF exceeds max allowed size (${contentLength} bytes)`);
+    }
+    const contentType = (res.headers?.get?.("content-type") || "").toLowerCase();
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) {
+      throw new Error(`PDF exceeds max allowed size (${buf.length} bytes)`);
+    }
+    const hasMagicHeader = buf.subarray(0, 5).toString("latin1") === "%PDF-";
+    if (!hasMagicHeader && !contentType.includes("pdf")) {
+      throw new Error(`Response from ${parsedUrl.hostname} is not a valid PDF document`);
+    }
+    return buf;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function reconstructOpenAlexAbstract(invertedIndex) {
@@ -698,9 +745,12 @@ async function searchSemanticScholar(opts) {
   if (opts.oaOnly) {
     params.set("openAccessPdf", "");
   }
+  const s2Key = process.env.S2_API_KEY || process.env.SEMANTIC_SCHOLAR_API_KEY;
+  const headers = s2Key ? { "x-api-key": s2Key.trim() } : {};
   const data = await fetchJson(
     `https://api.semanticscholar.org/graph/v1/paper/search?${params.toString()}`,
-    opts.timeoutMs
+    opts.timeoutMs,
+    headers
   );
   return (data.data || []).map(mapSemanticScholarPaper);
 }
@@ -911,26 +961,54 @@ export function extractTextFromEuropePmcXml(xml) {
   return parts.join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function extractTextFromHtml(html) {
-  const withoutScripts = String(html || "")
-    .replace(/<(script|style|nav|header|footer|aside)[\s\S]*?<\/\1>/gi, " ");
+function extractBlocksFromHtmlFragment(fragment) {
+  const cleaned = String(fragment || "").replace(
+    /<(script|style|noscript|template|dialog|form|nav|header|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi,
+    " "
+  );
   const blocks = [];
-  for (const m of withoutScripts.matchAll(/<(h[1-4]|p|li)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)) {
+  for (const m of cleaned.matchAll(/<(h[1-4]|p|li)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi)) {
     const tag = m[1].toLowerCase();
-    const txt = decodeXmlEntities(m[2].replace(/<[^>]+>/g, " "));
+    const attrs = m[2] || "";
+    if (
+      /\bhidden\b/i.test(attrs) ||
+      /\baria-hidden\s*=\s*["']?true["']?/i.test(attrs) ||
+      /\bclass\s*=\s*["'][^"']*\b(?:sr-only|modal|modal-body|ltx_page_navbar|ltx_page_footer)\b/i.test(
+        attrs
+      )
+    ) {
+      continue;
+    }
+    const txt = decodeXmlEntities(m[3].replace(/<[^>]+>/g, " "));
     if (!txt || txt.length < 3) continue;
     blocks.push(tag.startsWith("h") ? `\n## ${txt}\n` : txt);
   }
   return blocks.join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+export function extractTextFromHtml(html) {
+  const raw = String(html || "");
+  for (const containerRe of [
+    /<article\b[^>]*>([\s\S]*)<\/article>/i,
+    /<main\b[^>]*>([\s\S]*)<\/main>/i,
+  ]) {
+    const match = raw.match(containerRe);
+    if (match) {
+      const containerText = extractBlocksFromHtmlFragment(match[1]);
+      if (containerText.length >= 200) return containerText;
+    }
+  }
+  return extractBlocksFromHtmlFragment(raw);
+}
+
 /**
- * Retrieve open-access full text from Europe PMC XML or arXiv HTML,
- * falling back transparently to verified abstract metadata.
+ * Retrieve open-access full text from Europe PMC XML, arXiv HTML,
+ * or (when withPdf is enabled) OA PDF download + extraction, falling back to verified abstract.
  */
 export async function fetchOaText(rawOpts) {
   const opts = {
     maxChars: 30000,
+    withPdf: false,
     timeoutMs: DEFAULT_TIMEOUT_MS,
     ...rawOpts,
   };
@@ -1035,15 +1113,50 @@ export async function fetchOaText(rawOpts) {
     }
   }
 
+  let pdfFallbackNote = null;
+  const candidatePdfUrl =
+    opts.pdfUrl ||
+    metadata?.oaPdfUrl ||
+    (arxivId ? `https://arxiv.org/pdf/${arxivId}` : null) ||
+    (pmcid ? `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${pmcid}&blobtype=pdf` : null);
+
+  if (opts.withPdf && candidatePdfUrl) {
+    try {
+      const pdfBuf = await fetchPdfBuffer(candidatePdfUrl, timeoutMs);
+      const extracted = extractPdfTextFromBuffer(pdfBuf, {
+        filePath: candidatePdfUrl,
+        maxChars,
+      });
+      if (extracted.extractionStatus === "extracted_ok" && extracted.text.length >= 50) {
+        return {
+          doi: doi || metadata?.doi || null,
+          pmcid,
+          arxivId,
+          title: metadata?.title || null,
+          oaPdfUrl: candidatePdfUrl,
+          scope: "FULL_TEXT_PDF",
+          pdfBackend: extracted.backend,
+          toUnicodeCmapsFound: extracted.toUnicodeCmapsFound,
+          truncated: extracted.truncated,
+          text: extracted.text,
+        };
+      }
+      pdfFallbackNote = `PDF extracted status: ${extracted.extractionStatus} (${extracted.recommendedAction})`;
+    } catch (err) {
+      pdfFallbackNote = `OA PDF fetch failed: ${err?.message || String(err)}`;
+    }
+  }
+
   const fallbackText = metadata?.abstract || "";
   return {
     doi: doi || metadata?.doi || null,
     pmcid,
     arxivId,
     title: metadata?.title || null,
-    oaPdfUrl: metadata?.oaPdfUrl || null,
+    oaPdfUrl: candidatePdfUrl,
     scope: fallbackText ? "ABSTRACT_ONLY" : "UNAVAILABLE",
     truncated: fallbackText.length > maxChars,
+    ...(pdfFallbackNote ? { pdfFallbackNote } : {}),
     text: fallbackText.slice(0, maxChars),
   };
 }
@@ -1161,14 +1274,17 @@ function formatTableRows(items) {
 
 export function toMarkdown(payload) {
   if ("scope" in payload && "text" in payload) {
-    return [
+    const lines = [
       `### Open-Access Retrieval (${payload.scope})`,
       `- **Title:** ${payload.title || "[N/A]"}`,
       `- **Identifier:** ${payload.doi || payload.pmcid || payload.arxivId || "N/A"}`,
       `- **OA PDF:** ${payload.oaPdfUrl || "None reported"}`,
-      "",
-      payload.text || "[NO EXTRACTABLE TEXT AVAILABLE]",
-    ].join("\n");
+    ];
+    if (payload.pdfFallbackNote) {
+      lines.push(`- **PDF Fallback Note:** ${payload.pdfFallbackNote}`);
+    }
+    lines.push("", payload.text || "[NO EXTRACTABLE TEXT AVAILABLE]");
+    return lines.join("\n");
   }
 
   if ("seed" in payload) {

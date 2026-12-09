@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v2.1.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
- * Exposes Achlysia Scholar & Lens deterministic tools (including Open-Access full-text retrieval),
+ * Achlysia MCP Server v2.2.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Exposes Achlysia Scholar & Lens deterministic tools (including Open-Access full-text XML/HTML/PDF retrieval),
  * reference docs as MCP Resources, and 7 module prompts to any MCP client.
  */
 
@@ -20,7 +20,8 @@ import {
 } from "./scholarly_search.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SERVER_INFO = { name: "achlysia-mcp", version: "2.1.0" };
+const SERVER_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+const SERVER_INFO = { name: "achlysia-mcp", version: SERVER_VERSION };
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 export const TOOLS = [
@@ -110,13 +111,17 @@ export const TOOLS = [
   {
     name: "achlysia_fetch_oa_text",
     description:
-      "Retrieve open-access full text from Europe PMC XML or arXiv HTML (or verified abstract fallback) to bridge Scholar and Lens.",
+      "Retrieve open-access full text from Europe PMC XML, arXiv HTML, or optional OA PDF fallback (withPdf: true) to bridge Scholar and Lens.",
     inputSchema: {
       type: "object",
       properties: {
         doi: { type: "string", description: "DOI to resolve via OpenAlex/Europe PMC/arXiv." },
         pmcid: { type: "string", description: "Europe PMC ID (e.g. 'PMC8247123')." },
         arxivId: { type: "string", description: "arXiv ID (e.g. '2305.06983')." },
+        withPdf: {
+          type: "boolean",
+          description: "Download & extract OA PDF as fallback when XML/HTML is unavailable (default: false).",
+        },
         maxChars: { type: "integer", minimum: 500, maximum: 200000, description: "Max characters." },
         format: {
           type: "string",
@@ -216,6 +221,7 @@ const TOOL_HANDLERS = {
       doi: args.doi,
       pmcid: args.pmcid,
       arxivId: args.arxivId,
+      withPdf: Boolean(args.withPdf),
       maxChars: args.maxChars ?? 30000,
     });
     return formatPayload(result, args.format || "markdown");
@@ -366,7 +372,7 @@ const isDirectRun =
 if (isDirectRun) {
   if (process.argv.includes("--help") || process.argv.includes("-h")) {
     console.log(
-      "Achlysia MCP Server v2.1.0 (stdio JSON-RPC 2.0)\nRun via an MCP client with: node scripts/mcp_server.mjs"
+      `Achlysia MCP Server v${SERVER_VERSION} (stdio JSON-RPC 2.0)\nRun via an MCP client with: node scripts/mcp_server.mjs`
     );
   } else {
     startStdioServer();
