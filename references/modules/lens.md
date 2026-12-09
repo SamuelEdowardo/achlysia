@@ -7,10 +7,10 @@ Extract, structure, compare, and identify research gaps strictly grounded in the
 ### 1. Input Inspection & Preprocessing
 Determine input type: local PDF, Open Access URL/DOI text, abstract only, or multiple papers.
 
-- **Open-Access Papers via DOI / PMCID / arXiv:** Run `node "<skill-dir>/scripts/scholarly_search.mjs" fetch --doi "<doi>" --with-pdf --format text` (or MCP `achlysia_fetch_oa_text`) to retrieve full-text XML/HTML/PDF directly when available.
+- **Open-Access Papers via DOI / PMCID / arXiv:** Run `node "<skill-dir>/scripts/scholarly_search.mjs" fetch --doi "<doi>" --with-pdf --section methods --format text` (or MCP `achlysia_fetch_oa_text`) to retrieve full-text XML/HTML/PDF directly when available, slicing targeted sections when long.
 - **Local PDFs:**
   1. First run `node "<skill-dir>/scripts/pdf_inspect.mjs" "<pdf-path>"` (or MCP `achlysia_inspect_pdf`) to inspect file validity, size, estimated page count, encryption, and text likelihood.
-  2. Read the PDF using the **host agent's native PDF reader** if supported; otherwise run `node "<skill-dir>/scripts/pdf_extract.mjs" "<pdf-path>"` (or MCP `achlysia_extract_pdf`), which supports `pdftotext` when installed or pure-Node `zlib` extraction with literal strings, hex strings, basic `/ToUnicode` CMaps, and `--pages <start-end>`.
+  2. Read the PDF using the **host agent's native PDF reader** if supported; otherwise run `node "<skill-dir>/scripts/pdf_extract.mjs" "<pdf-path>"` (or MCP `achlysia_extract_pdf`), which supports `pdftotext` when installed or pure-Node `zlib` extraction with literal/hex strings, basic `/ToUnicode` CMaps, `--pages <start-end>`, and `--section <name>` slicing.
 - **Scanned / Unreadable PDFs:** If both native reading and `pdf_extract.mjs` report encrypted content, unreadable font encoding, or an image-only scan without OCR, state that limitation immediately instead of reconstructing content from memory.
 - **Batch / Long Papers (>= 3 papers or > 15 pages each):** If the host agent supports isolated subagents or parallel task runners, delegate per-paper extraction in parallel returning the structured schema below; otherwise process papers sequentially by section to preserve accuracy.
 

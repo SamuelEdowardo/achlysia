@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v2.2.0 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v2.3.0 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
- *      supporting (...) literal strings, <HEX> strings (ASCII & UTF-16BE), and
- *      basic /ToUnicode CMap tables (beginbfchar / beginbfrange).
+ *      supporting (...) literal strings, <HEX> strings (ASCII & UTF-16BE),
+ *      basic /ToUnicode CMap tables (beginbfchar / beginbfrange), and --section slicing.
  *   3. Measures readability ratio honestly; if custom font encodings or scans prevent
  *      clean text recovery, reports `needs_host_pdf_reader_or_ocr` instead of noise.
  */
@@ -18,13 +18,14 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v2.2.0
+  console.log(`Achlysia Lens PDF Text Extractor v2.3.0
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
 
 Options:
   --pages <start-end>   Page/stream range (e.g. 1-5 or 2)
+  --section <name>      Extract a matching section (e.g. abstract, methods, results, conclusion)
   --max-chars <n>       Maximum characters to return (default: 30000)
   --format <fmt>        json | text (default: json)
   --pure-js             Skip external pdftotext and use built-in Node zlib fallback
@@ -38,6 +39,7 @@ export function parseExtractArgs(argv) {
   }
   const opts = {
     filePath: null,
+    section: null,
     maxChars: 30000,
     format: "json",
     pureJs: false,
@@ -46,6 +48,8 @@ export function parseExtractArgs(argv) {
     const a = args[i];
     if (a === "--pages") {
       opts.pages = args[++i];
+    } else if (a === "--section") {
+      opts.section = args[++i];
     } else if (a === "--max-chars") {
       opts.maxChars = Math.max(500, Math.min(200000, Number.parseInt(args[++i], 10) || 30000));
     } else if (a === "--format") {
@@ -335,12 +339,16 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
       } else {
         i++;
       }
+    } else if (block.slice(i, i + 2) === "T*") {
+      chunks.push("\n");
+      i += 2;
     } else if (
-      block.slice(i, i + 2) === "T*" ||
-      block.slice(i, i + 2) === "TD" ||
-      block.slice(i, i + 2) === "Td"
+      (block.slice(i, i + 2) === "TD" || block.slice(i, i + 2) === "Td") &&
+      (i + 2 >= block.length || /[\s/<([\])]/.test(block[i + 2]))
     ) {
-      chunks.push(" ");
+      const coords = block.slice(Math.max(0, i - 32), i).match(/(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*$/);
+      const dy = coords ? Math.abs(Number.parseFloat(coords[2])) : 0;
+      chunks.push(dy >= 5 ? "\n" : " ");
       i += 2;
     } else {
       i++;
@@ -368,8 +376,138 @@ export function scoreTextReadability(text) {
   };
 }
 
-export function extractPdfTextFromBuffer(buf, opts = {}) {
+const SECTION_ALIASES = {
+  abstract: ["abstract", "abstrak", "ringkasan"],
+  introduction: ["introduction", "pendahuluan", "background", "latar belakang"],
+  related: ["related work", "literature review", "tinjauan pustaka", "kajian pustaka"],
+  methods: ["method", "methods", "methodology", "metode", "metodologi", "materials and methods", "experimental setup"],
+  results: ["result", "results", "findings", "experiments", "evaluation", "hasil"],
+  discussion: ["discussion", "pembahasan", "analysis"],
+  conclusion: ["conclusion", "conclusions", "kesimpulan", "simpulan"],
+  references: ["reference", "references", "bibliography", "daftar pustaka"],
+};
+
+const KNOWN_HEADING_RE =
+  /^(?:##+\s*)?(?:(?:[1-9]\d*(?:\.\d+)?|[IVX]+)\s*\.?\s+)?(Abstract|Abstrak|Introduction|Pendahuluan|Background|Latar\s+Belakang|Related\s+Work|Literature\s+Review|Tinjauan\s+Pustaka|Kajian\s+Pustaka|Methodology|Methods|Metode(?:\s+Penelitian)?|Metodologi|Materials\s+and\s+Methods|Experimental\s+Setup|Experiments|Evaluation|Results|Findings|Hasil(?:\s+dan\s+Pembahasan)?|Discussion|Pembahasan|Limitations|Conclusion|Conclusions|Simpulan|Kesimpulan|References|Bibliography|Daftar\s+Pustaka|Appendix)\b(?:\s*[:.\-]\s*|\s*$)/gim;
+
+const MARKDOWN_HEADING_RE = /^##+\s+([^\n]{2,90})$/gm;
+
+/**
+ * Detect structural paper section boundaries across PDF, HTML, or XML full text.
+ */
+export function detectTextSections(rawText) {
+  const src = String(rawText || "");
+  if (!src) return [];
+  const hits = new Map();
+
+  for (const re of [MARKDOWN_HEADING_RE, KNOWN_HEADING_RE]) {
+    re.lastIndex = 0;
+    for (const m of src.matchAll(re)) {
+      const idx = m.index ?? 0;
+      const linePrefix = src.slice(Math.max(0, src.lastIndexOf("\n", idx - 1) + 1), idx);
+      if (linePrefix.trim().length > 0) continue;
+      const rawLineEnd = src.indexOf("\n", idx);
+      const fullLine = (rawLineEnd === -1 ? src.slice(idx) : src.slice(idx, rawLineEnd))
+        .replace(/^##+\s*/, "")
+        .trim();
+      if (!fullLine || fullLine.length > 90) continue;
+      if (!hits.has(idx)) {
+        hits.set(idx, {
+          heading: fullLine,
+          normalized: fullLine.toLowerCase(),
+          startChar: idx,
+        });
+      }
+    }
+  }
+
+  const ordered = [...hits.values()].sort((a, b) => a.startChar - b.startChar);
+  return ordered.map((item, i) => ({
+    ...item,
+    endChar: i + 1 < ordered.length ? ordered[i + 1].startChar : src.length,
+  }));
+}
+
+/**
+ * Extract only the requested section (if matched), plus available heading outline.
+ */
+export function sliceTextBySection(fullText, sectionQuery, maxChars = 30000) {
+  const src = String(fullText || "").trim();
+  const sections = detectTextSections(src);
+  const headings = sections.map((s) => s.heading);
+
+  if (!sectionQuery) {
+    return {
+      sectionsDetected: headings,
+      sectionRequested: null,
+      sectionMatched: null,
+      truncated: src.length > maxChars,
+      text: src.slice(0, maxChars),
+    };
+  }
+
+  const q = String(sectionQuery).trim().toLowerCase();
+  const terms = new Set([q]);
+  for (const [canon, aliasList] of Object.entries(SECTION_ALIASES)) {
+    if (canon === q || aliasList.some((a) => a.includes(q) || q.includes(a))) {
+      for (const a of aliasList) terms.add(a);
+    }
+  }
+
+  const matchIdx = sections.findIndex((s) =>
+    [...terms].some((t) => s.normalized.includes(t))
+  );
+  if (matchIdx === -1) {
+    return {
+      sectionsDetected: headings,
+      sectionRequested: sectionQuery,
+      sectionMatched: null,
+      truncated: src.length > maxChars,
+      text: src.slice(0, maxChars),
+    };
+  }
+
+  const target = sections[matchIdx];
+  const sliced = src.slice(target.startChar, target.endChar).trim();
+  return {
+    sectionsDetected: headings,
+    sectionRequested: sectionQuery,
+    sectionMatched: target.heading,
+    truncated: sliced.length > maxChars,
+    text: sliced.slice(0, maxChars),
+  };
+}
+
+function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
   const maxChars = opts.maxChars ?? 30000;
+  const readability = scoreTextReadability(rawText);
+  const readable = readability.meaningfulChars >= 20 && readability.ratio >= 0.7;
+  const sliced = readable
+    ? sliceTextBySection(rawText, opts.section, maxChars)
+    : {
+        sectionsDetected: [],
+        sectionRequested: opts.section || null,
+        sectionMatched: null,
+        truncated: false,
+        text: "",
+      };
+
+  return {
+    ...info,
+    backend,
+    ...extraMeta,
+    pagesRequested: opts.pages || null,
+    sectionsDetected: sliced.sectionsDetected,
+    sectionRequested: sliced.sectionRequested,
+    sectionMatched: sliced.sectionMatched,
+    extractionStatus: readable ? "extracted_ok" : "needs_host_pdf_reader_or_ocr",
+    readability,
+    truncated: sliced.truncated,
+    text: sliced.text,
+  };
+}
+
+export function extractPdfTextFromBuffer(buf, opts = {}) {
   const info = inspectPdfBuffer(buf, opts.filePath || "<buffer>");
   if (!info.isValidPdfHeader) {
     return {
@@ -477,23 +615,17 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  const readability = scoreTextReadability(rawText);
-  const readable = readability.meaningfulChars >= 20 && readability.ratio >= 0.7;
-  const truncated = rawText.length > maxChars;
-  const text = readable ? rawText.slice(0, maxChars) : "";
-
-  return {
-    ...info,
-    backend: "pure-js-zlib",
-    pagesRequested: opts.pages || null,
-    segmentsTotal: pageSegments.length,
-    segmentsSelected: selectedSegments.length,
-    toUnicodeCmapsFound: allCmaps.length,
-    extractionStatus: readable ? "extracted_ok" : "needs_host_pdf_reader_or_ocr",
-    readability,
-    truncated,
-    text,
-  };
+  return finalizeExtractedOutput(
+    rawText,
+    info,
+    "pure-js-zlib",
+    {
+      segmentsTotal: pageSegments.length,
+      segmentsSelected: selectedSegments.length,
+      toUnicodeCmapsFound: allCmaps.length,
+    },
+    opts
+  );
 }
 
 function tryPopplerPdftotext(resolvedPath, opts) {
@@ -516,24 +648,15 @@ export function extractPdfText(filePath, opts = {}) {
     throw new Error(`File not found: ${resolved}`);
   }
   const buf = fs.readFileSync(resolved);
-  const maxChars = opts.maxChars ?? 30000;
 
   if (!opts.pureJs) {
     try {
       const info = inspectPdfBuffer(buf, resolved);
       if (info.isValidPdfHeader && !info.isEncrypted) {
         const popplerText = tryPopplerPdftotext(resolved, opts).trim();
-        const readability = scoreTextReadability(popplerText);
-        if (readability.meaningfulChars >= 20) {
-          return {
-            ...info,
-            backend: "pdftotext",
-            pagesRequested: opts.pages || null,
-            extractionStatus: "extracted_ok",
-            readability,
-            truncated: popplerText.length > maxChars,
-            text: popplerText.slice(0, maxChars),
-          };
+        const out = finalizeExtractedOutput(popplerText, info, "pdftotext", {}, opts);
+        if (out.extractionStatus === "extracted_ok") {
+          return out;
         }
       }
     } catch {

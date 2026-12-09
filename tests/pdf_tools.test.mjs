@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import zlib from "node:zlib";
 import {
+  detectTextSections,
   extractPdfTextFromBuffer,
   parseToUnicodeCmap,
   scoreTextReadability,
+  sliceTextBySection,
 } from "../scripts/pdf_extract.mjs";
 import { inspectPdfBuffer } from "../scripts/pdf_inspect.mjs";
 
@@ -148,6 +150,41 @@ endcmap
   assert.equal(kernRes.segmentsTotal, 1);
   assert.match(kernRes.text, /Active Retrieval Study/);
   assert.doesNotMatch(kernRes.text, /garbage/);
+});
+
+test("detectTextSections and sliceTextBySection extract targeted paper sections in EN and ID", () => {
+  const paper = [
+    "## Abstract",
+    "Ringkasan penelitian deteksi hoaks berbasis transformer.",
+    "",
+    "## 2. Metode Penelitian",
+    "Dataset terdiri dari 5000 artikel berbahasa Indonesia yang dilabeli oleh tiga anotator.",
+    "",
+    "## 3. Hasil dan Pembahasan",
+    "Model mencapai F1 0.91 mengungguli baseline TF-IDF.",
+  ].join("\n");
+
+  const secs = detectTextSections(paper);
+  assert.equal(secs.length, 3);
+  const methodsSlice = sliceTextBySection(paper, "methods", 1000);
+  assert.match(methodsSlice.sectionMatched, /Metode Penelitian/i);
+  assert.match(methodsSlice.text, /5000 artikel/);
+  assert.doesNotMatch(methodsSlice.text, /F1 0\.91/);
+
+  const streamPdf = Buffer.from(
+    "%PDF-1.4\n1 0 obj << /Type /Page >> endobj\nBT /F1 12 Tf " +
+      "(Introduction) Tj T* (Motivation text for opening section.) Tj T* " +
+      "(Methodology) Tj T* (Sampling across 30 Indonesian journals for quantitative benchmark.) Tj T* " +
+      "(Conclusion) Tj T* (Final takeaway notes.) Tj ET\n%%EOF",
+    "latin1"
+  );
+  const extractedSec = extractPdfTextFromBuffer(streamPdf, {
+    filePath: "sections.pdf",
+    section: "methods",
+  });
+  assert.equal(extractedSec.extractionStatus, "extracted_ok");
+  assert.match(extractedSec.text, /Sampling across 30 Indonesian journals/);
+  assert.doesNotMatch(extractedSec.text, /Final takeaway notes/);
 });
 
 test("extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly", () => {

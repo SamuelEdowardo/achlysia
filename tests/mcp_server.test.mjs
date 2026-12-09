@@ -3,7 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { RESOURCES, TOOLS, handleJsonRpcMessage, handleJsonRpcPayload } from "../scripts/mcp_server.mjs";
+import {
+  RESOURCES,
+  TOOLS,
+  drainStdioMessages,
+  handleJsonRpcMessage,
+  handleJsonRpcPayload,
+  serializeStdioMessage,
+} from "../scripts/mcp_server.mjs";
 
 test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0", async () => {
   const init = await handleJsonRpcMessage({
@@ -14,7 +21,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "2.2.0");
+  assert.equal(init.result.serverInfo.version, "2.3.0");
   assert.ok(init.result.capabilities.resources);
 
   const notif = await handleJsonRpcMessage({
@@ -34,6 +41,17 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
 test("MCP tools/list, prompts/list, and resources/list expose all capabilities", async () => {
   const toolsRes = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" });
   assert.equal(toolsRes.result.tools.length, TOOLS.length);
+  for (const tool of toolsRes.result.tools) {
+    assert.equal(tool.annotations?.readOnlyHint, true, `${tool.name} must carry readOnlyHint: true`);
+    assert.equal(tool.annotations?.destructiveHint, false);
+  }
+  const searchTool = toolsRes.result.tools.find((t) => t.name === "achlysia_search_papers");
+  assert.ok(searchTool.inputSchema.properties.country);
+  assert.ok(searchTool.inputSchema.properties.sources.items.enum.includes("doaj"));
+  assert.ok(searchTool.inputSchema.properties.sources.items.enum.includes("garuda"));
+  assert.ok(searchTool.inputSchema.properties.format.enum.includes("apa"));
+  const extractTool = toolsRes.result.tools.find((t) => t.name === "achlysia_extract_pdf");
+  assert.ok(extractTool.inputSchema.properties.section);
   const toolNames = toolsRes.result.tools.map((t) => t.name);
   assert.deepEqual(toolNames, [
     "achlysia_search_papers",
@@ -60,6 +78,8 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
 
   const resList = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 10, method: "resources/list" });
   assert.equal(resList.result.resources.length, RESOURCES.length);
+  assert.equal(RESOURCES.length, 15);
+  assert.ok(resList.result.resources.some((r) => r.uri === "achlysia://examples/argus-critique-example.md"));
 
   const readRef = await handleJsonRpcMessage({
     jsonrpc: "2.0",
@@ -120,4 +140,17 @@ test("MCP tools/call executes PDF inspection/extraction and handles errors clean
 
   const badMethod = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 9, method: "unknown/method" });
   assert.equal(badMethod.error.code, -32601);
+
+  const clMsg = serializeStdioMessage({ jsonrpc: "2.0", id: 20, method: "ping", meta: "café — OK" }, "content-length");
+  const clBuf = Buffer.from(clMsg, "utf8");
+  const half1 = drainStdioMessages(clBuf.subarray(0, 20));
+  assert.equal(half1.messages.length, 0);
+  const fullCl = drainStdioMessages(Buffer.concat([half1.remainder, clBuf.subarray(20)]));
+  assert.equal(fullCl.messages.length, 1);
+  assert.equal(fullCl.messages[0].framing, "content-length");
+  assert.equal(JSON.parse(fullCl.messages[0].body).meta, "café — OK");
+
+  const ndRes = drainStdioMessages(Buffer.from('{"jsonrpc":"2.0","id":21,"method":"ping"}\n', "utf8"));
+  assert.equal(ndRes.messages.length, 1);
+  assert.equal(ndRes.messages[0].framing, "ndjson");
 });

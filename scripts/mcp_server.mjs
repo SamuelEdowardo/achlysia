@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v2.2.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
- * Exposes Achlysia Scholar & Lens deterministic tools (including Open-Access full-text XML/HTML/PDF retrieval),
- * reference docs as MCP Resources, and 7 module prompts to any MCP client.
+ * Achlysia MCP Server v2.3.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Exposes Achlysia Scholar & Lens deterministic tools (including DOAJ, Indonesian GARUDA,
+ * optional SerpAPI Google Scholar, section slicing, and APA export) with MCP annotations,
+ * Content-Length + NDJSON stdio framing, 15 MCP Resources, and 7 module Prompts.
  */
 
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { extractPdfText } from "./pdf_extract.mjs";
 import { inspectPdf } from "./pdf_inspect.mjs";
@@ -28,7 +28,14 @@ export const TOOLS = [
   {
     name: "achlysia_search_papers",
     description:
-      "Search open scholarly databases (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv) with automatic DOI deduplication and return verified metadata or BibTeX/RIS.",
+      "Search open scholarly databases (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Indonesian GARUDA, optional Google Scholar via SERPAPI_API_KEY) with country filtering, DOI deduplication, and BibTeX/RIS/APA export.",
+    annotations: {
+      title: "Achlysia Scholar Search",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -45,9 +52,17 @@ export const TOOLS = [
               "pubmed",
               "semanticscholar",
               "biorxiv",
+              "doaj",
+              "garuda",
+              "googlescholar",
+              "sinta",
             ],
           },
           description: "Databases to query (default: ['openalex', 'arxiv']).",
+        },
+        country: {
+          type: "string",
+          description: "Optional ISO-2 journal country filter (e.g. 'ID' for Indonesian journals in OpenAlex/DOAJ).",
         },
         limit: { type: "integer", minimum: 1, maximum: 25, description: "Max results per source." },
         yearFrom: { type: "integer", description: "Minimum publication year." },
@@ -61,7 +76,7 @@ export const TOOLS = [
         },
         format: {
           type: "string",
-          enum: ["json", "markdown", "bibtex", "ris"],
+          enum: ["json", "markdown", "bibtex", "ris", "apa"],
           description: "Output formatting (default: markdown).",
         },
       },
@@ -72,13 +87,20 @@ export const TOOLS = [
     name: "achlysia_verify_doi",
     description:
       "Deterministically verify a DOI against Crossref and OpenAlex, including retraction status and OA PDF URL.",
+    annotations: {
+      title: "Achlysia DOI Verifier",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
         doi: { type: "string", description: "DOI string or https://doi.org/... URL." },
         format: {
           type: "string",
-          enum: ["json", "markdown", "bibtex", "ris"],
+          enum: ["json", "markdown", "bibtex", "ris", "apa"],
           description: "Output formatting (default: json).",
         },
       },
@@ -89,6 +111,13 @@ export const TOOLS = [
     name: "achlysia_citation_chain",
     description:
       "Trace forward (cited-by) and backward (referenced) papers from a seed DOI via OpenAlex.",
+    annotations: {
+      title: "Achlysia Citation Chain Tracer",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -101,7 +130,7 @@ export const TOOLS = [
         limit: { type: "integer", minimum: 1, maximum: 25, description: "Max items per direction." },
         format: {
           type: "string",
-          enum: ["json", "markdown", "bibtex", "ris"],
+          enum: ["json", "markdown", "bibtex", "ris", "apa"],
           description: "Output formatting (default: markdown).",
         },
       },
@@ -111,13 +140,24 @@ export const TOOLS = [
   {
     name: "achlysia_fetch_oa_text",
     description:
-      "Retrieve open-access full text from Europe PMC XML, arXiv HTML, or optional OA PDF fallback (withPdf: true) to bridge Scholar and Lens.",
+      "Retrieve open-access full text from Europe PMC XML, arXiv HTML, or optional OA PDF fallback (withPdf: true), with optional section slicing.",
+    annotations: {
+      title: "Achlysia Open-Access Text Retrieval",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
     inputSchema: {
       type: "object",
       properties: {
         doi: { type: "string", description: "DOI to resolve via OpenAlex/Europe PMC/arXiv." },
         pmcid: { type: "string", description: "Europe PMC ID (e.g. 'PMC8247123')." },
         arxivId: { type: "string", description: "arXiv ID (e.g. '2305.06983')." },
+        section: {
+          type: "string",
+          description: "Optional paper section to slice (e.g. 'abstract', 'methods', 'results', 'conclusion').",
+        },
         withPdf: {
           type: "boolean",
           description: "Download & extract OA PDF as fallback when XML/HTML is unavailable (default: false).",
@@ -135,6 +175,13 @@ export const TOOLS = [
     name: "achlysia_inspect_pdf",
     description:
       "Inspect a local PDF file for valid signature, encryption, estimated page count, and selectable text likelihood.",
+    annotations: {
+      title: "Achlysia PDF Inspector",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -146,12 +193,23 @@ export const TOOLS = [
   {
     name: "achlysia_extract_pdf",
     description:
-      "Extract readable text from a local PDF via pdftotext or built-in Node.js zlib fallback, with honest readability checking.",
+      "Extract readable text from a local PDF via pdftotext or built-in Node.js zlib fallback, supporting /ToUnicode CMaps, --pages, and --section slicing.",
+    annotations: {
+      title: "Achlysia PDF Extractor",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
         filePath: { type: "string", description: "Path to the local PDF file." },
         pages: { type: "string", description: "Optional page/stream range (e.g. '1-5')." },
+        section: {
+          type: "string",
+          description: "Optional paper section to extract (e.g. 'abstract', 'methods', 'results', 'conclusion').",
+        },
         maxChars: { type: "integer", minimum: 500, maximum: 200000, description: "Max characters returned." },
         format: { type: "string", enum: ["json", "text"], description: "Output format (default: json)." },
       },
@@ -182,6 +240,10 @@ export const RESOURCES = [
   { uri: "achlysia://references/modules/argus.md", file: "references/modules/argus.md", name: "Module 04: Argus", mimeType: "text/markdown" },
   { uri: "achlysia://references/modules/enchant.md", file: "references/modules/enchant.md", name: "Module 05: Enchant", mimeType: "text/markdown" },
   { uri: "achlysia://references/modules/paraphrasing.md", file: "references/modules/paraphrasing.md", name: "Module 06: Paraphrasing", mimeType: "text/markdown" },
+  { uri: "achlysia://examples/forge-feasibility-example.md", file: "examples/forge-feasibility-example.md", name: "Example: Forge Feasibility", mimeType: "text/markdown" },
+  { uri: "achlysia://examples/scholar-lens-workflow-example.md", file: "examples/scholar-lens-workflow-example.md", name: "Example: Scholar -> Lens Workflow", mimeType: "text/markdown" },
+  { uri: "achlysia://examples/argus-critique-example.md", file: "examples/argus-critique-example.md", name: "Example: Argus Red-Teaming", mimeType: "text/markdown" },
+  { uri: "achlysia://examples/enchant-paraphrasing-example.md", file: "examples/enchant-paraphrasing-example.md", name: "Example: Enchant & Paraphrasing", mimeType: "text/markdown" },
 ];
 
 const TOOL_HANDLERS = {
@@ -190,6 +252,7 @@ const TOOL_HANDLERS = {
     const payload = await searchPapers({
       query: String(args.query),
       sources: Array.isArray(args.sources) && args.sources.length > 0 ? args.sources : ["openalex", "arxiv"],
+      country: args.country ? String(args.country).toUpperCase() : null,
       limit: args.limit ?? 5,
       yearFrom: args.yearFrom,
       yearTo: args.yearTo,
@@ -221,6 +284,7 @@ const TOOL_HANDLERS = {
       doi: args.doi,
       pmcid: args.pmcid,
       arxivId: args.arxivId,
+      section: args.section ? String(args.section) : null,
       withPdf: Boolean(args.withPdf),
       maxChars: args.maxChars ?? 30000,
     });
@@ -234,6 +298,7 @@ const TOOL_HANDLERS = {
     if (!args?.filePath) throw new Error("Missing required argument: filePath");
     const res = extractPdfText(String(args.filePath), {
       pages: args.pages,
+      section: args.section ? String(args.section) : null,
       maxChars: args.maxChars ?? 30000,
     });
     if ((args.format || "json") === "text") {
@@ -347,21 +412,104 @@ export async function handleJsonRpcPayload(parsed) {
   return handleJsonRpcMessage(parsed);
 }
 
+/**
+ * Parse both Content-Length framed messages and NDJSON lines incrementally from a stdio Buffer.
+ */
+export function drainStdioMessages(inputBuffer) {
+  let buf = Buffer.isBuffer(inputBuffer) ? inputBuffer : Buffer.from(inputBuffer || "", "utf8");
+  const messages = [];
+
+  while (buf.length > 0) {
+    let leadIdx = 0;
+    while (leadIdx < buf.length && (buf[leadIdx] === 13 || buf[leadIdx] === 10)) {
+      leadIdx++;
+    }
+    if (leadIdx > 0) buf = buf.subarray(leadIdx);
+    if (buf.length === 0) break;
+
+    const headPreview = buf.subarray(0, Math.min(buf.length, 128)).toString("latin1");
+    if (/^Content-Length:/i.test(headPreview)) {
+      const crlfEnd = buf.indexOf("\r\n\r\n");
+      const lfEnd = buf.indexOf("\n\n");
+      let sepIdx = -1;
+      let sepLen = 0;
+      if (crlfEnd !== -1 && (lfEnd === -1 || crlfEnd < lfEnd)) {
+        sepIdx = crlfEnd;
+        sepLen = 4;
+      } else if (lfEnd !== -1) {
+        sepIdx = lfEnd;
+        sepLen = 2;
+      }
+      if (sepIdx === -1) break;
+
+      const headerStr = buf.subarray(0, sepIdx).toString("latin1");
+      const lenMatch = headerStr.match(/Content-Length:\s*(\d+)/i);
+      const bodyLen = lenMatch ? Number.parseInt(lenMatch[1], 10) : -1;
+      const bodyStart = sepIdx + sepLen;
+      if (bodyLen < 0) {
+        buf = buf.subarray(bodyStart);
+        continue;
+      }
+      if (buf.length < bodyStart + bodyLen) break;
+
+      const body = buf.subarray(bodyStart, bodyStart + bodyLen).toString("utf8");
+      buf = buf.subarray(bodyStart + bodyLen);
+      messages.push({ framing: "content-length", body });
+    } else {
+      const nlIdx = buf.indexOf(10);
+      if (nlIdx === -1) break;
+      const line = buf.subarray(0, nlIdx).toString("utf8").trim();
+      buf = buf.subarray(nlIdx + 1);
+      if (line) {
+        messages.push({ framing: "ndjson", body: line });
+      }
+    }
+  }
+
+  return { messages, remainder: buf };
+}
+
+export function serializeStdioMessage(payload, framing = "ndjson") {
+  const json = JSON.stringify(payload);
+  if (framing === "content-length") {
+    const byteLen = Buffer.byteLength(json, "utf8");
+    return `Content-Length: ${byteLen}\r\n\r\n${json}`;
+  }
+  return `${json}\n`;
+}
+
 function startStdioServer() {
-  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-  rl.on("line", async (line) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
+  let pending = Buffer.alloc(0);
+  let queue = Promise.resolve();
+
+  const processFrame = async ({ framing, body }) => {
     let parsed;
     try {
-      parsed = JSON.parse(trimmed);
+      parsed = JSON.parse(body);
     } catch {
-      process.stdout.write(`${JSON.stringify(makeError(null, -32700, "Parse error"))}\n`);
+      process.stdout.write(serializeStdioMessage(makeError(null, -32700, "Parse error"), framing));
       return;
     }
     const response = await handleJsonRpcPayload(parsed);
     if (response !== null) {
-      process.stdout.write(`${JSON.stringify(response)}\n`);
+      process.stdout.write(serializeStdioMessage(response, framing));
+    }
+  };
+
+  process.stdin.on("data", (chunk) => {
+    pending = Buffer.concat([pending, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8")]);
+    const drained = drainStdioMessages(pending);
+    pending = drained.remainder;
+    for (const frame of drained.messages) {
+      queue = queue.then(() => processFrame(frame));
+    }
+  });
+
+  process.stdin.on("end", () => {
+    const leftover = pending.toString("utf8").trim();
+    if (leftover && !/^Content-Length:/i.test(leftover)) {
+      pending = Buffer.alloc(0);
+      queue = queue.then(() => processFrame({ framing: "ndjson", body: leftover }));
     }
   });
 }

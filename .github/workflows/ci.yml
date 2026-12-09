@@ -8,9 +8,10 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
+        os: [ubuntu-latest, windows-latest]
         node-version: [20, 22]
 
     steps:
@@ -22,8 +23,11 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
+      - name: Verify generated adapters match SKILL.md and references
+        run: npm run adapters:check
+
       - name: Run unit, spec, MCP, and adapter tests
         run: npm test
 
-      - name: Verify generated adapters match SKILL.md and references
-        run: npm run adapters:check
+      - name: Run offline environment doctor check
+        run: npm run doctor -- --offline

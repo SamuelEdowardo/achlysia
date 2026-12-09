@@ -1,35 +1,41 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v2.2.0 — Deterministic Academic Search, Cross-Source Deduplication,
- * DOI Verification, Citation Chaining, Open-Access Text Retrieval (XML/HTML/PDF), and BibTeX/RIS Export.
+ * Achlysia Scholar v2.3.0 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
+ * BibTeX/RIS/APA Export, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
  */
 
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { extractPdfTextFromBuffer } from "./pdf_extract.mjs";
+import { extractPdfTextFromBuffer, sliceTextBySection } from "./pdf_extract.mjs";
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_TIMEOUT_MS = 15000;
 const MAX_OA_PDF_BYTES = 15 * 1024 * 1024;
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/2.2.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/2.3.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v2.2.0 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v2.3.0 (Node.js zero-dependency)
 
 Commands:
-  search     Search open scholarly APIs (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv)
+  search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
   verify     Verify a specific DOI against Crossref and OpenAlex
   citations  Trace forward (cited-by) and backward (references) citations via OpenAlex
-  fetch      Retrieve open-access full text (Europe PMC XML / arXiv HTML) or verified abstract fallback
+  fetch      Retrieve open-access full text (Europe PMC XML / arXiv HTML / OA PDF) with section slicing
+  doctor     Verify Node.js version, Poppler pdftotext availability, adapter sync, and API reachability
 
 Search Options:
   --query <text>          Search query (required)
-  --sources <list>        Comma-separated: openalex,crossref,arxiv,europepmc,pubmed,semanticscholar,biorxiv
+  --sources <list>        Comma-separated: openalex,crossref,arxiv,europepmc,pubmed,semanticscholar,biorxiv,doaj,garuda,googlescholar
+  --country <ISO-2>       Filter journal country code where supported (e.g. ID for Indonesian journals in openalex/doaj)
   --limit <n>             Results per source, 1-25 (default: 5)
   --year-from <YYYY>      Filter minimum publication year
   --year-to <YYYY>        Filter maximum publication year
@@ -37,32 +43,40 @@ Search Options:
   --oa-only               Filter Open Access works where supported
   --no-dedupe             Disable cross-source deduplication and metadata merging
   --timeout <ms>          Request timeout in ms, 1000-60000 (default: 15000)
-  --format <fmt>          json | markdown | bibtex | ris (default: json)
+  --format <fmt>          json | markdown | bibtex | ris | apa (default: json)
 
 Verify Options:
   --doi <doi>             DOI string or https://doi.org/... URL (required)
   --timeout <ms>          Request timeout in ms (default: 15000)
-  --format <fmt>          json | markdown | bibtex | ris (default: json)
+  --format <fmt>          json | markdown | bibtex | ris | apa (default: json)
 
 Citations Options:
   --doi <doi>             Seed DOI to trace via OpenAlex (required)
   --direction <dir>       both | cited-by | references (default: both)
   --limit <n>             Max works per direction, 1-25 (default: 5)
   --timeout <ms>          Request timeout in ms (default: 15000)
-  --format <fmt>          json | markdown | bibtex | ris (default: json)
+  --format <fmt>          json | markdown | bibtex | ris | apa (default: json)
 
 Fetch Options:
   --doi <doi>             DOI to resolve via OpenAlex/Europe PMC/arXiv
   --pmcid <PMCID>         Europe PMC identifier (e.g. PMC8247123)
   --arxiv <id>            arXiv identifier (e.g. 2305.06983)
+  --section <name>        Extract matching section only (e.g. abstract, methods, results, conclusion)
   --with-pdf              Download & extract OA PDF fallback if XML/HTML is unavailable
   --max-chars <n>         Max extracted characters, 500-200000 (default: 30000)
   --timeout <ms>          Request timeout in ms (default: 15000)
   --format <fmt>          json | text | markdown (default: json)
 
+Doctor Options:
+  --offline               Skip live HTTPS reachability probes (environment & config checks only)
+  --timeout <ms>          Probe timeout in ms (default: 5000)
+  --format <fmt>          json | markdown (default: json)
+
 Environment:
   ACHLYSIA_MAILTO         Optional contact email for OpenAlex/Crossref polite pool
+  OPENALEX_API_KEY        Optional OpenAlex API key (api_key) for dedicated daily quota
   S2_API_KEY              Optional Semantic Scholar API key (x-api-key) for higher rate limits
+  SERPAPI_API_KEY         Optional SerpAPI key enabling legal Google Scholar search (engine=google_scholar)
 `);
 }
 
@@ -74,12 +88,15 @@ export function parseArgs(argv) {
   const command = args[0];
   const opts = {
     sources: ["openalex", "arxiv"],
+    country: null,
+    section: null,
     limit: 5,
     oaOnly: false,
     dedupe: true,
     sort: "relevance",
     direction: "both",
     withPdf: false,
+    offline: false,
     maxChars: 30000,
     timeoutMs: DEFAULT_TIMEOUT_MS,
     format: "json",
@@ -102,6 +119,14 @@ export function parseArgs(argv) {
         break;
       case "--arxiv":
         opts.arxivId = next;
+        i++;
+        break;
+      case "--country":
+        opts.country = next ? next.trim().toUpperCase() : null;
+        i++;
+        break;
+      case "--section":
+        opts.section = next ? next.trim() : null;
         i++;
         break;
       case "--sources":
@@ -161,9 +186,12 @@ export function parseArgs(argv) {
       case "--with-pdf":
         opts.withPdf = true;
         break;
+      case "--offline":
+        opts.offline = true;
+        break;
       case "--format": {
         const fmt = (next || "json").toLowerCase();
-        if (!["json", "markdown", "bibtex", "ris", "text"].includes(fmt)) {
+        if (!["json", "markdown", "bibtex", "ris", "apa", "text"].includes(fmt)) {
           throw new Error(`Unsupported --format value: ${next}`);
         }
         opts.format = fmt;
@@ -375,6 +403,11 @@ export function mapOpenAlexWork(w) {
   };
 }
 
+function appendOpenAlexAuthParams(params) {
+  if (process.env.ACHLYSIA_MAILTO) params.set("mailto", process.env.ACHLYSIA_MAILTO);
+  if (process.env.OPENALEX_API_KEY) params.set("api_key", process.env.OPENALEX_API_KEY.trim());
+}
+
 async function searchOpenAlex(opts) {
   const params = new URLSearchParams({
     search: opts.query,
@@ -391,6 +424,9 @@ async function searchOpenAlex(opts) {
   if (opts.oaOnly) {
     filters.push("is_oa:true");
   }
+  if (opts.country) {
+    filters.push(`primary_location.source.country_code:${opts.country.toUpperCase()}`);
+  }
   if (filters.length > 0) {
     params.set("filter", filters.join(","));
   }
@@ -399,9 +435,7 @@ async function searchOpenAlex(opts) {
   } else if (opts.sort === "recent") {
     params.set("sort", "publication_date:desc");
   }
-  if (process.env.ACHLYSIA_MAILTO) {
-    params.set("mailto", process.env.ACHLYSIA_MAILTO);
-  }
+  appendOpenAlexAuthParams(params);
 
   const data = await fetchJson(`https://api.openalex.org/works?${params.toString()}`, opts.timeoutMs);
   return (data.results || []).map((w) => mapOpenAlexWork(w));
@@ -755,6 +789,186 @@ async function searchSemanticScholar(opts) {
   return (data.data || []).map(mapSemanticScholarPaper);
 }
 
+export function mapDoajArticle(entry) {
+  const b = entry?.bibjson || {};
+  const identifiers = Array.isArray(b.identifier) ? b.identifier : [];
+  const doiId = identifiers.find((i) => String(i.type || "").toLowerCase() === "doi")?.id;
+  const doi = normalizeDoi(doiId);
+  const year = b.year ? Number.parseInt(String(b.year), 10) : null;
+  const authors = (b.author || []).map((a) => a?.name).filter(Boolean);
+  const links = Array.isArray(b.link) ? b.link : [];
+  const pdfLink =
+    links.find((l) => /pdf/i.test(l.content_type || "") || /\.pdf(?:$|\?)/i.test(l.url || ""))?.url ||
+    links.find((l) => l.type === "fulltext")?.url ||
+    null;
+  const venue = b.journal?.title || null;
+  return {
+    source: "doaj",
+    sources: ["doaj"],
+    title: b.title || null,
+    authors,
+    year: Number.isFinite(year) ? year : null,
+    type: "journal-article",
+    venue,
+    country: b.journal?.country || null,
+    doi,
+    url: doi ? `https://doi.org/${doi}` : links[0]?.url || null,
+    oaPdfUrl: pdfLink,
+    isOpenAccess: true,
+    citedByCount: null,
+    isRetracted: false,
+    abstract: b.abstract ? decodeXmlEntities(b.abstract) : null,
+    verificationStatus: "VERIFIED_API",
+  };
+}
+
+async function searchDoaj(opts) {
+  let doajQuery = opts.query.trim();
+  if (opts.country) {
+    doajQuery = `(${doajQuery}) AND bibjson.journal.country:${opts.country.toUpperCase()}`;
+  }
+  const url = `https://doaj.org/api/search/articles/${encodeURIComponent(doajQuery)}?pageSize=${Math.min(25, opts.limit * 2)}`;
+  const data = await fetchJson(url, opts.timeoutMs);
+  const mapped = (data.results || []).map(mapDoajArticle);
+  return mapped
+    .filter((item) => {
+      if (opts.yearFrom && item.year && item.year < opts.yearFrom) return false;
+      if (opts.yearTo && item.year && item.year > opts.yearTo) return false;
+      return true;
+    })
+    .slice(0, opts.limit);
+}
+
+/**
+ * Parse official Indonesian GARUDA portal HTML search cards (garuda.kemdiktisaintek.go.id).
+ */
+export function parseGarudaHtml(html, opts = {}) {
+  const chunks = String(html || "").split(/<div\s+class=["']article-item["'][^>]*>/i).slice(1);
+  const results = [];
+
+  for (const card of chunks) {
+    const detailMatch = card.match(/<a[^>]*href=["']\/documents\/detail\/(\d+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!detailMatch) continue;
+    const detailId = detailMatch[1];
+    const title = decodeXmlEntities(detailMatch[2].replace(/<\/?xmp[^>]*>/gi, " ").replace(/<[^>]+>/g, " "));
+    if (!title) continue;
+
+    const authors = [...card.matchAll(/<a[^>]*class=["'][^"']*author-article[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)]
+      .map((m) => decodeXmlEntities(m[1].replace(/<\/?xmp[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")))
+      .filter(Boolean);
+
+    const subtitleMatch = card.match(/<xmp[^>]*class=["']subtitle-article["'][^>]*>([\s\S]*?)<\/xmp>/i);
+    const subtitleRaw = subtitleMatch ? decodeXmlEntities(subtitleMatch[1]) : "";
+    const yearMatch = subtitleRaw.match(/\((\d{4})\)\s*:\s*(.*)$/) || subtitleRaw.match(/\b(19\d{2}|20\d{2})\b/);
+    const year = yearMatch ? Number.parseInt(yearMatch[1], 10) : null;
+    const venue = yearMatch && yearMatch[2] ? yearMatch[2].trim() || null : subtitleRaw || null;
+
+    if (opts.yearFrom && year && year < opts.yearFrom) continue;
+    if (opts.yearTo && year && year > opts.yearTo) continue;
+
+    const doiLink = card.match(/https?:\/\/(?:dx\.)?doi\.org\/([^\s"'<>]+)/i);
+    const doiText = card.match(/\bDOI:\s*([0-9]+\.[^\s<]+)/i);
+    const doi = normalizeDoi(doiLink?.[1] || doiText?.[1] || null);
+
+    const pdfLinkMatch = card.match(/<a[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>[\s\S]{0,120}?Download\s+Original/i);
+    const oaPdfUrl = pdfLinkMatch?.[1] || null;
+    if (opts.oaOnly && !oaPdfUrl && !doi) continue;
+
+    const absMatch = card.match(/<xmp[^>]*class=["']abstract-article["'][^>]*>([\s\S]*?)<\/xmp>/i);
+    const abstract = absMatch ? decodeXmlEntities(absMatch[1]) : null;
+    const detailUrl = `https://garuda.kemdiktisaintek.go.id/documents/detail/${detailId}`;
+
+    results.push({
+      source: "garuda",
+      sources: ["garuda"],
+      title,
+      authors,
+      year: Number.isFinite(year) ? year : null,
+      type: "journal-article",
+      venue,
+      country: "ID",
+      doi,
+      url: doi ? `https://doi.org/${doi}` : detailUrl,
+      oaPdfUrl,
+      isOpenAccess: Boolean(oaPdfUrl),
+      citedByCount: null,
+      isRetracted: false,
+      abstract,
+      verificationStatus: "VERIFIED_API",
+    });
+    if (opts.limit && results.length >= opts.limit) break;
+  }
+
+  return results;
+}
+
+async function searchGaruda(opts) {
+  const url = `https://garuda.kemdiktisaintek.go.id/documents?q=${encodeURIComponent(opts.query)}`;
+  const html = await fetchText(url, opts.timeoutMs, "text/html, application/xhtml+xml");
+  return parseGarudaHtml(html, opts);
+}
+
+export function mapSerpApiGoogleScholar(item) {
+  const summary = item.publication_info?.summary || "";
+  const authors = Array.isArray(item.publication_info?.authors)
+    ? item.publication_info.authors.map((a) => a.name).filter(Boolean)
+    : summary
+        .split("-")[0]
+        ?.split(",")
+        .map((s) => s.replace(/…|\.{3}/g, "").trim())
+        .filter((s) => s.length > 1 && !/^\d{4}$/.test(s)) || [];
+  const yearMatch = summary.match(/\b(19\d{2}|20\d{2})\b/);
+  const year = yearMatch ? Number.parseInt(yearMatch[1], 10) : null;
+  const pdfRes = (item.resources || []).find((r) => /pdf/i.test(r.file_format || ""));
+  const doiMatch = `${item.link || ""} ${item.snippet || ""}`.match(/10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+/);
+  return {
+    source: "googlescholar",
+    sources: ["googlescholar"],
+    title: item.title || null,
+    authors,
+    year,
+    type: null,
+    venue: summary || null,
+    doi: doiMatch ? normalizeDoi(doiMatch[0].replace(/[.,;)]$/, "")) : null,
+    url: item.link || null,
+    oaPdfUrl: pdfRes?.link || null,
+    isOpenAccess: Boolean(pdfRes?.link),
+    citedByCount: item.inline_links?.cited_by?.total ?? null,
+    isRetracted: false,
+    abstract: item.snippet || null,
+    verificationStatus: "VERIFIED_API",
+  };
+}
+
+async function searchGoogleScholar(opts) {
+  const apiKey = process.env.SERPAPI_API_KEY?.trim();
+  const manualUrl = `https://scholar.google.com/scholar?q=${encodeURIComponent(opts.query)}`;
+  if (!apiKey) {
+    throw new Error(
+      `Requires SERPAPI_API_KEY to query Google Scholar legally without CAPTCHA blocking (manual search: ${manualUrl}). Use openalex, crossref, doaj, or garuda for key-free discovery.`
+    );
+  }
+  const params = new URLSearchParams({
+    engine: "google_scholar",
+    q: opts.query,
+    num: String(Math.min(20, opts.limit)),
+    api_key: apiKey,
+  });
+  if (opts.yearFrom) params.set("as_ylo", String(opts.yearFrom));
+  if (opts.yearTo) params.set("as_yhi", String(opts.yearTo));
+  if (opts.sort === "recent") params.set("scisbd", "1");
+
+  const data = await fetchJson(`https://serpapi.com/search.json?${params.toString()}`, opts.timeoutMs);
+  return (data.organic_results || []).map(mapSerpApiGoogleScholar);
+}
+
+async function searchSinta(opts) {
+  const manualUrl = `https://sinta.kemdiktisaintek.go.id/journals?q=${encodeURIComponent(opts.query)}`;
+  throw new Error(
+    `SINTA (sinta.kemdiktisaintek.go.id) blocks automated HTTP clients (403 Forbidden) and lacks an open article search API (manual journal lookup: ${manualUrl}). Use --sources garuda,doaj,openalex --country ID to search SINTA-indexed Indonesian journals automatically.`
+  );
+}
+
 function normalizeTitleKey(title) {
   return String(title || "")
     .toLowerCase()
@@ -845,7 +1059,11 @@ export async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
       })
       .catch((err) => checks.errors.push({ source: "crossref", error: err.message })),
     fetchJson(
-      `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`,
+      (() => {
+        const u = new URL(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`);
+        appendOpenAlexAuthParams(u.searchParams);
+        return u.toString();
+      })(),
       timeoutMs
     )
       .then((w) => {
@@ -889,13 +1107,9 @@ export async function traceCitations(rawOpts) {
   const doi = normalizeDoi(opts.doi);
   if (!doi) throw new Error("Invalid or empty DOI.");
 
-  const mailtoParam = process.env.ACHLYSIA_MAILTO
-    ? `?mailto=${encodeURIComponent(process.env.ACHLYSIA_MAILTO)}`
-    : "";
-  const seed = await fetchJson(
-    `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}${mailtoParam}`,
-    opts.timeoutMs
-  );
+  const seedUrl = new URL(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`);
+  appendOpenAlexAuthParams(seedUrl.searchParams);
+  const seed = await fetchJson(seedUrl.toString(), opts.timeoutMs);
 
   const seedSummary = mapOpenAlexWork(seed);
   const citedBy = [];
@@ -907,7 +1121,7 @@ export async function traceCitations(rawOpts) {
     const u = new URL(seed.cited_by_api_url);
     u.searchParams.set("per-page", String(opts.limit));
     u.searchParams.set("sort", "cited_by_count:desc");
-    if (process.env.ACHLYSIA_MAILTO) u.searchParams.set("mailto", process.env.ACHLYSIA_MAILTO);
+    appendOpenAlexAuthParams(u.searchParams);
     jobs.push(
       fetchJson(u.toString(), opts.timeoutMs)
         .then((d) => citedBy.push(...(d.results || []).map(mapOpenAlexWork)))
@@ -927,7 +1141,7 @@ export async function traceCitations(rawOpts) {
       filter: `openalex:${ids.join("|")}`,
       "per-page": String(opts.limit),
     });
-    if (process.env.ACHLYSIA_MAILTO) params.set("mailto", process.env.ACHLYSIA_MAILTO);
+    appendOpenAlexAuthParams(params);
     jobs.push(
       fetchJson(`https://api.openalex.org/works?${params.toString()}`, opts.timeoutMs)
         .then((d) => references.push(...(d.results || []).map(mapOpenAlexWork)))
@@ -1001,12 +1215,30 @@ export function extractTextFromHtml(html) {
   return extractBlocksFromHtmlFragment(raw);
 }
 
+function buildOaTextResponse({ doi, pmcid, arxivId, title, oaPdfUrl, scope, rawText, section, maxChars }) {
+  const sliced = sliceTextBySection(rawText, section, maxChars);
+  return {
+    doi,
+    pmcid,
+    arxivId,
+    title,
+    oaPdfUrl,
+    scope,
+    sectionsDetected: sliced.sectionsDetected,
+    sectionRequested: sliced.sectionRequested,
+    sectionMatched: sliced.sectionMatched,
+    truncated: sliced.truncated,
+    text: sliced.text,
+  };
+}
+
 /**
  * Retrieve open-access full text from Europe PMC XML, arXiv HTML,
  * or (when withPdf is enabled) OA PDF download + extraction, falling back to verified abstract.
  */
 export async function fetchOaText(rawOpts) {
   const opts = {
+    section: null,
     maxChars: 30000,
     withPdf: false,
     timeoutMs: DEFAULT_TIMEOUT_MS,
@@ -1027,13 +1259,9 @@ export async function fetchOaText(rawOpts) {
 
   if (doi && !pmcid) {
     try {
-      const mailtoParam = process.env.ACHLYSIA_MAILTO
-        ? `?mailto=${encodeURIComponent(process.env.ACHLYSIA_MAILTO)}`
-        : "";
-      const oaWork = await fetchJson(
-        `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}${mailtoParam}`,
-        timeoutMs
-      );
+      const oaUrl = new URL(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`);
+      appendOpenAlexAuthParams(oaUrl.searchParams);
+      const oaWork = await fetchJson(oaUrl.toString(), timeoutMs);
       metadata = mapOpenAlexWork(oaWork);
       pmcid = metadata.pmcid || pmcid;
     } catch {
@@ -1060,16 +1288,17 @@ export async function fetchOaText(rawOpts) {
       );
       const text = extractTextFromEuropePmcXml(xml);
       if (text.length >= 50) {
-        return {
+        return buildOaTextResponse({
           doi: doi || metadata?.doi || null,
           pmcid,
           arxivId,
           title: metadata?.title || null,
           oaPdfUrl: `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${pmcid}&blobtype=pdf`,
           scope: "FULL_TEXT_XML",
-          truncated: text.length > maxChars,
-          text: text.slice(0, maxChars),
-        };
+          rawText: text,
+          section: opts.section,
+          maxChars,
+        });
       }
     } catch {
       // Fall through to arXiv or abstract fallback
@@ -1085,16 +1314,17 @@ export async function fetchOaText(rawOpts) {
       );
       const htmlText = extractTextFromHtml(html);
       if (htmlText.length >= 200) {
-        return {
+        return buildOaTextResponse({
           doi: doi || `10.48550/arXiv.${arxivId.replace(/v\d+$/i, "")}`,
           pmcid,
           arxivId,
           title: metadata?.title || null,
           oaPdfUrl: `https://arxiv.org/pdf/${arxivId}`,
           scope: "FULL_TEXT_HTML",
-          truncated: htmlText.length > maxChars,
-          text: htmlText.slice(0, maxChars),
-        };
+          rawText: htmlText,
+          section: opts.section,
+          maxChars,
+        });
       }
     } catch {
       // Fall back to arXiv Atom abstract
@@ -1125,6 +1355,7 @@ export async function fetchOaText(rawOpts) {
       const pdfBuf = await fetchPdfBuffer(candidatePdfUrl, timeoutMs);
       const extracted = extractPdfTextFromBuffer(pdfBuf, {
         filePath: candidatePdfUrl,
+        section: opts.section,
         maxChars,
       });
       if (extracted.extractionStatus === "extracted_ok" && extracted.text.length >= 50) {
@@ -1137,6 +1368,9 @@ export async function fetchOaText(rawOpts) {
           scope: "FULL_TEXT_PDF",
           pdfBackend: extracted.backend,
           toUnicodeCmapsFound: extracted.toUnicodeCmapsFound,
+          sectionsDetected: extracted.sectionsDetected,
+          sectionRequested: extracted.sectionRequested,
+          sectionMatched: extracted.sectionMatched,
           truncated: extracted.truncated,
           text: extracted.text,
         };
@@ -1243,6 +1477,44 @@ export function toRis(items) {
     .join("\n\n");
 }
 
+function formatApaAuthor(name) {
+  const tokens = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (tokens.length <= 1) return tokens[0] || "Unknown";
+  if (/^[A-Za-z]\.?$/.test(tokens[tokens.length - 1])) {
+    return `${tokens[0]}, ${tokens.slice(1).map((t) => `${t[0].toUpperCase()}.`).join(" ")}`;
+  }
+  const last = tokens[tokens.length - 1];
+  const initials = tokens
+    .slice(0, -1)
+    .map((t) => `${t[0].toUpperCase()}.`)
+    .join(" ");
+  return `${last}, ${initials}`;
+}
+
+function formatApaAuthorList(authors) {
+  if (!Array.isArray(authors) || authors.length === 0) return "Unknown Author";
+  const formatted = authors.map(formatApaAuthor);
+  if (formatted.length === 1) return formatted[0];
+  if (formatted.length === 2) return `${formatted[0]}, & ${formatted[1]}`;
+  if (formatted.length <= 20) {
+    return `${formatted.slice(0, -1).join(", ")}, & ${formatted[formatted.length - 1]}`;
+  }
+  return `${formatted.slice(0, 19).join(", ")}, ... ${formatted[formatted.length - 1]}`;
+}
+
+export function toApa(items) {
+  return items
+    .map((item) => {
+      const authorsStr = formatApaAuthorList(item.authors);
+      const yearStr = item.year || "n.d.";
+      const rawTitle = String(item.title || "Untitled").replace(/\.$/, "");
+      const venueStr = item.venue ? ` *${item.venue.replace(/\.$/, "")}*.` : "";
+      const locStr = item.doi ? ` https://doi.org/${item.doi}` : item.url ? ` ${item.url}` : "";
+      return `${authorsStr} (${yearStr}). ${rawTitle}.${venueStr}${locStr} [${item.verificationStatus}]`;
+    })
+    .join("\n\n");
+}
+
 function collectExportItems(payload) {
   if (Array.isArray(payload.results)) return payload.results;
   if ("seed" in payload) return [payload.seed, ...(payload.citedBy || []), ...(payload.references || [])];
@@ -1273,6 +1545,23 @@ function formatTableRows(items) {
 }
 
 export function toMarkdown(payload) {
+  if ("checks" in payload && "ok" in payload) {
+    const lines = [
+      `### Achlysia Doctor (${payload.ok ? "HEALTHY" : "ISSUES DETECTED"})`,
+      `- **Node.js:** ${payload.node.version} (${payload.node.ok ? "OK" : "Requires >= 18"})`,
+      `- **Poppler pdftotext:** ${payload.pdftotext.installed ? payload.pdftotext.detail : "Not installed (pure-Node zlib fallback active)"}`,
+      `- **MCP Example Config:** ${payload.mcpConfig.ok ? "Valid JSON" : payload.mcpConfig.detail}`,
+      `- **Optional API Env:** \`ACHLYSIA_MAILTO\`=${payload.env.ACHLYSIA_MAILTO}, \`OPENALEX_API_KEY\`=${payload.env.OPENALEX_API_KEY}, \`S2_API_KEY\`=${payload.env.S2_API_KEY}, \`SERPAPI_API_KEY\`=${payload.env.SERPAPI_API_KEY}`,
+    ];
+    if (Array.isArray(payload.networkProbes) && payload.networkProbes.length > 0) {
+      lines.push("", "#### Live Source Reachability");
+      for (const p of payload.networkProbes) {
+        lines.push(`- \`${p.source}\`: ${p.ok ? `OK (${p.status})` : `FAILED (${p.error})`}`);
+      }
+    }
+    return lines.join("\n");
+  }
+
   if ("scope" in payload && "text" in payload) {
     const lines = [
       `### Open-Access Retrieval (${payload.scope})`,
@@ -1280,6 +1569,11 @@ export function toMarkdown(payload) {
       `- **Identifier:** ${payload.doi || payload.pmcid || payload.arxivId || "N/A"}`,
       `- **OA PDF:** ${payload.oaPdfUrl || "None reported"}`,
     ];
+    if (payload.sectionMatched) {
+      lines.push(`- **Section:** ${payload.sectionMatched}`);
+    } else if (Array.isArray(payload.sectionsDetected) && payload.sectionsDetected.length > 0) {
+      lines.push(`- **Sections Detected:** ${payload.sectionsDetected.slice(0, 8).join(" | ")}`);
+    }
     if (payload.pdfFallbackNote) {
       lines.push(`- **PDF Fallback Note:** ${payload.pdfFallbackNote}`);
     }
@@ -1335,12 +1629,14 @@ export function formatPayload(payload, format = "json") {
   if (format === "markdown") return toMarkdown(payload);
   if (format === "bibtex") return toBibtex(collectExportItems(payload));
   if (format === "ris") return toRis(collectExportItems(payload));
+  if (format === "apa") return toApa(collectExportItems(payload));
   return JSON.stringify(payload, null, 2);
 }
 
 export async function searchPapers(rawOpts) {
   const opts = {
     sources: ["openalex", "arxiv"],
+    country: null,
     limit: 5,
     oaOnly: false,
     dedupe: true,
@@ -1360,6 +1656,10 @@ export async function searchPapers(rawOpts) {
     pubmed: searchPubMed,
     semanticscholar: searchSemanticScholar,
     biorxiv: searchBioRxiv,
+    doaj: searchDoaj,
+    garuda: searchGaruda,
+    googlescholar: searchGoogleScholar,
+    sinta: searchSinta,
   };
 
   const rawResults = [];
@@ -1392,10 +1692,107 @@ export async function searchPapers(rawOpts) {
   };
 }
 
+/**
+ * Inspect local Achlysia runtime prerequisites and optional live academic endpoints.
+ */
+export async function runDoctor(rawOpts = {}) {
+  const offline = Boolean(rawOpts.offline);
+  const timeoutMs = Math.max(1000, Math.min(15000, Number(rawOpts.timeoutMs) || 5000));
+  const majorNode = Number.parseInt(process.versions.node.split(".")[0], 10);
+  const nodeOk = Number.isFinite(majorNode) && majorNode >= 18;
+
+  let pdftotext = { installed: false, detail: "not found" };
+  try {
+    const out = execFileSync("pdftotext", ["-v"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+    pdftotext = { installed: true, detail: out.split(/\r?\n/)[0] || "installed" };
+  } catch (err) {
+    const stderrFirst = String(err?.stderr || "").trim().split(/\r?\n/)[0];
+    if (/pdftotext version/i.test(stderrFirst)) {
+      pdftotext = { installed: true, detail: stderrFirst };
+    }
+  }
+
+  let mcpConfig = { ok: false, detail: "missing examples/mcp_config.example.json" };
+  try {
+    const cfg = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "examples", "mcp_config.example.json"), "utf8")
+    );
+    mcpConfig = {
+      ok: Boolean(cfg?.mcpServers?.achlysia?.command),
+      detail: "examples/mcp_config.example.json valid",
+    };
+  } catch (err) {
+    mcpConfig = { ok: false, detail: err?.message || String(err) };
+  }
+
+  const skillExists = fs.existsSync(path.join(ROOT, "SKILL.md"));
+  const env = {
+    ACHLYSIA_MAILTO: process.env.ACHLYSIA_MAILTO ? "set" : "unset",
+    OPENALEX_API_KEY: process.env.OPENALEX_API_KEY ? "set" : "unset",
+    S2_API_KEY: process.env.S2_API_KEY || process.env.SEMANTIC_SCHOLAR_API_KEY ? "set" : "unset",
+    SERPAPI_API_KEY: process.env.SERPAPI_API_KEY ? "set" : "unset",
+  };
+
+  const networkProbes = [];
+  if (!offline) {
+    const targets = [
+      ["openalex", "https://api.openalex.org/works?per-page=1"],
+      ["crossref", "https://api.crossref.org/works?rows=1"],
+      ["doaj", "https://doaj.org/api/search/articles/science?pageSize=1"],
+      ["garuda", "https://garuda.kemdiktisaintek.go.id/documents?q=test"],
+    ];
+    await Promise.all(
+      targets.map(async ([source, probeUrl]) => {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(new Error("timeout")), timeoutMs);
+          try {
+            const res = await fetch(probeUrl, {
+              headers: { "User-Agent": getUserAgent() },
+              signal: controller.signal,
+            });
+            networkProbes.push({ source, ok: res.ok, status: res.status });
+          } finally {
+            clearTimeout(timer);
+          }
+        } catch (err) {
+          networkProbes.push({ source, ok: false, error: err?.message || String(err) });
+        }
+      })
+    );
+  }
+
+  const checks = {
+    skillMd: skillExists,
+    node: nodeOk,
+    mcpConfig: mcpConfig.ok,
+  };
+  return {
+    ok: nodeOk && skillExists && mcpConfig.ok,
+    offline,
+    node: { ok: nodeOk, version: process.version },
+    pdftotext,
+    mcpConfig,
+    env,
+    checks,
+    networkProbes,
+  };
+}
+
 export async function main(argv = process.argv) {
   const { command, opts } = parseArgs(argv);
   if (command === "help") {
     printHelp();
+    return;
+  }
+
+  if (command === "doctor") {
+    const result = await runDoctor(opts);
+    console.log(formatPayload(result, opts.format));
+    if (!result.ok) process.exitCode = 2;
     return;
   }
 

@@ -80,11 +80,11 @@ const COMPACT_MODULE_PLAYBOOKS = `## Self-Contained Module Playbooks
 - Score 1–5 using dynamic context weights (e.g., Market 20% only for Business; Novelty 30–40% for Academic/Research; Feasibility/Budget 25–30% each) and issue Decision Gate: \`GO\` (4.00–5.00), \`GO WITH CONSTRAINTS\` (3.00–3.99), \`PIVOT\` (2.00–2.99), or \`NO-GO\` (<2.00 + Kill Criteria).
 
 ### 2. Scholar (Literature Discovery & DOI Verification)
-- Query open APIs via MCP tools (\`achlysia_search_papers\`, \`achlysia_verify_doi\`, \`achlysia_citation_chain\`, \`achlysia_fetch_oa_text\`) or \`scholarly_search.mjs\` (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv).
+- Query open APIs via MCP tools (\`achlysia_search_papers\`, \`achlysia_verify_doi\`, \`achlysia_citation_chain\`, \`achlysia_fetch_oa_text\`) or \`scholarly_search.mjs\` (OpenAlex, Crossref, DOAJ, Indonesian GARUDA, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, plus optional Google Scholar via \`SERPAPI_API_KEY\`). Use \`--country ID\` for Indonesian journals in OpenAlex/DOAJ.
 - Never invent titles, authors, venues, or DOIs. Label every source \`VERIFIED_API\`, \`VERIFIED_PREPRINT\`, \`PARTIAL_ABSTRACT_ONLY\`, or \`UNVERIFIED\`, distinguish peer-reviewed vs. preprints, and flag retractions.
 
 ### 3. Lens (Multi-Disciplinary Paper Analysis)
-- Retrieve open-access full text (\`achlysia_fetch_oa_text\` / \`scholarly_search.mjs fetch --with-pdf\`) and inspect local PDFs with \`achlysia_inspect_pdf\` / \`pdf_inspect.mjs\`, then read via host native PDF reader or \`achlysia_extract_pdf\` / \`pdf_extract.mjs\`.
+- Retrieve open-access full text (\`achlysia_fetch_oa_text\` / \`scholarly_search.mjs fetch --with-pdf --section <name>\`) and inspect local PDFs with \`achlysia_inspect_pdf\` / \`pdf_inspect.mjs\`, then read via host native PDF reader or \`achlysia_extract_pdf\` / \`pdf_extract.mjs --section <name>\`.
 - Adapt extraction to the paper's typology: AI/ML, Experimental/Clinical ($n$, controls, $p$-values/CI), Qualitative/Social, Systems Engineering, or Literature Review (PRISMA).
 - Anchor findings to \`[Sec/p./Table]\`; mark missing fields \`[NOT REPORTED IN DOCUMENT]\`; map gaps across Method, Dataset/Sample, Population/Context, Evaluation, Theoretical, and Reproducibility.
 
@@ -107,7 +107,7 @@ function buildCompactProjectAdapter({ title, hostIntro, skillBody }) {
 
 ${hostIntro}
 
-> **MCP Integration:** Connect Achlysia's \`stdio\` MCP server (\`node /path/to/achlysia/scripts/mcp_server.mjs\`) to expose \`achlysia_search_papers\`, \`achlysia_verify_doi\`, \`achlysia_citation_chain\`, \`achlysia_fetch_oa_text\`, \`achlysia_inspect_pdf\`, \`achlysia_extract_pdf\`, MCP Resources, and 7 MCP Prompts in any project.
+> **MCP Integration:** Connect Achlysia's \`stdio\` MCP server (\`node /path/to/achlysia/scripts/mcp_server.mjs\`, supporting both \`Content-Length\` and NDJSON framing) to expose 6 read-only-annotated tools, 15 MCP Resources, and 7 MCP Prompts in any project. Run \`node scripts/scholarly_search.mjs doctor\` to verify local prerequisites.
 
 ---
 

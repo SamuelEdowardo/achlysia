@@ -11,15 +11,20 @@ import {
   formatArxivQuery,
   isPreprintVenueOrType,
   mapCrossrefItem,
+  mapDoajArticle,
   mapEuropePmcResult,
   mapOpenAlexWork,
   mapSemanticScholarPaper,
+  mapSerpApiGoogleScholar,
   normalizeDoi,
   parseArgs,
   parseArxivEntries,
+  parseGarudaHtml,
   parsePubMedArticlesXml,
   reconstructOpenAlexAbstract,
+  runDoctor,
   searchPapers,
+  toApa,
   toBibtex,
   toMarkdown,
   toRis,
@@ -90,6 +95,8 @@ test("parseArgs parses fetch, citations, sort, timeout, no-dedupe, and formats",
     "fetch",
     "--pmcid",
     "PMC999999",
+    "--section",
+    "methods",
     "--with-pdf",
     "--max-chars",
     "4000",
@@ -98,9 +105,37 @@ test("parseArgs parses fetch, citations, sort, timeout, no-dedupe, and formats",
   ]);
   assert.equal(fetchParsed.command, "fetch");
   assert.equal(fetchParsed.opts.pmcid, "PMC999999");
+  assert.equal(fetchParsed.opts.section, "methods");
   assert.equal(fetchParsed.opts.withPdf, true);
   assert.equal(fetchParsed.opts.maxChars, 4000);
   assert.equal(fetchParsed.opts.format, "text");
+
+  const docParsed = parseArgs([
+    "node",
+    "scholarly_search.mjs",
+    "doctor",
+    "--offline",
+    "--format",
+    "markdown",
+  ]);
+  assert.equal(docParsed.command, "doctor");
+  assert.equal(docParsed.opts.offline, true);
+
+  const idSearchParsed = parseArgs([
+    "node",
+    "scholarly_search.mjs",
+    "search",
+    "--query",
+    "hoaks",
+    "--sources",
+    "garuda,doaj,openalex",
+    "--country",
+    "id",
+    "--format",
+    "apa",
+  ]);
+  assert.equal(idSearchParsed.opts.country, "ID");
+  assert.equal(idSearchParsed.opts.format, "apa");
 
   assert.throws(() => parseArgs(["node", "x", "search", "--format", "xml"]), /Unsupported --format/);
 });
@@ -199,6 +234,55 @@ test("mappers and XML parsers produce expected verified structures", () => {
   assert.equal(pubmed[0].doi, "10.1136/bmjopen-2023-0001");
   assert.equal(pubmed[0].authors[0], "Jane Smith");
   assert.equal(pubmed[0].verificationStatus, "VERIFIED_API");
+
+  const doaj = mapDoajArticle({
+    bibjson: {
+      title: "Jurnal Terakreditasi Indonesia",
+      year: "2024",
+      author: [{ name: "Budi Santoso" }],
+      journal: { title: "Jurnal Teknologi Informasi", country: "ID" },
+      identifier: [{ type: "doi", id: "10.1234/jti.v1" }],
+      link: [{ type: "fulltext", content_type: "PDF", url: "https://jurnal.id/paper.pdf" }],
+      abstract: "Abstrak penelitian Bahasa Indonesia.",
+    },
+  });
+  assert.equal(doaj.source, "doaj");
+  assert.equal(doaj.country, "ID");
+  assert.equal(doaj.doi, "10.1234/jti.v1");
+  assert.equal(doaj.oaPdfUrl, "https://jurnal.id/paper.pdf");
+
+  const garudaParsed = parseGarudaHtml(
+    `<div class="article-item">
+      <a class="title-article" href="/documents/detail/999111"><xmp>Deteksi Hoaks Berbahasa Indonesia</xmp></a>
+      <a class="author-article" href="/author/view/1"><xmp>Siti Aminah</xmp></a>
+      <a class="author-article" href="/author/view/2"><xmp>Andi Wijaya</xmp></a>
+      <xmp class="subtitle-article">Bahasa Indonesia Vol 5 No 1 (2025): Jurnal Sistem Cerdas</xmp>
+      <a class="title-citation" href="https://jurnal.ac.id/download/123"><i class="download icon"></i> Download Original</a>
+      <a class="title-citation" href="https://doi.org/10.5555/jsc.2025.01">DOI: 10.5555/jsc.2025.01</a>
+      <xmp class="abstract-article">Metode klasifikasi teks berita Indonesia.</xmp>
+    </div>`,
+    { yearFrom: 2024, limit: 5 }
+  );
+  assert.equal(garudaParsed.length, 1);
+  assert.equal(garudaParsed[0].title, "Deteksi Hoaks Berbahasa Indonesia");
+  assert.deepEqual(garudaParsed[0].authors, ["Siti Aminah", "Andi Wijaya"]);
+  assert.equal(garudaParsed[0].year, 2025);
+  assert.equal(garudaParsed[0].venue, "Jurnal Sistem Cerdas");
+  assert.equal(garudaParsed[0].doi, "10.5555/jsc.2025.01");
+  assert.equal(garudaParsed[0].oaPdfUrl, "https://jurnal.ac.id/download/123");
+
+  const gs = mapSerpApiGoogleScholar({
+    title: "Scholar Indexed Study",
+    link: "https://example.edu/paper/10.9999/gs1",
+    publication_info: { summary: "A Lovelace, B Turing - Journal of AI, 2024", authors: [{ name: "Ada Lovelace" }] },
+    snippet: "Short summary text.",
+    inline_links: { cited_by: { total: 88 } },
+    resources: [{ file_format: "PDF", link: "https://example.edu/paper.pdf" }],
+  });
+  assert.equal(gs.source, "googlescholar");
+  assert.equal(gs.year, 2024);
+  assert.equal(gs.citedByCount, 88);
+  assert.equal(gs.oaPdfUrl, "https://example.edu/paper.pdf");
 });
 
 test("deduplicateResults merges cross-source metadata on shared DOI and upgrades preprint", () => {
@@ -293,6 +377,9 @@ test("toBibtex deduplicates colliding keys, toRis and toMarkdown work cleanly", 
     extractTextFromEuropePmcXml("<article><body><sec><title>Methods</title><p>We tested 10 samples.</p></sec></body></article>"),
     /## Methods[\s\S]*We tested 10 samples\./
   );
+
+  const apa = toApa(items.slice(0, 1));
+  assert.match(apa, /^Lovelace, A\., & Turing, A\. \(2024\)\. Verified Methods in AI\. \*Nature\*\. https:\/\/doi\.org\/10\.1038\/test1 \[VERIFIED_API\]$/);
 });
 
 test("extractTextFromHtml isolates article content and drops hidden modals", () => {
@@ -324,9 +411,13 @@ test("extractTextFromHtml isolates article content and drops hidden modals", () 
 test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe PMC fallback, searchPapers, verifyDoi, citations, and fetchOaText", async () => {
   const originalFetch = globalThis.fetch;
   const prevS2Key = process.env.S2_API_KEY;
+  const prevSerpKey = process.env.SERPAPI_API_KEY;
   process.env.S2_API_KEY = "test-s2-secret";
+  delete process.env.SERPAPI_API_KEY;
   let retryCalls = 0;
   let capturedS2Key = null;
+  let capturedDoajUrl = null;
+  let capturedOaCountryUrl = null;
 
   const samplePdfStream = zlib.deflateSync(
     Buffer.from(
@@ -342,6 +433,58 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
 
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
+    if (u.includes("doaj.org/api/search/articles")) {
+      capturedDoajUrl = u;
+      return new Response(
+        JSON.stringify({
+          results: [
+            {
+              bibjson: {
+                title: "Analisis Sentimen Berita Hoaks Pemilu",
+                year: "2024",
+                author: [{ name: "Dewi Sartika" }],
+                journal: { title: "Jurnal Informatika Indonesia", country: "ID" },
+                identifier: [{ type: "doi", id: "10.9999/jii.2024.1" }],
+                link: [{ type: "fulltext", content_type: "PDF", url: "https://jurnal.id/jii.pdf" }],
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("garuda.kemdiktisaintek.go.id/documents")) {
+      return new Response(
+        `<div class="article-item">
+          <a class="title-article" href="/documents/detail/555"><xmp>Analisis Sentimen Berita Hoaks Pemilu</xmp></a>
+          <a class="author-article" href="/author/view/1"><xmp>Dewi Sartika</xmp></a>
+          <xmp class="subtitle-article">Bahasa Indonesia Vol 2 No 1 (2024): Jurnal Informatika Indonesia</xmp>
+          <a class="title-citation" href="https://doi.org/10.9999/jii.2024.1">DOI: 10.9999/jii.2024.1</a>
+          <xmp class="abstract-article">Klasifikasi hoaks otomatis berbasis NLP Indonesia.</xmp>
+        </div>`,
+        { status: 200 }
+      );
+    }
+    if (u.includes("serpapi.com/search.json")) {
+      return new Response(
+        JSON.stringify({
+          organic_results: [
+            {
+              title: "SerpAPI GS Verified Entry",
+              link: "https://example.org/gs",
+              publication_info: { summary: "E Kartini - Konferensi AI, 2025", authors: [{ name: "E Kartini" }] },
+              snippet: "Verified via official SerpAPI engine.",
+              inline_links: { cited_by: { total: 14 } },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.openalex.org/works?") && u.includes("country_code%3AID")) {
+      capturedOaCountryUrl = u;
+      return new Response(JSON.stringify({ results: [] }), { status: 200 });
+    }
     if (u.includes("api.semanticscholar.org")) {
       capturedS2Key = init?.headers?.["x-api-key"] || null;
       return new Response(
@@ -522,6 +665,9 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     assert.match(oaRes.text, /## Introduction/);
     assert.match(oaRes.text, /Full XML text body retrieved cleanly/);
 
+    const oaSectionRes = await fetchOaText({ doi: "10.1000/demo", section: "introduction", maxChars: 1000 });
+    assert.equal(oaSectionRes.sectionMatched, "Introduction");
+
     const s2Search = await searchPapers({
       query: "s2 keyed",
       sources: ["semanticscholar"],
@@ -530,6 +676,15 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     assert.equal(capturedS2Key, "test-s2-secret");
     assert.equal(s2Search.results[0].doi, "10.5555/s2keyed");
 
+    const idBoundaryRes = await searchPapers({
+      query: "deteksi hoaks",
+      sources: ["sinta", "googlescholar"],
+      limit: 2,
+    });
+    assert.equal(idBoundaryRes.errors.length, 2);
+    assert.match(idBoundaryRes.errors[0].error, /403 Forbidden/);
+    assert.match(idBoundaryRes.errors[1].error, /SERPAPI_API_KEY/);
+
     const pdfFallbackRes = await fetchOaText({
       doi: "10.1000/pdfonly",
       withPdf: true,
@@ -537,9 +692,38 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     });
     assert.equal(pdfFallbackRes.scope, "FULL_TEXT_PDF");
     assert.match(pdfFallbackRes.text, /Open access PDF fallback methodology with 120 clinical samples/);
+
+    const idSearchRes = await searchPapers({
+      query: "hoaks",
+      sources: ["garuda", "doaj", "openalex"],
+      country: "ID",
+      limit: 3,
+    });
+    assert.equal(idSearchRes.errors.length, 0);
+    assert.equal(idSearchRes.results.length, 1);
+    assert.deepEqual(idSearchRes.results[0].sources, ["garuda", "doaj"]);
+    assert.equal(idSearchRes.results[0].oaPdfUrl, "https://jurnal.id/jii.pdf");
+    assert.match(capturedDoajUrl, /country%3AID/i);
+    assert.match(capturedOaCountryUrl, /country_code%3AID/i);
+
+    process.env.SERPAPI_API_KEY = "test-serp-key";
+    const gsSearch = await searchPapers({
+      query: "ai evaluation",
+      sources: ["googlescholar"],
+      limit: 1,
+    });
+    assert.equal(gsSearch.results.length, 1);
+    assert.equal(gsSearch.results[0].citedByCount, 14);
+
+    const doc = await runDoctor({ offline: true });
+    assert.equal(doc.ok, true);
+    assert.equal(doc.checks.skillMd, true);
+    assert.equal(doc.checks.mcpConfig, true);
   } finally {
     globalThis.fetch = originalFetch;
     if (prevS2Key === undefined) delete process.env.S2_API_KEY;
     else process.env.S2_API_KEY = prevS2Key;
+    if (prevSerpKey === undefined) delete process.env.SERPAPI_API_KEY;
+    else process.env.SERPAPI_API_KEY = prevSerpKey;
   }
 });

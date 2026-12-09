@@ -2,137 +2,145 @@
 
 **Think. Research. Challenge. Create.**
 
-Achlysia adalah sistem intelijen riset dan pemikiran kritis personal yang berjalan di **semua AI agent dan klien modern** melalui tiga jalur distribusi zero-dependency:
+> 🌐 **Language:** English | [Bahasa Indonesia](./README.id.md)
 
-1. **Agent Skills (`SKILL.md`):** Patuh standar terbuka [`agentskills.io`](https://agentskills.io) untuk Claude Code, OpenAI Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, dan Roo Code.
-2. **MCP Server (`scripts/mcp_server.mjs`):** Server Model Context Protocol (`stdio` JSON-RPC 2.0) zero-dependency yang mengekspos **6 tools**, **11 MCP resources** (`achlysia://references/...`), dan **7 MCP prompts**.
-3. **Self-Contained Multi-Agent Adapters (`adapters/`):** Dihasilkan otomatis dan mandiri (tanpa tautan relatif putus saat disalin ke proyek lain) untuk `AGENTS.md`, `CLAUDE.md`, Cursor `.cursor/rules/achlysia.mdc`, `SYSTEM_PROMPT_COMPACT.md` (`<= 7.500` karakter untuk Custom GPT / Gems), dan `SYSTEM_PROMPT.md` (paket penuh).
+Achlysia is a **zero-dependency, MIT-licensed** personal AI intelligence and academic research system designed to work across **all modern AI agents and MCP clients** through three distribution channels:
 
-Achlysia menggabungkan satu master orchestrator (`achlysia`) dengan enam modul spesialisasi:
-
-1. **Forge:** Brainstorming teknologi berbasis *first-principles*, analisis anggaran, bobot kelayakan dinamis per konteks proyek, dan *Decision Gate* (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
-2. **Scholar:** Penelusuran literatur akademik lintas 7 sumber (**OpenAlex**, **Crossref**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**) dengan deduplikasi otomatis berbasis DOI, retry HTTP `429/503`, dukungan opsional `S2_API_KEY`, verifikasi DOI, *citation chaining*, pengambilan teks full-text Open Access (`fetch` XML/HTML/opsional `--with-pdf`), dan ekspor BibTeX (citekey unik)/RIS.
-3. **Lens:** Pembacaan dan perbandingan paper lintas disiplin (AI/ML, Eksperimental/Medis, Kualitatif/Sosial, Systems, Literature Review) dengan rujukan lokasi bukti dan penanda `[NOT REPORTED IN DOCUMENT]`.
-4. **Argus:** Evaluasi pemikiran kritis dengan *Steelmanning*, pemisahan fakta vs asumsi, *Pre-Mortem Analysis*, dan *Confidence Calibration* (`HIGH` / `MEDIUM` / `LOW`).
-5. **Enchant:** Audit diagnostik dan penyempurnaan struktur, kejelasan, serta ketajaman draf ide, proposal, maupun naskah tanpa mengarang bukti (`[NEEDS SOURCE / DATA]`).
-6. **Paraphrasing:** Parafrasa akademik berbasis transformasi sintaks (*anti-patchwriting*) dengan kunci istilah teknis & sitasi, serta naturalisasi tulisan (*anti-AI-tell*).
+1. **Agent Skills (`SKILL.md`):** Compliant with [`agentskills.io`](https://agentskills.io) for Claude Code, OpenAI Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, and Roo Code.
+2. **MCP Server (`scripts/mcp_server.mjs`):** Zero-dependency `stdio` JSON-RPC 2.0 Model Context Protocol server supporting both **NDJSON** and **`Content-Length`** framing, **`readOnlyHint` tool annotations**, **6 tools**, **15 MCP resources** (`achlysia://references/...` & `achlysia://examples/...`), and **7 MCP prompts**.
+3. **Self-Contained Multi-Agent Adapters (`adapters/`):** Auto-generated standalone instructions with zero broken relative links for `AGENTS.md`, `CLAUDE.md`, Cursor `.cursor/rules/achlysia.mdc`, `SYSTEM_PROMPT_COMPACT.md` (`<= 7,500` chars for Custom GPT / Gems), and `SYSTEM_PROMPT.md` (full knowledge bundle).
 
 ---
 
-## Struktur Direktori
+## Six Specialized Modules
+
+1. **Forge:** First-principles architecture brainstorming, cost & operational realism, context-weighted feasibility scoring, and explicit Decision Gates (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
+2. **Scholar:** Deterministic academic discovery across global and Indonesian scholarly indexes (**OpenAlex**, **Crossref**, **DOAJ**, **GARUDA Kemdiktisaintek**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**, plus optional BYOK **Google Scholar** via `SERPAPI_API_KEY`), with `--country ID` filtering, automatic DOI deduplication, HTTP `429/503` retries, DOI verification, citation chaining, OA full-text retrieval (`XML`/`HTML`/`--with-pdf`), and BibTeX/RIS/APA export.
+3. **Lens:** Multi-disciplinary paper analysis (AI/ML, Clinical/Experimental, Qualitative/Social, Systems Engineering, Literature Review) with section-aware slicing (`--section methods`), page/table anchors, `[NOT REPORTED IN DOCUMENT]` markers, and 6-dimension gap mapping.
+4. **Argus:** Critical thinking and red-teaming via *Steelmanning*, Fact vs. Assumption separation, logical fallacy audits, 12-month *Pre-Mortem* risk matrices, and calibrated confidence tiers (`HIGH` / `MEDIUM` / `LOW`).
+5. **Enchant:** 5-axis diagnostic refinement, structural upgrades, and clarity elevation for rough ideas, proposals, and drafts without fabricating citations or metrics (`[NEEDS SOURCE / DATA]`).
+6. **Paraphrasing:** Syntax-level academic paraphrasing (*anti-patchwriting*), terminology & epistemic-qualifier locks, citation preservation, and anti-AI-tell naturalization.
+
+---
+
+## Global & Indonesian Journal Coverage
+
+| Source Flag | Endpoint / Portal | Key Capabilities | Access Mode |
+|---|---|---|---|
+| `openalex` | `api.openalex.org/works` | Global & Indonesian OJS/SINTA papers (`--country ID`), citations, OA PDFs, retraction checks | Key-free (`OPENALEX_API_KEY` / `ACHLYSIA_MAILTO` optional) |
+| `crossref` | `api.crossref.org/works` | Authoritative DOI resolution & publisher metadata (global & SINTA/Arjuna DOI journals) | Key-free |
+| `doaj` | `doaj.org/api/search/articles` | Open-access peer-reviewed journals globally & Indonesia (`--country ID`) | Key-free |
+| `garuda` | `garuda.kemdiktisaintek.go.id` | Official Indonesian research portal (Garba Rujukan Digital): title, authors, venue, DOI, abstract, PDF link | Key-free (HTML parser) |
+| `arxiv` / `europepmc` / `pubmed` / `biorxiv` | Official REST/XML APIs | CS/ML, life sciences, clinical studies, preprints, Europe PMC `fullTextXML` | Key-free |
+| `semanticscholar` | `api.semanticscholar.org/graph/v1` | CS/AI papers, citation counts, OA PDF links (`S2_API_KEY` optional for dedicated quota) | Key-free / Optional key |
+| `googlescholar` | `serpapi.com/search.json` | Google Scholar search via official SerpAPI when `SERPAPI_API_KEY` is set; otherwise surfaces clean manual search URL without scraping CAPTCHAs | Optional BYOK (`SERPAPI_API_KEY`) |
+
+> **SINTA Note (`sinta.kemdiktisaintek.go.id`):** SINTA blocks automated non-browser HTTP requests (`403 Forbidden`) and does not provide an open article-search API. Achlysia never bypasses WAFs or CAPTCHAs; instead, use `--sources garuda,doaj,openalex --country ID` to deterministically search SINTA-indexed Indonesian journals carrying Crossref DOIs and DOAJ/GARUDA records.
+
+---
+
+## Repository Structure
 
 ```text
 achlysia/
-├── SKILL.md                          # Master Orchestrator (agentskills.io v2.2.0)
-├── package.json                      # Metadata, npm scripts, & zero-dep CLI bins
+├── SKILL.md                          # Master Orchestrator (agentskills.io v2.3.0)
+├── package.json                      # Metadata, npm scripts & zero-dep CLI bins
+├── .gitattributes                    # Consistent LF line endings across Windows/macOS/Linux
 ├── scripts/
-│   ├── scholarly_search.mjs          # CLI & library: 7 sumber, dedup, verify, citations, fetch OA (XML/HTML/PDF), BibTeX/RIS
-│   ├── pdf_inspect.mjs               # Inspeksi struktur, enkripsi & jumlah halaman PDF
-│   ├── pdf_extract.mjs               # Ekstraksi teks PDF (pdftotext / pure-Node zlib + hex + /ToUnicode CMap & --pages)
-│   ├── mcp_server.mjs                # MCP Server (stdio JSON-RPC 2.0: 6 tools, 11 resources, 7 prompts)
-│   └── build_adapters.mjs            # Generator & drift-checker untuk adapters/ mandiri
+│   ├── scholarly_search.mjs          # CLI & library: 10+ sources, --country, fetch OA (--section/--with-pdf), APA/BibTeX/RIS, doctor
+│   ├── pdf_inspect.mjs               # PDF signature, encryption, page count & text likelihood inspector
+│   ├── pdf_extract.mjs               # Pure-Node zlib & Poppler extractor (+ hex, UTF-16BE, /ToUnicode CMap, --pages, --section)
+│   ├── mcp_server.mjs                # MCP Server (NDJSON & Content-Length framing, 6 annotated tools, 15 resources, 7 prompts)
+│   └── build_adapters.mjs            # Self-contained adapter generator & drift checker
 ├── adapters/
-│   ├── AGENTS.md                     # Self-contained untuk Codex, OpenCode, Roo Code, Amp
-│   ├── CLAUDE.md                     # Self-contained untuk Claude Code / Claude Projects
-│   ├── .cursor/rules/achlysia.mdc    # Self-contained rule untuk Cursor IDE
-│   ├── SYSTEM_PROMPT_COMPACT.md      # Prompt ringkas (<= 7.500 chars) untuk Custom GPT / Gems
-│   └── SYSTEM_PROMPT.md              # Paket lengkap untuk Project/Knowledge Upload
-├── references/
-│   ├── modules/                      # forge.md, scholar.md, lens.md, argus.md, enchant.md, paraphrasing.md
-│   ├── budget-and-scoring.md
-│   ├── source-verification.md
-│   ├── reasoning-frameworks.md
-│   └── writing-standards.md
-├── examples/
-│   ├── mcp_config.example.json       # Contoh konfigurasi MCP Server
-│   ├── forge-feasibility-example.md
-│   ├── scholar-lens-workflow-example.md
-│   ├── argus-critique-example.md
-│   └── enchant-paraphrasing-example.md
+│   ├── AGENTS.md                     # Self-contained instructions for Codex, OpenCode, Roo Code, Amp
+│   ├── CLAUDE.md                     # Self-contained instructions for Claude Code / Claude Projects
+│   ├── .cursor/rules/achlysia.mdc    # Self-contained rule for Cursor IDE
+│   ├── SYSTEM_PROMPT_COMPACT.md      # Compact prompt (<= 7,500 chars) for Custom GPT / Gemini Gems
+│   └── SYSTEM_PROMPT.md              # Full knowledge pack for Claude/ChatGPT Projects
+├── references/                       # Deep module playbooks & rubrics
+├── examples/                         # Concrete end-to-end deliverable samples
 ├── evals/
 │   └── trigger-and-integrity-evals.json
-├── tests/                            # Unit test, mocked HTTP test, spec validator, MCP, & adapter check
-├── .github/workflows/ci.yml          # GitHub Actions CI (Node 20 & 22)
+├── tests/                            # Unit tests, mocked HTTP suite, MCP, PDF & adapter checks
+├── .github/workflows/ci.yml          # GitHub Actions CI (Ubuntu & Windows, Node 20 & 22)
 ├── README.md
-└── LICENSE
+├── README.id.md
+└── LICENSE                           # MIT License (100% open source)
 ```
 
 ---
 
-## Prasyarat
+## Prerequisites
 
-- **Node.js 18+** (diperlukan untuk skrip CLI, MCP server, adapter generator, dan `npm test`, tanpa perlu `npm install`).
-- **Opsional:** `pdftotext` (Poppler) meningkatkan akurasi ekstraksi PDF lokal pada agent tanpa pembaca PDF biner native (otomatis fallback ke ekstraktor `zlib` bawaan Node.js yang mendukung string literal, hex `<...>`, UTF-16BE, `/ToUnicode` CMap dasar, dan `--pages`).
-- Akses jaringan keluar dibutuhkan hanya untuk query/verifikasi API akademik di **Scholar**.
+- **Node.js 18+** (no `npm install` needed — zero external dependencies).
+- **Optional:** `pdftotext` (Poppler) improves PDF extraction accuracy when the host lacks a native binary PDF reader (falls back cleanly to built-in Node.js `zlib` extraction supporting literal/hex strings, UTF-16BE, `/ToUnicode` CMaps, `--pages`, and `--section`).
 
 ---
 
-## Cara Pakai di Semua AI Agent
+## Installation & Multi-Agent Usage
 
-### Jalur 1 — Agent Skills CLI (Semua Coding Agent)
+### 1. Agent Skills CLI
 ```bash
 npx skills add SamuelEdowardo/achlysia --all -g
 ```
-Atau targetkan agent tertentu:
+Or target specific agents:
 ```bash
 npx skills add SamuelEdowardo/achlysia -a claude-code cursor codex antigravity -g
 ```
 
-| AI Agent | Global Path | Workspace / Project Path |
+| AI Agent | Global Path | Project Path |
 |---|---|---|
-| **Standar Lintas Agent** | `~/.agents/skills/achlysia/` | `.agents/skills/achlysia/` |
+| **Cross-Agent Standard** | `~/.agents/skills/achlysia/` | `.agents/skills/achlysia/` |
 | **Claude Code** | `~/.claude/skills/achlysia/` | `.claude/skills/achlysia/` |
 | **OpenAI Codex CLI** | `~/.codex/skills/achlysia/` | `.agents/skills/achlysia/` |
 | **Cursor** | `~/.cursor/skills/achlysia/` | `.cursor/skills/achlysia/` |
 | **Google Antigravity** | `~/.gemini/config/skills/achlysia/` | `.agents/skills/achlysia/` |
 | **GitHub Copilot** | — | `.github/skills/achlysia/` |
 
-### Jalur 2 — MCP Server (`stdio`)
-Sambungkan [mcp_server.mjs](./scripts/mcp_server.mjs) ke klien MCP Anda (Claude Desktop, Cursor, Windsurf, Antigravity, VS Code, Zed) menggunakan contoh konfigurasi [mcp_config.example.json](./examples/mcp_config.example.json).
+### 2. MCP Server (`stdio`)
+Configure [mcp_server.mjs](./scripts/mcp_server.mjs) in Claude Desktop, Cursor, Windsurf, Antigravity, VS Code, or Zed using [mcp_config.example.json](./examples/mcp_config.example.json):
 
-- **MCP Tools (6):** `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`.
-- **MCP Resources (11):** `achlysia://SKILL.md` dan seluruh file di `references/` (`resources/list` & `resources/read`).
-- **MCP Prompts (7):** `achlysia_orchestrator` dan seluruh 6 modul.
+- **MCP Tools (6, `readOnlyHint: true`):** `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`.
+- **MCP Resources (15):** `achlysia://SKILL.md`, all `references/` files, and all `examples/` files.
+- **MCP Prompts (7):** `achlysia_orchestrator` and all 6 modules.
 
-### Jalur 3 — Self-Contained Adapters & Web LLM (`adapters/`)
-Seluruh file adapter bersifat **mandiri** (tidak bergantung pada tautan relatif `../references/` saat disalin ke proyek lain):
-
-- **Codex / OpenCode / Roo Code:** Salin `adapters/AGENTS.md` ke root repositori target sebagai `AGENTS.md`.
-- **Claude Code / Projects:** Salin `adapters/CLAUDE.md` sebagai `CLAUDE.md`.
-- **Cursor Rules:** Salin `adapters/.cursor/rules/achlysia.mdc` ke proyek Anda.
-- **ChatGPT Custom GPT / Gemini Gems (kotak instruksi terbatas):** Tempel isi [adapters/SYSTEM_PROMPT_COMPACT.md](./adapters/SYSTEM_PROMPT_COMPACT.md) (`<= 7.500` karakter).
-- **Claude Projects / Knowledge File:** Unggah [adapters/SYSTEM_PROMPT.md](./adapters/SYSTEM_PROMPT.md).
-
-Setelah mengedit `SKILL.md` atau `references/`, jalankan `npm run adapters` untuk memperbarui seluruh adapter.
+### 3. Standalone Adapters & Web LLMs (`adapters/`)
+All adapters work standalone with zero broken `../references/` links:
+- **Codex / OpenCode / Roo Code:** Copy `adapters/AGENTS.md` to your project root.
+- **Claude Code / Projects:** Copy `adapters/CLAUDE.md` to your project root.
+- **Cursor IDE:** Copy `adapters/.cursor/rules/achlysia.mdc`.
+- **Custom GPT / Gemini Gems:** Paste [adapters/SYSTEM_PROMPT_COMPACT.md](./adapters/SYSTEM_PROMPT_COMPACT.md).
+- **Claude / ChatGPT Projects Knowledge:** Upload [adapters/SYSTEM_PROMPT.md](./adapters/SYSTEM_PROMPT.md).
 
 ---
 
-## Uji CLI & Pengujian Otomatis
+## CLI Examples & Testing
 
 ```bash
-# Jalankan seluruh test (spec, mocked HTTP scholarly tests, PDF hex/pages, MCP, & adapter drift)
+# Run diagnostics, adapter sync check, and full test suite
+npm run doctor
+npm run adapters:check
 npm test
 
-# Verifikasi adapters selalu sinkron dengan SKILL.md & references/
-npm run adapters:check
+# Search Indonesian peer-reviewed journals (GARUDA + DOAJ ID + OpenAlex ID) in APA format
+node scripts/scholarly_search.mjs search --query "deteksi hoaks" --sources garuda,doaj,openalex --country ID --limit 5 --format apa
 
-# Cari paper lintas sumber (otomatis terdeduplikasi berdasarkan DOI) lalu ekspor BibTeX
-node scripts/scholarly_search.mjs search --query "retrieval augmented generation" --sources openalex,crossref,arxiv,pubmed,semanticscholar --limit 3 --format bibtex
+# Search global CS/AI literature and export unique-key BibTeX
+node scripts/scholarly_search.mjs search --query "retrieval augmented generation" --sources openalex,crossref,arxiv --limit 3 --format bibtex
 
-# Verifikasi DOI, telusuri sitasi, dan ambil full-text Open Access (Europe PMC XML / arXiv HTML / opsional --with-pdf)
-node scripts/scholarly_search.mjs verify --doi "10.1038/s41586-021-03819-2" --format markdown
-node scripts/scholarly_search.mjs citations --doi "10.1038/s41586-021-03819-2" --direction both --limit 3 --format markdown
-node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --format markdown
+# Retrieve Open-Access full text (XML / HTML / --with-pdf fallback) sliced to Methodology
+node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --section methods --format markdown
 
-# Inspeksi & ekstraksi teks PDF lokal (mendukung --pages pada pure-JS maupun pdftotext)
+# Inspect and extract a specific section from a local PDF
 node scripts/pdf_inspect.mjs "./paper.pdf"
-node scripts/pdf_extract.mjs "./paper.pdf" --pages 1-5 --format text
+node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 ```
 
-Opsional: set `ACHLYSIA_MAILTO=email@anda.com` untuk jalur polite-pool OpenAlex/Crossref dan `S2_API_KEY` untuk kuota API Semantic Scholar yang lebih tinggi.
+Optional environment variables: `ACHLYSIA_MAILTO`, `OPENALEX_API_KEY`, `S2_API_KEY`, and `SERPAPI_API_KEY`.
 
 ---
 
-## Lisensi
+## License
 
-Lihat [LICENSE](./LICENSE) (MIT License).
+Released as 100% open-source software under the [MIT License](./LICENSE).
