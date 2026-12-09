@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { TOOLS, handleJsonRpcMessage } from "../scripts/mcp_server.mjs";
+
+test("MCP initialize, notifications, and ping follow JSON-RPC 2.0", async () => {
+  const init = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: { protocolVersion: "2025-03-26" },
+  });
+  assert.equal(init.id, 1);
+  assert.equal(init.result.serverInfo.name, "achlysia-mcp");
+  assert.equal(init.result.serverInfo.version, "2.0.0");
+
+  const notif = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    method: "notifications/initialized",
+  });
+  assert.equal(notif, null);
+
+  const ping = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 2, method: "ping" });
+  assert.deepEqual(ping.result, {});
+});
+
+test("MCP tools/list and prompts/list expose all expected tools and modules", async () => {
+  const toolsRes = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" });
+  assert.equal(toolsRes.result.tools.length, TOOLS.length);
+  const toolNames = toolsRes.result.tools.map((t) => t.name);
+  assert.deepEqual(toolNames, [
+    "achlysia_search_papers",
+    "achlysia_verify_doi",
+    "achlysia_citation_chain",
+    "achlysia_inspect_pdf",
+    "achlysia_extract_pdf",
+  ]);
+
+  const promptsRes = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 4, method: "prompts/list" });
+  assert.equal(promptsRes.result.prompts.length, 7);
+
+  const forgePrompt = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 5,
+    method: "prompts/get",
+    params: { name: "achlysia_forge" },
+  });
+  assert.match(forgePrompt.result.messages[0].content.text, /Module 01: Achlysia Forge/);
+});
+
+test("MCP tools/call executes PDF inspection/extraction and handles errors cleanly", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "achlysia-mcp-"));
+  const samplePdf = path.join(tmpDir, "test.pdf");
+  fs.writeFileSync(
+    samplePdf,
+    "%PDF-1.4\n1 0 obj << /Type /Page >> endobj\nBT /F1 12 Tf (MCP test paper content verified.) Tj ET\n%%EOF",
+    "latin1"
+  );
+
+  try {
+    const inspectRes = await handleJsonRpcMessage({
+      jsonrpc: "2.0",
+      id: 6,
+      method: "tools/call",
+      params: { name: "achlysia_inspect_pdf", arguments: { filePath: samplePdf } },
+    });
+    assert.equal(inspectRes.result.isError, false);
+    const parsedInspect = JSON.parse(inspectRes.result.content[0].text);
+    assert.equal(parsedInspect.isValidPdfHeader, true);
+
+    const extractRes = await handleJsonRpcMessage({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "tools/call",
+      params: { name: "achlysia_extract_pdf", arguments: { filePath: samplePdf, format: "text" } },
+    });
+    assert.equal(extractRes.result.isError, false);
+    assert.match(extractRes.result.content[0].text, /MCP test paper content verified\./);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  const missingFileRes = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 8,
+    method: "tools/call",
+    params: { name: "achlysia_inspect_pdf", arguments: { filePath: "nonexistent-12345.pdf" } },
+  });
+  assert.equal(missingFileRes.result.isError, true);
+
+  const badMethod = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 9, method: "unknown/method" });
+  assert.equal(badMethod.error.code, -32601);
+});

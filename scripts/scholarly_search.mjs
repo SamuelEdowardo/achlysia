@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v1.1.0 — Deterministic Academic Search, DOI Verification,
- * Citation Chaining, and BibTeX/RIS Export CLI.
+ * Achlysia Scholar v2.0.0 — Deterministic Academic Search, DOI Verification,
+ * Citation Chaining, and BibTeX/RIS Export CLI & Library.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
  */
 
@@ -12,11 +12,11 @@ const DEFAULT_TIMEOUT_MS = 15000;
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/1.1.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/2.0.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v1.1.0 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v2.0.0 (Node.js zero-dependency)
 
 Commands:
   search     Search open scholarly APIs (OpenAlex, Crossref, arXiv, Europe PMC, PubMed)
@@ -575,7 +575,7 @@ async function searchPubMed(opts) {
   return parsePubMedArticlesXml(xml);
 }
 
-async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
+export async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const doi = normalizeDoi(rawDoi);
   if (!doi) throw new Error("Invalid or empty DOI.");
 
@@ -620,7 +620,15 @@ async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
   };
 }
 
-async function traceCitations(opts) {
+export async function traceCitations(rawOpts) {
+  const opts = {
+    direction: "both",
+    limit: 5,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
+    ...rawOpts,
+  };
+  opts.limit = Math.max(1, Math.min(25, Number(opts.limit) || 5));
+  opts.timeoutMs = Math.max(1000, Math.min(60000, Number(opts.timeoutMs) || DEFAULT_TIMEOUT_MS));
   const doi = normalizeDoi(opts.doi);
   if (!doi) throw new Error("Invalid or empty DOI.");
 
@@ -817,16 +825,59 @@ export function toMarkdown(payload) {
   return lines.join("\n");
 }
 
-function outputPayload(payload, format) {
-  if (format === "markdown") {
-    console.log(toMarkdown(payload));
-  } else if (format === "bibtex") {
-    console.log(toBibtex(collectExportItems(payload)));
-  } else if (format === "ris") {
-    console.log(toRis(collectExportItems(payload)));
-  } else {
-    console.log(JSON.stringify(payload, null, 2));
-  }
+export function formatPayload(payload, format = "json") {
+  if (format === "markdown") return toMarkdown(payload);
+  if (format === "bibtex") return toBibtex(collectExportItems(payload));
+  if (format === "ris") return toRis(collectExportItems(payload));
+  return JSON.stringify(payload, null, 2);
+}
+
+export async function searchPapers(rawOpts) {
+  const opts = {
+    sources: ["openalex", "arxiv"],
+    limit: 5,
+    oaOnly: false,
+    sort: "relevance",
+    timeoutMs: DEFAULT_TIMEOUT_MS,
+    ...rawOpts,
+  };
+  if (!opts.query) throw new Error("--query is required for search.");
+  opts.limit = Math.max(1, Math.min(25, Number(opts.limit) || 5));
+  opts.timeoutMs = Math.max(1000, Math.min(60000, Number(opts.timeoutMs) || DEFAULT_TIMEOUT_MS));
+
+  const runners = {
+    openalex: searchOpenAlex,
+    crossref: searchCrossref,
+    arxiv: searchArxiv,
+    europepmc: searchEuropePmc,
+    pubmed: searchPubMed,
+  };
+
+  const results = [];
+  const errors = [];
+  await Promise.all(
+    opts.sources.map(async (src) => {
+      const fn = runners[src];
+      if (!fn) {
+        errors.push({ source: src, error: `Unsupported source "${src}".` });
+        return;
+      }
+      try {
+        const items = await fn(opts);
+        results.push(...items);
+      } catch (err) {
+        errors.push({ source: src, error: err?.message || String(err) });
+      }
+    })
+  );
+
+  return {
+    query: opts.query,
+    sourcesQueried: opts.sources,
+    timestamp: new Date().toISOString(),
+    results,
+    errors,
+  };
 }
 
 export async function main(argv = process.argv) {
@@ -839,7 +890,7 @@ export async function main(argv = process.argv) {
   if (command === "verify") {
     if (!opts.doi) throw new Error("--doi is required for verify.");
     const result = await verifyDoi(opts.doi, opts.timeoutMs);
-    outputPayload(result, opts.format);
+    console.log(formatPayload(result, opts.format));
     if (!result.verified) process.exitCode = 2;
     return;
   }
@@ -847,49 +898,14 @@ export async function main(argv = process.argv) {
   if (command === "citations") {
     if (!opts.doi) throw new Error("--doi is required for citations.");
     const result = await traceCitations(opts);
-    outputPayload(result, opts.format);
+    console.log(formatPayload(result, opts.format));
     return;
   }
 
   if (command === "search") {
-    if (!opts.query) throw new Error("--query is required for search.");
-    const runners = {
-      openalex: searchOpenAlex,
-      crossref: searchCrossref,
-      arxiv: searchArxiv,
-      europepmc: searchEuropePmc,
-      pubmed: searchPubMed,
-    };
-
-    const results = [];
-    const errors = [];
-    await Promise.all(
-      opts.sources.map(async (src) => {
-        const fn = runners[src];
-        if (!fn) {
-          errors.push({ source: src, error: `Unsupported source "${src}".` });
-          return;
-        }
-        try {
-          const items = await fn(opts);
-          results.push(...items);
-        } catch (err) {
-          errors.push({ source: src, error: err?.message || String(err) });
-        }
-      })
-    );
-
-    const payload = {
-      query: opts.query,
-      sourcesQueried: opts.sources,
-      timestamp: new Date().toISOString(),
-      results,
-      errors,
-    };
-
-    outputPayload(payload, opts.format);
-
-    if (results.length === 0 && errors.length === opts.sources.length) {
+    const payload = await searchPapers(opts);
+    console.log(formatPayload(payload, opts.format));
+    if (payload.results.length === 0 && payload.errors.length === payload.sourcesQueried.length) {
       process.exitCode = 2;
     }
     return;

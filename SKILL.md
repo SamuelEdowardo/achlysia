@@ -15,7 +15,7 @@ compatibility: >-
   Requires Node.js 18+ for scholarly search, BibTeX/RIS export, and PDF inspection/extraction CLI
   scripts; outbound network access required for live academic API queries.
 metadata:
-  version: "1.1.0"
+  version: "2.0.0"
   author: "SamuelEdowardo"
 ---
 

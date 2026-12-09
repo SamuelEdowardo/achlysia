@@ -1,11 +1,18 @@
 {
   "name": "achlysia",
-  "version": "1.1.0",
-  "description": "Cross-agent personal intelligence and research skills system (Forge, Scholar, Lens, Argus, Enchant, Paraphrasing).",
+  "version": "2.0.0",
+  "description": "Universal multi-surface AI intelligence & research system (Agent Skills, MCP stdio server, and multi-agent adapters).",
   "type": "module",
   "license": "MIT",
+  "bin": {
+    "achlysia-mcp": "./scripts/mcp_server.mjs",
+    "achlysia-scholar": "./scripts/scholarly_search.mjs"
+  },
   "scripts": {
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "mcp": "node scripts/mcp_server.mjs",
+    "adapters": "node scripts/build_adapters.mjs",
+    "adapters:check": "node scripts/build_adapters.mjs --check"
   },
   "repository": {
     "type": "git",
@@ -14,6 +21,8 @@
   "keywords": [
     "agent-skills",
     "agentskills",
+    "mcp",
+    "mcp-server",
     "research",
     "academic",
     "critical-thinking",

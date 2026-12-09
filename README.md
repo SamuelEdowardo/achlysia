@@ -2,7 +2,11 @@
 
 **Think. Research. Challenge. Create.**
 
-Achlysia adalah paket AI Agent Skill mandiri (*self-contained*, patuh standar terbuka [`agentskills.io`](https://agentskills.io)) yang dirancang agar berjalan di **semua AI coding agent** — termasuk **Claude Code**, **OpenAI Codex CLI**, **Cursor**, **Google Antigravity**, **Gemini CLI**, **GitHub Copilot**, **Windsurf**, **OpenCode**, **Cline**, dan **Roo Code**.
+Achlysia adalah sistem intelijen riset dan pemikiran kritis personal yang berjalan di **semua AI agent dan klien modern** melalui tiga jalur distribusi zero-dependency:
+
+1. **Agent Skills (`SKILL.md`):** Patuh standar terbuka [`agentskills.io`](https://agentskills.io) untuk Claude Code, OpenAI Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, dan Roo Code.
+2. **MCP Server (`scripts/mcp_server.mjs`):** Server Model Context Protocol (`stdio` JSON-RPC 2.0) zero-dependency untuk Claude Desktop, Cursor, Windsurf, Antigravity, VS Code Copilot, Zed, dan LM Studio.
+3. **Multi-Agent Adapters (`adapters/`):** Dihasilkan otomatis dari `SKILL.md` dan `references/` untuk klien berbasis file aturan (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/achlysia.mdc`) serta **Web LLM** (`SYSTEM_PROMPT.md` untuk ChatGPT Custom GPT, Gemini Gems, atau Claude Projects).
 
 Achlysia menggabungkan satu master orchestrator (`achlysia`) dengan enam modul spesialisasi:
 
@@ -19,35 +23,35 @@ Achlysia menggabungkan satu master orchestrator (`achlysia`) dengan enam modul s
 
 ```text
 achlysia/
-├── SKILL.md                          # Master Orchestrator (agentskills.io compliant, tool-agnostic)
-├── package.json                      # Metadata & `npm test` (zero external dependencies)
+├── SKILL.md                          # Master Orchestrator (agentskills.io v2.0.0)
+├── package.json                      # Metadata, npm scripts, & zero-dep CLI bins
 ├── scripts/
-│   ├── scholarly_search.mjs          # CLI Node.js: search, verify DOI, citations, BibTeX/RIS
-│   ├── pdf_inspect.mjs               # CLI Node.js: inspeksi struktur, enkripsi & jumlah halaman PDF
-│   └── pdf_extract.mjs               # CLI Node.js: ekstraksi teks PDF (pdftotext / pure-Node zlib)
+│   ├── scholarly_search.mjs          # CLI & library: search, verify DOI, citations, BibTeX/RIS
+│   ├── pdf_inspect.mjs               # Inspeksi struktur, enkripsi & jumlah halaman PDF
+│   ├── pdf_extract.mjs               # Ekstraksi teks PDF (pdftotext / pure-Node zlib)
+│   ├── mcp_server.mjs                # MCP Server (stdio JSON-RPC 2.0: 5 tools + 7 prompts)
+│   └── build_adapters.mjs            # Generator & drift-checker untuk adapters/
+├── adapters/
+│   ├── AGENTS.md                     # Drop-in untuk Codex, OpenCode, Roo Code, Amp
+│   ├── CLAUDE.md                     # Drop-in untuk Claude Code / Claude Projects
+│   ├── .cursor/rules/achlysia.mdc    # Rule untuk Cursor IDE
+│   └── SYSTEM_PROMPT.md              # Paket single-file untuk Web LLM
 ├── references/
-│   ├── modules/
-│   │   ├── forge.md
-│   │   ├── scholar.md
-│   │   ├── lens.md
-│   │   ├── argus.md
-│   │   ├── enchant.md
-│   │   └── paraphrasing.md
+│   ├── modules/                      # forge.md, scholar.md, lens.md, argus.md, enchant.md, paraphrasing.md
 │   ├── budget-and-scoring.md
 │   ├── source-verification.md
 │   ├── reasoning-frameworks.md
 │   └── writing-standards.md
 ├── examples/
+│   ├── mcp_config.example.json       # Contoh konfigurasi MCP Server
 │   ├── forge-feasibility-example.md
 │   ├── scholar-lens-workflow-example.md
 │   ├── argus-critique-example.md
 │   └── enchant-paraphrasing-example.md
 ├── evals/
 │   └── trigger-and-integrity-evals.json
-├── tests/
-│   ├── spec-validation.test.mjs
-│   ├── scholarly_search.test.mjs
-│   └── pdf_tools.test.mjs
+├── tests/                            # Unit test, spec validator, MCP test, & adapter check
+├── .github/workflows/ci.yml          # GitHub Actions CI (Node 20 & 22)
 ├── README.md
 └── LICENSE
 ```
@@ -56,26 +60,22 @@ achlysia/
 
 ## Prasyarat
 
-- **Node.js 18+** (diperlukan untuk seluruh skrip CLI dan `npm test`, tanpa `npm install`).
-- **Opsional:** `pdftotext` (Poppler) meningkatkan akurasi ekstraksi PDF lokal pada agent yang tidak memiliki pembaca PDF biner bawaan (bila tidak tersedia, `pdf_extract.mjs` otomatis memakai ekstraktor `zlib` bawaan Node.js).
-- Akses jaringan keluar dibutuhkan hanya saat menjalankan query/verifikasi API di modul **Scholar**.
+- **Node.js 18+** (diperlukan untuk skrip CLI, MCP server, adapter generator, dan `npm test`, tanpa perlu `npm install`).
+- **Opsional:** `pdftotext` (Poppler) meningkatkan akurasi ekstraksi PDF lokal pada agent tanpa pembaca PDF biner native (otomatis fallback ke `zlib` bawaan Node.js).
+- Akses jaringan keluar dibutuhkan hanya untuk query/verifikasi API akademik di **Scholar**.
 
 ---
 
-## Cara Instalasi Lintas Semua AI Agent
+## Cara Pakai di Semua AI Agent
 
-### 1. Satu Perintah untuk Semua Agent (Skills CLI)
-Pasang secara global untuk seluruh agent yang terpasang di mesin Anda:
+### Jalur 1 — Agent Skills CLI (Semua Coding Agent)
 ```bash
 npx skills add SamuelEdowardo/achlysia --all -g
 ```
-Atau pilih agent tertentu (misalnya `claude-code`, `codex`, `cursor`, `antigravity`, `gemini-cli`, `github-copilot`, `opencode`, `windsurf`, `cline`):
+Atau targetkan agent tertentu:
 ```bash
 npx skills add SamuelEdowardo/achlysia -a claude-code cursor codex antigravity -g
 ```
-
-### 2. Instalasi Manual per Agent
-Salin folder repositori ini (minimal `SKILL.md`, `references/`, `scripts/`) ke direktori skills milik agent Anda:
 
 | AI Agent | Global Path | Workspace / Project Path |
 |---|---|---|
@@ -86,34 +86,45 @@ Salin folder repositori ini (minimal `SKILL.md`, `references/`, `scripts/`) ke d
 | **Google Antigravity** | `~/.gemini/config/skills/achlysia/` | `.agents/skills/achlysia/` |
 | **GitHub Copilot** | — | `.github/skills/achlysia/` |
 
----
+### Jalur 2 — MCP Server (`stdio`)
+Sambungkan [mcp_server.mjs](./scripts/mcp_server.mjs) ke klien MCP Anda (Claude Desktop, Cursor, Windsurf, Antigravity, VS Code, Zed) menggunakan contoh konfigurasi [mcp_config.example.json](./examples/mcp_config.example.json):
 
-## Penggunaan Cepat
+```json
+{
+  "mcpServers": {
+    "achlysia": {
+      "command": "node",
+      "args": ["/ABS/PATH/TO/achlysia/scripts/mcp_server.mjs"]
+    }
+  }
+}
+```
 
-Panggil `/achlysia` atau ajukan pertanyaan riset/strategi secara natural:
+Tools MCP yang tersedia: `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_inspect_pdf`, dan `achlysia_extract_pdf`, ditambah 7 MCP Prompts (`achlysia_orchestrator` dan seluruh 6 modul).
 
-- *"Bantu evaluasi ide aplikasi AI pencatat keuangan dengan budget Rp0 untuk portofolio."* → Mengaktifkan **Forge** (+ **Argus** bila perlu).
-- *"Carikan paper 2022–2025 tentang retrieval-augmented generation di domain medis, sertakan BibTeX dan verifikasi DOI-nya."* → Mengaktifkan **Scholar** via `scripts/scholarly_search.mjs`.
-- *"Bandingkan dua PDF paper ini dan temukan research gap-nya."* → Mengaktifkan **Lens** (`scripts/pdf_inspect.mjs` + pembaca PDF native atau `scripts/pdf_extract.mjs`).
-- *"Kritisi rencana migrasi arsitektur kami dan cari titik kegagalannya."* → Mengaktifkan **Argus**.
-- *"Rapikan dan pertajam draf pendahuluan proposal skripsi saya ini tanpa mengarang data baru."* → Mengaktifkan **Enchant**.
-- *"Parafrasakan paragraf tinjauan pustaka ini agar natural dan tetap menjaga sitasi aslinya."* → Mengaktifkan **Paraphrasing**.
+### Jalur 3 — File Adapter & Web LLM (`adapters/`)
+- **Codex / OpenCode / Roo Code:** Salin `adapters/AGENTS.md` ke root repositori target sebagai `AGENTS.md`.
+- **Claude Code / Projects:** Salin `adapters/CLAUDE.md` sebagai `CLAUDE.md`.
+- **Cursor Rules:** Salin `adapters/.cursor/rules/achlysia.mdc` ke proyek Anda.
+- **ChatGPT Custom GPT / Gemini Gems / Claude Web:** Tempel isi [adapters/SYSTEM_PROMPT.md](./adapters/SYSTEM_PROMPT.md) ke Custom Instructions.
+
+Setelah mengedit `SKILL.md` atau file di `references/`, jalankan `npm run adapters` untuk memperbarui folder `adapters/`.
 
 ---
 
 ## Uji CLI & Pengujian Otomatis
 
 ```bash
-# Jalankan seluruh unit test dan validator spesifikasi agentskills.io
+# Jalankan seluruh test (spec agentskills.io, scholarly parser, PDF, MCP, & adapter drift check)
 npm test
 
-# Cari paper di OpenAlex, arXiv, dan PubMed
-node scripts/scholarly_search.mjs search --query "retrieval augmented generation" --sources openalex,arxiv,pubmed --limit 5 --year-from 2022 --format markdown
+# Verifikasi adapters selalu sinkron dengan SKILL.md & references/
+npm run adapters:check
 
-# Ekspor hasil pencarian langsung ke format BibTeX
-node scripts/scholarly_search.mjs search --query "retrieval augmented generation" --sources openalex,crossref --limit 3 --format bibtex
+# Cari paper di OpenAlex, arXiv, dan PubMed lalu ekspor BibTeX
+node scripts/scholarly_search.mjs search --query "retrieval augmented generation" --sources openalex,arxiv,pubmed --limit 3 --format bibtex
 
-# Verifikasi DOI dan telusuri sitasi masuk & referensi
+# Verifikasi DOI dan telusuri sitasi via OpenAlex
 node scripts/scholarly_search.mjs verify --doi "10.1038/s41586-021-03819-2" --format markdown
 node scripts/scholarly_search.mjs citations --doi "10.1038/s41586-021-03819-2" --direction both --limit 3 --format markdown
 
@@ -122,7 +133,7 @@ node scripts/pdf_inspect.mjs "./paper.pdf"
 node scripts/pdf_extract.mjs "./paper.pdf" --format text
 ```
 
-Opsional: set environment variable `ACHLYSIA_MAILTO=email@anda.com` untuk jalur polite-pool OpenAlex/Crossref.
+Opsional: set `ACHLYSIA_MAILTO=email@anda.com` untuk jalur polite-pool OpenAlex/Crossref.
 
 ---
 

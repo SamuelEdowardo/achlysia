@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "achlysia": {
+      "command": "node",
+      "args": ["/ABS/PATH/TO/achlysia/scripts/mcp_server.mjs"],
+      "env": {
+        "ACHLYSIA_MAILTO": "optional-polite-pool@example.com"
+      }
+    }
+  }
+}
