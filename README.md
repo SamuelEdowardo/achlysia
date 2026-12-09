@@ -2,12 +2,14 @@
 
 **Think. Research. Challenge. Create.**
 
-Achlysia adalah paket AI Agent Skill mandiri (*self-contained*) untuk **Google Antigravity** (IDE, Antigravity 2.0, CLI `agy`) dan ekosistem terbuka `SKILL.md`. Achlysia menggabungkan satu master orchestrator (`achlysia`) dengan empat kapabilitas spesialisasi:
+Achlysia adalah paket AI Agent Skill mandiri (*self-contained*) untuk **Google Antigravity** (IDE, Antigravity 2.0, CLI `agy`) dan ekosistem terbuka `SKILL.md`. Achlysia menggabungkan satu master orchestrator (`achlysia`) dengan enam kapabilitas spesialisasi:
 
 1. **Forge:** Brainstorming teknologi berbasis *first-principles*, analisis anggaran, bobot kelayakan dinamis per konteks proyek, dan *Decision Gate* (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
 2. **Scholar:** Penelusuran literatur akademik dan verifikasi DOI deterministik lewat API terbuka (**OpenAlex**, **Crossref**, **arXiv**, **Europe PMC**) tanpa mengarang sitasi.
 3. **Lens:** Pembacaan dan perbandingan paper lintas disiplin (AI/ML, Eksperimental/Medis, Kualitatif/Sosial, Systems, Literature Review) dengan rujukan lokasi bukti dan penanda `[NOT REPORTED IN DOCUMENT]`.
 4. **Argus:** Evaluasi pemikiran kritis dengan *Steelmanning*, pemisahan fakta vs asumsi, *Pre-Mortem Analysis*, dan *Confidence Calibration* (`HIGH` / `MEDIUM` / `LOW`).
+5. **Enchant:** Audit diagnostik dan penyempurnaan struktur, kejelasan, serta ketajaman draf ide, proposal, maupun naskah tanpa mengarang bukti (`[NEEDS SOURCE / DATA]`).
+6. **Paraphrasing:** Parafrasa akademik berbasis transformasi sintaks (*anti-patchwriting*) dengan kunci istilah teknis & sitasi, serta naturalisasi tulisan (*anti-AI-tell*).
 
 ---
 
@@ -24,14 +26,18 @@ achlysia/
 │   │   ├── forge.md
 │   │   ├── scholar.md
 │   │   ├── lens.md
-│   │   └── argus.md
+│   │   ├── argus.md
+│   │   ├── enchant.md
+│   │   └── paraphrasing.md
 │   ├── budget-and-scoring.md
 │   ├── source-verification.md
-│   └── reasoning-frameworks.md
+│   ├── reasoning-frameworks.md
+│   └── writing-standards.md
 ├── examples/
 │   ├── forge-feasibility-example.md
 │   ├── scholar-lens-workflow-example.md
-│   └── argus-critique-example.md
+│   ├── argus-critique-example.md
+│   └── enchant-paraphrasing-example.md
 ├── evals/
 │   └── trigger-and-integrity-evals.json
 ├── README.md
@@ -81,6 +87,8 @@ Panggil `/achlysia` atau ajukan pertanyaan riset/strategi secara natural:
 - *"Carikan paper 2022–2025 tentang retrieval-augmented generation di domain medis dan verifikasi DOI-nya."* → Mengaktifkan **Scholar** via `scripts/scholarly_search.mjs`.
 - *"Bandingkan dua PDF paper ini dan temukan research gap-nya."* → Mengaktifkan **Lens** (`scripts/pdf_inspect.mjs` + `read_file`).
 - *"Kritisi rencana migrasi arsitektur kami dan cari titik kegagalannya."* → Mengaktifkan **Argus**.
+- *"Rapikan dan pertajam draf pendahuluan proposal skripsi saya ini tanpa mengarang data baru."* → Mengaktifkan **Enchant**.
+- *"Parafrasakan paragraf tinjauan pustaka ini agar natural dan tetap menjaga sitasi aslinya."* → Mengaktifkan **Paraphrasing**.
 
 ---
 
