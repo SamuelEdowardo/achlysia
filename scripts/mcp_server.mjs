@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v2.0.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
- * Exposes Achlysia Scholar & Lens deterministic tools plus module prompts
- * to any MCP-compatible client (Claude Desktop, Cursor, Windsurf, Antigravity,
- * VS Code Copilot, Zed, LM Studio, etc.).
+ * Achlysia MCP Server v2.1.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Exposes Achlysia Scholar & Lens deterministic tools (including Open-Access full-text retrieval),
+ * reference docs as MCP Resources, and 7 module prompts to any MCP client.
  */
 
 import fs from "node:fs";
@@ -13,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { extractPdfText } from "./pdf_extract.mjs";
 import { inspectPdf } from "./pdf_inspect.mjs";
 import {
+  fetchOaText,
   formatPayload,
   searchPapers,
   traceCitations,
@@ -20,14 +20,14 @@ import {
 } from "./scholarly_search.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SERVER_INFO = { name: "achlysia-mcp", version: "2.0.0" };
+const SERVER_INFO = { name: "achlysia-mcp", version: "2.1.0" };
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 export const TOOLS = [
   {
     name: "achlysia_search_papers",
     description:
-      "Search open scholarly databases (OpenAlex, Crossref, arXiv, Europe PMC, PubMed) and return verified metadata or BibTeX/RIS.",
+      "Search open scholarly databases (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv) with automatic DOI deduplication and return verified metadata or BibTeX/RIS.",
     inputSchema: {
       type: "object",
       properties: {
@@ -36,7 +36,15 @@ export const TOOLS = [
           type: "array",
           items: {
             type: "string",
-            enum: ["openalex", "crossref", "arxiv", "europepmc", "pubmed"],
+            enum: [
+              "openalex",
+              "crossref",
+              "arxiv",
+              "europepmc",
+              "pubmed",
+              "semanticscholar",
+              "biorxiv",
+            ],
           },
           description: "Databases to query (default: ['openalex', 'arxiv']).",
         },
@@ -44,6 +52,7 @@ export const TOOLS = [
         yearFrom: { type: "integer", description: "Minimum publication year." },
         yearTo: { type: "integer", description: "Maximum publication year." },
         oaOnly: { type: "boolean", description: "Filter Open Access works where supported." },
+        dedupe: { type: "boolean", description: "Merge cross-source duplicates (default: true)." },
         sort: {
           type: "string",
           enum: ["relevance", "citations", "recent"],
@@ -99,6 +108,25 @@ export const TOOLS = [
     },
   },
   {
+    name: "achlysia_fetch_oa_text",
+    description:
+      "Retrieve open-access full text from Europe PMC XML or arXiv HTML (or verified abstract fallback) to bridge Scholar and Lens.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        doi: { type: "string", description: "DOI to resolve via OpenAlex/Europe PMC/arXiv." },
+        pmcid: { type: "string", description: "Europe PMC ID (e.g. 'PMC8247123')." },
+        arxivId: { type: "string", description: "arXiv ID (e.g. '2305.06983')." },
+        maxChars: { type: "integer", minimum: 500, maximum: 200000, description: "Max characters." },
+        format: {
+          type: "string",
+          enum: ["json", "markdown", "text"],
+          description: "Output formatting (default: markdown).",
+        },
+      },
+    },
+  },
+  {
     name: "achlysia_inspect_pdf",
     description:
       "Inspect a local PDF file for valid signature, encryption, estimated page count, and selectable text likelihood.",
@@ -118,7 +146,7 @@ export const TOOLS = [
       type: "object",
       properties: {
         filePath: { type: "string", description: "Path to the local PDF file." },
-        pages: { type: "string", description: "Optional page range (e.g. '1-5') when pdftotext is installed." },
+        pages: { type: "string", description: "Optional page/stream range (e.g. '1-5')." },
         maxChars: { type: "integer", minimum: 500, maximum: 200000, description: "Max characters returned." },
         format: { type: "string", enum: ["json", "text"], description: "Output format (default: json)." },
       },
@@ -137,6 +165,20 @@ const MODULE_PROMPTS = [
   { name: "achlysia_paraphrasing", file: "references/modules/paraphrasing.md", description: "Academic paraphrasing, citation lock & anti-AI naturalization." },
 ];
 
+export const RESOURCES = [
+  { uri: "achlysia://SKILL.md", file: "SKILL.md", name: "Achlysia Master Orchestrator", mimeType: "text/markdown" },
+  { uri: "achlysia://references/budget-and-scoring.md", file: "references/budget-and-scoring.md", name: "Forge Budget & Dynamic Weighting Rubric", mimeType: "text/markdown" },
+  { uri: "achlysia://references/source-verification.md", file: "references/source-verification.md", name: "Scholar API & Verification Taxonomy", mimeType: "text/markdown" },
+  { uri: "achlysia://references/reasoning-frameworks.md", file: "references/reasoning-frameworks.md", name: "Argus Critical Reasoning & Bias Frameworks", mimeType: "text/markdown" },
+  { uri: "achlysia://references/writing-standards.md", file: "references/writing-standards.md", name: "Enchant & Paraphrasing Writing Standards", mimeType: "text/markdown" },
+  { uri: "achlysia://references/modules/forge.md", file: "references/modules/forge.md", name: "Module 01: Forge", mimeType: "text/markdown" },
+  { uri: "achlysia://references/modules/scholar.md", file: "references/modules/scholar.md", name: "Module 02: Scholar", mimeType: "text/markdown" },
+  { uri: "achlysia://references/modules/lens.md", file: "references/modules/lens.md", name: "Module 03: Lens", mimeType: "text/markdown" },
+  { uri: "achlysia://references/modules/argus.md", file: "references/modules/argus.md", name: "Module 04: Argus", mimeType: "text/markdown" },
+  { uri: "achlysia://references/modules/enchant.md", file: "references/modules/enchant.md", name: "Module 05: Enchant", mimeType: "text/markdown" },
+  { uri: "achlysia://references/modules/paraphrasing.md", file: "references/modules/paraphrasing.md", name: "Module 06: Paraphrasing", mimeType: "text/markdown" },
+];
+
 const TOOL_HANDLERS = {
   async achlysia_search_papers(args) {
     if (!args?.query) throw new Error("Missing required argument: query");
@@ -147,6 +189,7 @@ const TOOL_HANDLERS = {
       yearFrom: args.yearFrom,
       yearTo: args.yearTo,
       oaOnly: Boolean(args.oaOnly),
+      dedupe: args.dedupe !== false,
       sort: args.sort || "relevance",
     });
     return formatPayload(payload, args.format || "markdown");
@@ -162,6 +205,18 @@ const TOOL_HANDLERS = {
       doi: String(args.doi),
       direction: args.direction || "both",
       limit: args.limit ?? 5,
+    });
+    return formatPayload(result, args.format || "markdown");
+  },
+  async achlysia_fetch_oa_text(args) {
+    if (!args?.doi && !args?.pmcid && !args?.arxivId) {
+      throw new Error("Provide at least one of: doi, pmcid, or arxivId");
+    }
+    const result = await fetchOaText({
+      doi: args.doi,
+      pmcid: args.pmcid,
+      arxivId: args.arxivId,
+      maxChars: args.maxChars ?? 30000,
     });
     return formatPayload(result, args.format || "markdown");
   },
@@ -213,7 +268,7 @@ export async function handleJsonRpcMessage(msg) {
       case "initialize":
         return makeResponse(id, {
           protocolVersion: params?.protocolVersion || DEFAULT_PROTOCOL_VERSION,
-          capabilities: { tools: {}, prompts: {} },
+          capabilities: { tools: {}, prompts: {}, resources: {} },
           serverInfo: SERVER_INFO,
         });
       case "ping":
@@ -251,12 +306,39 @@ export async function handleJsonRpcMessage(msg) {
           messages: [{ role: "user", content: { type: "text", text } }],
         });
       }
+      case "resources/list":
+        return makeResponse(id, {
+          resources: RESOURCES.map(({ uri, name, mimeType }) => ({ uri, name, mimeType })),
+        });
+      case "resources/read": {
+        const resEntry = RESOURCES.find((r) => r.uri === params?.uri);
+        if (!resEntry) {
+          return isNotification ? null : makeError(id, -32602, `Unknown resource URI: ${params?.uri}`);
+        }
+        const text = fs.readFileSync(path.join(ROOT, resEntry.file), "utf8");
+        return makeResponse(id, {
+          contents: [{ uri: resEntry.uri, mimeType: resEntry.mimeType, text }],
+        });
+      }
       default:
         return isNotification ? null : makeError(id, -32601, `Method not found: ${method}`);
     }
   } catch (err) {
     return isNotification ? null : makeError(id, -32603, err?.message || String(err));
   }
+}
+
+export async function handleJsonRpcPayload(parsed) {
+  if (Array.isArray(parsed)) {
+    if (parsed.length === 0) return makeError(null, -32600, "Invalid Request");
+    const replies = [];
+    for (const item of parsed) {
+      const r = await handleJsonRpcMessage(item);
+      if (r !== null) replies.push(r);
+    }
+    return replies.length > 0 ? replies : null;
+  }
+  return handleJsonRpcMessage(parsed);
 }
 
 function startStdioServer() {
@@ -271,7 +353,7 @@ function startStdioServer() {
       process.stdout.write(`${JSON.stringify(makeError(null, -32700, "Parse error"))}\n`);
       return;
     }
-    const response = await handleJsonRpcMessage(parsed);
+    const response = await handleJsonRpcPayload(parsed);
     if (response !== null) {
       process.stdout.write(`${JSON.stringify(response)}\n`);
     }
@@ -283,7 +365,9 @@ const isDirectRun =
 
 if (isDirectRun) {
   if (process.argv.includes("--help") || process.argv.includes("-h")) {
-    console.log("Achlysia MCP Server v2.0.0 (stdio JSON-RPC 2.0)\nRun via an MCP client with: node scripts/mcp_server.mjs");
+    console.log(
+      "Achlysia MCP Server v2.1.0 (stdio JSON-RPC 2.0)\nRun via an MCP client with: node scripts/mcp_server.mjs"
+    );
   } else {
     startStdioServer();
   }

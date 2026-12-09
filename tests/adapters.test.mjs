@@ -12,27 +12,44 @@ test("Generated multi-agent adapters are up-to-date with SKILL.md and references
   assert.deepEqual(stale, [], `Run 'node scripts/build_adapters.mjs' to refresh: ${stale.join(", ")}`);
 });
 
-test("Relative markdown links inside generated adapters resolve to real files", () => {
+test("Portable adapters contain zero broken relative links and stay within size budgets", () => {
   const adapterFiles = [
-    path.join(ROOT, "adapters", "AGENTS.md"),
-    path.join(ROOT, "adapters", "CLAUDE.md"),
-    path.join(ROOT, "adapters", ".cursor", "rules", "achlysia.mdc"),
+    "adapters/AGENTS.md",
+    "adapters/CLAUDE.md",
+    "adapters/.cursor/rules/achlysia.mdc",
+    "adapters/SYSTEM_PROMPT_COMPACT.md",
+    "adapters/SYSTEM_PROMPT.md",
   ];
-  const linkRe = /\[[^\]]+\]\((\.\.?\/[^)#\s]+)\)/g;
+  const relLinkRe = /\[[^\]]+\]\(\.\.?\/[^)]+\)/;
 
-  for (const file of adapterFiles) {
-    const content = fs.readFileSync(file, "utf8");
-    for (const m of content.matchAll(linkRe)) {
-      const resolved = path.resolve(path.dirname(file), m[1]);
-      assert.ok(fs.existsSync(resolved), `Broken link ${m[1]} in ${path.relative(ROOT, file)}`);
-    }
+  for (const rel of adapterFiles) {
+    const abs = path.join(ROOT, rel);
+    const content = fs.readFileSync(abs, "utf8");
+    assert.doesNotMatch(
+      content,
+      relLinkRe,
+      `Portable adapter ${rel} must be self-contained without relative links`
+    );
   }
+
+  for (const ruleRel of ["adapters/AGENTS.md", "adapters/CLAUDE.md"]) {
+    const bytes = Buffer.byteLength(fs.readFileSync(path.join(ROOT, ruleRel), "utf8"), "utf8");
+    assert.ok(bytes <= 24000, `${ruleRel} (${bytes} bytes) exceeds 24KB single-rule cap`);
+  }
+
+  const compactChars = fs.readFileSync(path.join(ROOT, "adapters", "SYSTEM_PROMPT_COMPACT.md"), "utf8").length;
+  assert.ok(
+    compactChars <= 7500,
+    `SYSTEM_PROMPT_COMPACT.md (${compactChars} chars) exceeds 7,500-char limit`
+  );
 });
 
-test("adapters/SYSTEM_PROMPT.md bundles all 6 modules and mcp_config.example.json is valid", () => {
-  const sysPrompt = fs.readFileSync(path.join(ROOT, "adapters", "SYSTEM_PROMPT.md"), "utf8");
-  for (const mod of ["Forge", "Scholar", "Lens", "Argus", "Enchant", "Paraphrasing"]) {
-    assert.ok(sysPrompt.includes(mod), `SYSTEM_PROMPT.md missing module ${mod}`);
+test("All adapters include all 6 modules and mcp_config.example.json is valid", () => {
+  for (const rel of ["adapters/AGENTS.md", "adapters/SYSTEM_PROMPT_COMPACT.md", "adapters/SYSTEM_PROMPT.md"]) {
+    const txt = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    for (const mod of ["Forge", "Scholar", "Lens", "Argus", "Enchant", "Paraphrasing"]) {
+      assert.ok(txt.includes(mod), `${rel} missing module ${mod}`);
+    }
   }
 
   const mcpCfg = JSON.parse(

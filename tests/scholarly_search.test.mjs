@@ -2,19 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   decodeXmlEntities,
+  deduplicateResults,
+  extractTextFromEuropePmcXml,
+  fetchOaText,
+  fetchWithTimeout,
   formatArxivQuery,
   isPreprintVenueOrType,
   mapCrossrefItem,
   mapEuropePmcResult,
   mapOpenAlexWork,
+  mapSemanticScholarPaper,
   normalizeDoi,
   parseArgs,
   parseArxivEntries,
   parsePubMedArticlesXml,
   reconstructOpenAlexAbstract,
+  searchPapers,
   toBibtex,
   toMarkdown,
   toRis,
+  traceCitations,
+  verifyDoi,
 } from "../scripts/scholarly_search.mjs";
 
 test("normalizeDoi cleans URLs and prefixes", () => {
@@ -49,7 +57,7 @@ test("isPreprintVenueOrType flags preprints reliably", () => {
   assert.equal(isPreprintVenueOrType("posted-content", "bioRxiv", ""), true);
 });
 
-test("parseArgs parses citations, sort, timeout, and bibtex/ris formats", () => {
+test("parseArgs parses fetch, citations, sort, timeout, no-dedupe, and formats", () => {
   const res = parseArgs([
     "node",
     "scholarly_search.mjs",
@@ -62,6 +70,7 @@ test("parseArgs parses citations, sort, timeout, and bibtex/ris formats", () => 
     "citations",
     "--timeout",
     "20000",
+    "--no-dedupe",
     "--format",
     "bibtex",
   ]);
@@ -70,7 +79,24 @@ test("parseArgs parses citations, sort, timeout, and bibtex/ris formats", () => 
   assert.equal(res.opts.direction, "cited-by");
   assert.equal(res.opts.sort, "citations");
   assert.equal(res.opts.timeoutMs, 20000);
+  assert.equal(res.opts.dedupe, false);
   assert.equal(res.opts.format, "bibtex");
+
+  const fetchParsed = parseArgs([
+    "node",
+    "scholarly_search.mjs",
+    "fetch",
+    "--pmcid",
+    "PMC999999",
+    "--max-chars",
+    "4000",
+    "--format",
+    "text",
+  ]);
+  assert.equal(fetchParsed.command, "fetch");
+  assert.equal(fetchParsed.opts.pmcid, "PMC999999");
+  assert.equal(fetchParsed.opts.maxChars, 4000);
+  assert.equal(fetchParsed.opts.format, "text");
 
   assert.throws(() => parseArgs(["node", "x", "search", "--format", "xml"]), /Unsupported --format/);
 });
@@ -82,6 +108,7 @@ test("mappers and XML parsers produce expected verified structures", () => {
     publication_year: 2024,
     type: "article",
     doi: "https://doi.org/10.1000/xyz",
+    ids: { pmcid: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11111/" },
     authorships: [{ author: { display_name: "Ada Lovelace" } }],
     primary_location: { source: { display_name: "Journal of Testing" } },
     open_access: { is_oa: true, oa_url: "https://example.org/oa" },
@@ -91,6 +118,7 @@ test("mappers and XML parsers produce expected verified structures", () => {
   });
   assert.equal(oa.verificationStatus, "VERIFIED_API");
   assert.equal(oa.doi, "10.1000/xyz");
+  assert.equal(oa.pmcid, "PMC11111");
   assert.equal(oa.oaPdfUrl, "https://example.org/paper.pdf");
 
   const cr = mapCrossrefItem({
@@ -114,6 +142,20 @@ test("mappers and XML parsers produce expected verified structures", () => {
   });
   assert.equal(epmc.verificationStatus, "VERIFIED_PREPRINT");
   assert.equal(epmc.venue, "Preprints.org");
+
+  const s2 = mapSemanticScholarPaper({
+    title: "Semantic Scholar Paper",
+    year: 2024,
+    venue: "NeurIPS",
+    authors: [{ name: "Grace Hopper" }],
+    externalIds: { DOI: "10.5555/s2", ArXiv: "2401.9999" },
+    openAccessPdf: { url: "https://arxiv.org/pdf/2401.9999" },
+    citationCount: 42,
+    publicationTypes: ["Conference"],
+  });
+  assert.equal(s2.doi, "10.5555/s2");
+  assert.equal(s2.verificationStatus, "VERIFIED_API");
+  assert.equal(s2.citedByCount, 42);
 
   const arxiv = parseArxivEntries(
     `<feed><entry>
@@ -155,7 +197,45 @@ test("mappers and XML parsers produce expected verified structures", () => {
   assert.equal(pubmed[0].verificationStatus, "VERIFIED_API");
 });
 
-test("toBibtex, toRis, and toMarkdown format verified records accurately", () => {
+test("deduplicateResults merges cross-source metadata on shared DOI and upgrades preprint", () => {
+  const merged = deduplicateResults([
+    {
+      source: "arxiv",
+      sources: ["arxiv"],
+      title: "Unified Retrieval Study",
+      authors: ["Ada Lovelace"],
+      year: 2024,
+      doi: "10.1000/shared",
+      arxivId: "2401.0001",
+      oaPdfUrl: "https://arxiv.org/pdf/2401.0001",
+      abstract: "Short abstract.",
+      verificationStatus: "VERIFIED_PREPRINT",
+    },
+    {
+      source: "pubmed",
+      sources: ["pubmed"],
+      title: "Unified Retrieval Study",
+      authors: ["Ada Lovelace", "Alan Turing"],
+      year: 2024,
+      venue: "Nature Medicine",
+      doi: "10.1000/shared",
+      pmid: "55555",
+      pmcid: "PMC55555",
+      abstract: "Much longer detailed clinical abstract from PubMed.",
+      verificationStatus: "VERIFIED_API",
+    },
+  ]);
+
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].sources, ["arxiv", "pubmed"]);
+  assert.equal(merged[0].verificationStatus, "VERIFIED_API");
+  assert.equal(merged[0].venue, "Nature Medicine");
+  assert.equal(merged[0].pmid, "55555");
+  assert.equal(merged[0].arxivId, "2401.0001");
+  assert.match(merged[0].abstract, /detailed clinical abstract/);
+});
+
+test("toBibtex deduplicates colliding keys, toRis and toMarkdown work cleanly", () => {
   const items = [
     {
       title: "Verified Methods in AI",
@@ -163,14 +243,21 @@ test("toBibtex, toRis, and toMarkdown format verified records accurately", () =>
       year: 2024,
       type: "article",
       venue: "Nature",
-      doi: "10.1038/test",
-      url: "https://doi.org/10.1038/test",
+      doi: "10.1038/test1",
+      url: "https://doi.org/10.1038/test1",
       verificationStatus: "VERIFIED_API",
       isRetracted: false,
     },
-  ];
-  const bib = toBibtex([
-    ...items,
+    {
+      title: "Verified Benchmark Extension",
+      authors: ["Ada Lovelace"],
+      year: 2024,
+      type: "article",
+      venue: "Nature",
+      doi: "10.1038/test2",
+      verificationStatus: "VERIFIED_API",
+      isRetracted: false,
+    },
     {
       title: "Computational RAG Analysis",
       authors: ["Majumdar A."],
@@ -180,14 +267,15 @@ test("toBibtex, toRis, and toMarkdown format verified records accurately", () =>
       doi: "10.20944/preprints.test",
       verificationStatus: "VERIFIED_PREPRINT",
     },
-  ]);
+  ];
+  const bib = toBibtex(items);
   assert.match(bib, /^@article\{lovelace2024verified,/);
-  assert.match(bib, /doi = \{10\.1038\/test\}/);
+  assert.match(bib, /@article\{lovelace2024verifiedb,/);
   assert.match(bib, /@misc\{majumdar2026computational,/);
 
   const ris = toRis(items);
   assert.match(ris, /^TY  - JOUR/m);
-  assert.match(ris, /^DO  - 10\.1038\/test/m);
+  assert.match(ris, /^DO  - 10\.1038\/test1/m);
 
   const md = toMarkdown({
     query: "ai",
@@ -197,4 +285,158 @@ test("toBibtex, toRis, and toMarkdown format verified records accurately", () =>
   });
   assert.match(md, /Verified Methods in AI/);
   assert.equal(decodeXmlEntities("<![CDATA[A &amp; B]]>"), "A & B");
+  assert.match(
+    extractTextFromEuropePmcXml("<article><body><sec><title>Methods</title><p>We tested 10 samples.</p></sec></body></article>"),
+    /## Methods[\s\S]*We tested 10 samples\./
+  );
+});
+
+test("Mocked HTTP fetch verifies retry 429, Europe PMC fallback, searchPapers, verifyDoi, citations, and fetchOaText", async () => {
+  const originalFetch = globalThis.fetch;
+  let retryCalls = 0;
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("mock-retry-429")) {
+      retryCalls++;
+      if (retryCalls === 1) {
+        return new Response("Too Many Requests", {
+          status: 429,
+          headers: { "retry-after": "0" },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Fdemo")) {
+      return new Response(
+        JSON.stringify({
+          id: "https://openalex.org/W999",
+          title: "Mocked OA Paper",
+          publication_year: 2025,
+          type: "article",
+          doi: "https://doi.org/10.1000/demo",
+          ids: { pmcid: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC88888/" },
+          cited_by_api_url: "https://api.openalex.org/works?filter=cites:W999",
+          referenced_works: ["https://openalex.org/W100"],
+          authorships: [{ author: { display_name: "Grace Hopper" } }],
+          primary_location: { source: { display_name: "Mock Journal" } },
+          open_access: { is_oa: true, oa_url: "https://example.org/oa" },
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("filter=cites:W999") || u.includes("filter=openalex:W100")) {
+      return new Response(
+        JSON.stringify({
+          results: [
+            {
+              id: "https://openalex.org/W100",
+              title: "Cited or Referenced Paper",
+              publication_year: 2024,
+              type: "article",
+              doi: "https://doi.org/10.1000/ref",
+              authorships: [{ author: { display_name: "Alan Turing" } }],
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.crossref.org/works/10.1000%2Fdemo")) {
+      return new Response(
+        JSON.stringify({
+          message: {
+            DOI: "10.1000/demo",
+            title: ["Mocked OA Paper"],
+            type: "journal-article",
+            "container-title": ["Mock Journal"],
+            published: { "date-parts": [[2025]] },
+            author: [{ given: "Grace", family: "Hopper" }],
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("europepmc/webservices/rest/search") && u.includes("resultType=core")) {
+      return new Response("Timeout", { status: 504, statusText: "Gateway Timeout" });
+    }
+    if (u.includes("europepmc/webservices/rest/search") && u.includes("resultType=lite")) {
+      return new Response(
+        JSON.stringify({
+          resultList: {
+            result: [
+              {
+                title: "Mocked OA Paper",
+                authorString: "Grace Hopper",
+                pubYear: "2025",
+                journalTitle: "Mock Journal",
+                doi: "10.1000/demo",
+                pmcid: "PMC88888",
+                isOpenAccess: "Y",
+              },
+            ],
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.openalex.org/works?")) {
+      return new Response(
+        JSON.stringify({
+          results: [
+            {
+              id: "https://openalex.org/W999",
+              title: "Mocked OA Paper",
+              publication_year: 2025,
+              type: "article",
+              doi: "https://doi.org/10.1000/demo",
+              authorships: [{ author: { display_name: "Grace Hopper" } }],
+              open_access: { is_oa: true, oa_url: "https://example.org/oa" },
+              best_oa_location: { pdf_url: "https://example.org/demo.pdf" },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("PMC88888/fullTextXML")) {
+      return new Response(
+        "<article><body><sec><title>Introduction</title><p>Full XML text body retrieved cleanly from Europe PMC for Lens analysis across multiple experimental sections and quantitative findings.</p></sec></body></article>",
+        { status: 200 }
+      );
+    }
+    return new Response("Not Found", { status: 404 });
+  };
+
+  try {
+    const retried = await fetchWithTimeout("https://example.test/mock-retry-429", "application/json", true, 5000, 2);
+    assert.equal(retried.ok, true);
+    assert.equal(retryCalls, 2);
+
+    const searchRes = await searchPapers({
+      query: "mocked oa",
+      sources: ["openalex", "europepmc"],
+      limit: 2,
+    });
+    assert.equal(searchRes.errors.length, 0);
+    assert.equal(searchRes.results.length, 1);
+    assert.deepEqual(searchRes.results[0].sources, ["openalex", "europepmc"]);
+    assert.equal(searchRes.results[0].pmcid, "PMC88888");
+    assert.equal(searchRes.results[0].oaPdfUrl, "https://example.org/demo.pdf");
+
+    const doiRes = await verifyDoi("10.1000/demo");
+    assert.equal(doiRes.verified, true);
+    assert.equal(doiRes.verificationStatus, "VERIFIED_API");
+
+    const citRes = await traceCitations({ doi: "10.1000/demo", direction: "both", limit: 2 });
+    assert.equal(citRes.citedBy.length, 1);
+    assert.equal(citRes.references.length, 1);
+
+    const oaRes = await fetchOaText({ doi: "10.1000/demo", maxChars: 1000 });
+    assert.equal(oaRes.scope, "FULL_TEXT_XML");
+    assert.match(oaRes.text, /## Introduction/);
+    assert.match(oaRes.text, /Full XML text body retrieved cleanly/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

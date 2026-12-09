@@ -12,10 +12,10 @@ description: >-
   general code implementation.
 license: MIT
 compatibility: >-
-  Requires Node.js 18+ for scholarly search, BibTeX/RIS export, and PDF inspection/extraction CLI
-  scripts; outbound network access required for live academic API queries.
+  Requires Node.js 18+ for scholarly search, OA full-text retrieval, BibTeX/RIS export, and PDF
+  CLI/MCP tools; outbound network access required for live academic API queries.
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
   author: "SamuelEdowardo"
 ---
 
@@ -30,7 +30,7 @@ Achlysia routes requests across six specialized modules without running unnecess
 Resolve relative paths from the directory containing this `SKILL.md` (across hosts such as `.agents/skills/achlysia/`, `~/.agents/skills/achlysia/`, `~/.claude/skills/achlysia/`, `~/.codex/skills/achlysia/`, `~/.cursor/skills/achlysia/`, or `~/.gemini/config/skills/achlysia/`):
 
 - **Forge** ([forge.md](./references/modules/forge.md)): Technology brainstorming, budget discovery, stack tradeoffs, dynamic feasibility scoring, and Go/Pivot/No-Go decision gates.
-- **Scholar** ([scholar.md](./references/modules/scholar.md)): Verified academic search, DOI/citation chaining, and deterministic BibTeX/RIS export via `scripts/scholarly_search.mjs`.
+- **Scholar** ([scholar.md](./references/modules/scholar.md)): Verified academic search across 7 open sources, DOI/citation chaining, OA text retrieval, and deterministic BibTeX/RIS export via `scripts/scholarly_search.mjs`.
 - **Lens** ([lens.md](./references/modules/lens.md)): Multi-disciplinary research paper extraction, citation-anchored analysis, multi-paper comparison, and research gap mapping.
 - **Argus** ([argus.md](./references/modules/argus.md)): Argument decomposition, steelmanning, bias/fallacy detection, pre-mortem risk analysis, and calibrated judgment.
 - **Enchant** ([enchant.md](./references/modules/enchant.md)): Diagnostic refinement, structural upgrade, clarity elevation, and concept enrichment for rough ideas, proposals, and manuscripts.
@@ -71,8 +71,8 @@ First verify the request is within scope (ideation, feasibility, academic search
 
 - **Single-Context Mode:** For 1–2 focused modules, 1 short paper, or draft refinement/paraphrasing, read the corresponding `./references/modules/*.md` file(s) and execute in the active conversation.
 - **Delegation Mode (3+ PDFs or multi-database sweeps):** If the host agent supports isolated subagents or parallel task runners, delegate per-paper `Lens` extraction or multi-source `Scholar` sweeps in parallel and require structured handoffs. If the host runs single-threaded without subagents, process papers sequentially by section to protect context accuracy.
-- **Deterministic CLI Scripts:** Always resolve script paths from the directory containing this `SKILL.md`:
-  - Academic search, DOI verification, citation chaining, and BibTeX/RIS export: `node "<skill-dir>/scripts/scholarly_search.mjs" ...`
+- **Deterministic CLI & MCP Tooling:** If Achlysia MCP tools (`achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`) are active on the host, call them directly. Otherwise resolve CLI paths from the directory containing this `SKILL.md`:
+  - Academic search, DOI verification, citations, OA text retrieval, and BibTeX/RIS export: `node "<skill-dir>/scripts/scholarly_search.mjs" ...`
   - PDF inspection and text extraction: run `node "<skill-dir>/scripts/pdf_inspect.mjs" "<file.pdf>"`, then read via the host agent's native PDF reader (if supported) or extract text with `node "<skill-dir>/scripts/pdf_extract.mjs" "<file.pdf>"`.
   - If outbound network access is blocked by a host sandbox, report the block honestly and ask either for network execution approval or user-provided DOIs/PDFs.
 

@@ -25,22 +25,36 @@ test("inspectPdfBuffer detects valid, encrypted, and invalid PDF headers", () =>
   assert.equal(badReport.isValidPdfHeader, false);
 });
 
-test("extractPdfTextFromBuffer extracts uncompressed and FlateDecode PDF streams", () => {
-  const contentStream = Buffer.from(
-    "BT /F1 12 Tf 72 720 Td (Retrieval augmented generation achieves 92 percent accuracy.) Tj ET",
-    "latin1"
+test("extractPdfTextFromBuffer extracts uncompressed, FlateDecode, hex, and page-sliced PDF streams", () => {
+  const s1 = zlib.deflateSync(
+    Buffer.from(
+      "BT /F1 12 Tf << /MCID 0 >> BDC <50616765203120686578206c69746572616c2074657874206f6e6c792e> Tj EMC ET",
+      "latin1"
+    )
   );
-  const compressed = zlib.deflateSync(contentStream);
+  const utf16Text = Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from("Page 2 UTF16 study text!", "utf16le").swap16()]).toString("hex");
+  const s2 = zlib.deflateSync(
+    Buffer.from(`BT /F1 12 Tf [${`<${utf16Text}>`}] TJ ET`, "latin1")
+  );
+
   const pdfBuf = Buffer.concat([
-    Buffer.from("%PDF-1.5\n1 0 obj << /Type /Page >> endobj\n2 0 obj << /Filter /FlateDecode /Length ", "latin1"),
-    Buffer.from(`${compressed.length} >>\nstream\n`, "latin1"),
-    compressed,
+    Buffer.from("%PDF-1.5\n1 0 obj << /Type /Page >> endobj\n2 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    s1,
+    Buffer.from("\nendstream\nendobj\n3 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    s2,
     Buffer.from("\nendstream\nendobj\n%%EOF", "latin1"),
   ]);
 
-  const extracted = extractPdfTextFromBuffer(pdfBuf, { filePath: "compressed.pdf", maxChars: 500 });
-  assert.equal(extracted.extractionStatus, "extracted_ok");
-  assert.match(extracted.text, /Retrieval augmented generation achieves 92 percent accuracy\./);
+  const full = extractPdfTextFromBuffer(pdfBuf, { filePath: "multi.pdf", maxChars: 500 });
+  assert.equal(full.extractionStatus, "extracted_ok");
+  assert.match(full.text, /Page 1 hex literal text only\./);
+  assert.match(full.text, /Page 2 UTF16 study text!/);
+
+  const page2Only = extractPdfTextFromBuffer(pdfBuf, { filePath: "multi.pdf", pages: "2-2" });
+  assert.equal(page2Only.extractionStatus, "extracted_ok");
+  assert.equal(page2Only.segmentsSelected, 1);
+  assert.match(page2Only.text, /Page 2 UTF16 study text!/);
+  assert.doesNotMatch(page2Only.text, /Page 1 hex literal/);
 });
 
 test("extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly", () => {

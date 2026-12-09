@@ -11,14 +11,15 @@ Translate the user's research question or topic into:
 - Core search queries + synonyms / Boolean variants across subfields.
 - Requested filters (publication year range, open access only, sort order, document type, source preference).
 
-### 2. Deterministic Execution (`scripts/scholarly_search.mjs`)
-Always invoke the bundled Node.js search script rather than guessing citations or scraping random blogs:
+### 2. Deterministic Execution (`scripts/scholarly_search.mjs` or MCP Tools)
+Always invoke the bundled Node.js search script (or MCP tools `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`) rather than guessing citations:
 
 ```bash
-# Multi-source discovery (supports: openalex, crossref, arxiv, europepmc, pubmed)
+# Multi-source discovery with automatic cross-source DOI deduplication
+# Sources: openalex, crossref, arxiv, europepmc, pubmed, semanticscholar, biorxiv
 node "<skill-dir>/scripts/scholarly_search.mjs" search --query "<keywords>" --sources openalex,arxiv,europepmc --limit 10 --year-from 2021 --sort relevance --format markdown
 
-# Deterministic BibTeX or RIS export from verified API metadata
+# Deterministic BibTeX or RIS export (unique citekeys guaranteed)
 node "<skill-dir>/scripts/scholarly_search.mjs" search --query "<keywords>" --sources openalex,crossref --limit 5 --format bibtex
 
 # Verify a specific DOI against Crossref + OpenAlex
@@ -26,9 +27,12 @@ node "<skill-dir>/scripts/scholarly_search.mjs" verify --doi "10.xxxx/xxxxx"
 
 # Trace forward (cited-by) and backward (references) citations via OpenAlex
 node "<skill-dir>/scripts/scholarly_search.mjs" citations --doi "10.xxxx/xxxxx" --direction both --limit 5
+
+# Retrieve Open-Access full text (Europe PMC XML / arXiv HTML) or abstract fallback for Lens
+node "<skill-dir>/scripts/scholarly_search.mjs" fetch --doi "10.xxxx/xxxxx" --format markdown
 ```
 
-- **Tier 1 (Primary APIs):** OpenAlex, Crossref, arXiv, Europe PMC (automatically falls back from `core` to `lite` on timeout), and PubMed E-utilities.
+- **Tier 1 (Primary APIs):** OpenAlex, Crossref, arXiv, Europe PMC (automatic `core -> lite` fallback), PubMed E-utilities, Semantic Scholar, and bioRxiv/medRxiv (with HTTP 429/503 retry).
 - **Tier 2 (Secondary Cross-Check):** Use the host agent's web search tool (if available) only to find official publisher landing pages or confirm Open Access PDF availability when Tier 1 lacks an abstract or full-text link.
 - **Network / Sandbox Failure Protocol:** If outbound network access fails or is blocked, **STOP searching**. Never synthesize placeholder citations from memory. Inform the user clearly that live API verification failed due to network restrictions and ask either for network execution approval or user-provided DOIs/PDFs.
 

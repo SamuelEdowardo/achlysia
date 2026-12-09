@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { TOOLS, handleJsonRpcMessage } from "../scripts/mcp_server.mjs";
+import { RESOURCES, TOOLS, handleJsonRpcMessage, handleJsonRpcPayload } from "../scripts/mcp_server.mjs";
 
-test("MCP initialize, notifications, and ping follow JSON-RPC 2.0", async () => {
+test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0", async () => {
   const init = await handleJsonRpcMessage({
     jsonrpc: "2.0",
     id: 1,
@@ -14,7 +14,8 @@ test("MCP initialize, notifications, and ping follow JSON-RPC 2.0", async () => 
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "2.0.0");
+  assert.equal(init.result.serverInfo.version, "2.1.0");
+  assert.ok(init.result.capabilities.resources);
 
   const notif = await handleJsonRpcMessage({
     jsonrpc: "2.0",
@@ -22,11 +23,15 @@ test("MCP initialize, notifications, and ping follow JSON-RPC 2.0", async () => 
   });
   assert.equal(notif, null);
 
-  const ping = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 2, method: "ping" });
-  assert.deepEqual(ping.result, {});
+  const batch = await handleJsonRpcPayload([
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", id: 2, method: "ping" },
+  ]);
+  assert.equal(batch.length, 1);
+  assert.deepEqual(batch[0].result, {});
 });
 
-test("MCP tools/list and prompts/list expose all expected tools and modules", async () => {
+test("MCP tools/list, prompts/list, and resources/list expose all capabilities", async () => {
   const toolsRes = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" });
   assert.equal(toolsRes.result.tools.length, TOOLS.length);
   const toolNames = toolsRes.result.tools.map((t) => t.name);
@@ -34,6 +39,7 @@ test("MCP tools/list and prompts/list expose all expected tools and modules", as
     "achlysia_search_papers",
     "achlysia_verify_doi",
     "achlysia_citation_chain",
+    "achlysia_fetch_oa_text",
     "achlysia_inspect_pdf",
     "achlysia_extract_pdf",
   ]);
@@ -48,6 +54,25 @@ test("MCP tools/list and prompts/list expose all expected tools and modules", as
     params: { name: "achlysia_forge" },
   });
   assert.match(forgePrompt.result.messages[0].content.text, /Module 01: Achlysia Forge/);
+
+  const resList = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 10, method: "resources/list" });
+  assert.equal(resList.result.resources.length, RESOURCES.length);
+
+  const readRef = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 11,
+    method: "resources/read",
+    params: { uri: "achlysia://references/budget-and-scoring.md" },
+  });
+  assert.match(readRef.result.contents[0].text, /Dynamic Weighting Matrix/);
+
+  const badRes = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 12,
+    method: "resources/read",
+    params: { uri: "achlysia://missing" },
+  });
+  assert.equal(badRes.error.code, -32602);
 });
 
 test("MCP tools/call executes PDF inspection/extraction and handles errors cleanly", async () => {

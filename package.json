@@ -1,6 +1,6 @@
 {
   "name": "achlysia",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Universal multi-surface AI intelligence & research system (Agent Skills, MCP stdio server, and multi-agent adapters).",
   "type": "module",
   "license": "MIT",

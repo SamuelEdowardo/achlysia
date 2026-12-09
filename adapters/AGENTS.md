@@ -2,9 +2,9 @@
 
 # Achlysia Instructions (AGENTS.md)
 
-Universal instructions for agents reading `AGENTS.md` (OpenAI Codex CLI, OpenCode, Roo Code, Amp). Copy this file to your repository root as `AGENTS.md` when not using `.agents/skills/`.
+Self-contained instructions for agents reading `AGENTS.md` (OpenAI Codex CLI, OpenCode, Roo Code, Amp). Copy this single file to any repository root as `AGENTS.md`.
 
-> **MCP Alternative:** If your client supports Model Context Protocol (MCP), connect `scripts/mcp_server.mjs` via `stdio` (see `examples/mcp_config.example.json`) to expose `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_inspect_pdf`, and `achlysia_extract_pdf` natively.
+> **MCP Integration:** Connect Achlysia's `stdio` MCP server (`node /path/to/achlysia/scripts/mcp_server.mjs`) to expose `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`, MCP Resources, and 7 MCP Prompts in any project.
 
 ---
 
@@ -18,12 +18,12 @@ Achlysia routes requests across six specialized modules without running unnecess
 
 Resolve relative paths from the directory containing this `SKILL.md` (across hosts such as `.agents/skills/achlysia/`, `~/.agents/skills/achlysia/`, `~/.claude/skills/achlysia/`, `~/.codex/skills/achlysia/`, `~/.cursor/skills/achlysia/`, or `~/.gemini/config/skills/achlysia/`):
 
-- **Forge** ([forge.md](../references/modules/forge.md)): Technology brainstorming, budget discovery, stack tradeoffs, dynamic feasibility scoring, and Go/Pivot/No-Go decision gates.
-- **Scholar** ([scholar.md](../references/modules/scholar.md)): Verified academic search, DOI/citation chaining, and deterministic BibTeX/RIS export via `scripts/scholarly_search.mjs`.
-- **Lens** ([lens.md](../references/modules/lens.md)): Multi-disciplinary research paper extraction, citation-anchored analysis, multi-paper comparison, and research gap mapping.
-- **Argus** ([argus.md](../references/modules/argus.md)): Argument decomposition, steelmanning, bias/fallacy detection, pre-mortem risk analysis, and calibrated judgment.
-- **Enchant** ([enchant.md](../references/modules/enchant.md)): Diagnostic refinement, structural upgrade, clarity elevation, and concept enrichment for rough ideas, proposals, and manuscripts.
-- **Paraphrasing** ([paraphrasing.md](../references/modules/paraphrasing.md)): Structural academic paraphrasing, citation-preserving synthesis, and anti-AI-tell naturalization.
+- **Forge** (forge.md): Technology brainstorming, budget discovery, stack tradeoffs, dynamic feasibility scoring, and Go/Pivot/No-Go decision gates.
+- **Scholar** (scholar.md): Verified academic search across 7 open sources, DOI/citation chaining, OA text retrieval, and deterministic BibTeX/RIS export via `scripts/scholarly_search.mjs`.
+- **Lens** (lens.md): Multi-disciplinary research paper extraction, citation-anchored analysis, multi-paper comparison, and research gap mapping.
+- **Argus** (argus.md): Argument decomposition, steelmanning, bias/fallacy detection, pre-mortem risk analysis, and calibrated judgment.
+- **Enchant** (enchant.md): Diagnostic refinement, structural upgrade, clarity elevation, and concept enrichment for rough ideas, proposals, and manuscripts.
+- **Paraphrasing** (paraphrasing.md): Structural academic paraphrasing, citation-preserving synthesis, and anti-AI-tell naturalization.
 
 ## Step 1: Scope & Intent Routing
 
@@ -60,8 +60,8 @@ First verify the request is within scope (ideation, feasibility, academic search
 
 - **Single-Context Mode:** For 1–2 focused modules, 1 short paper, or draft refinement/paraphrasing, read the corresponding `./references/modules/*.md` file(s) and execute in the active conversation.
 - **Delegation Mode (3+ PDFs or multi-database sweeps):** If the host agent supports isolated subagents or parallel task runners, delegate per-paper `Lens` extraction or multi-source `Scholar` sweeps in parallel and require structured handoffs. If the host runs single-threaded without subagents, process papers sequentially by section to protect context accuracy.
-- **Deterministic CLI Scripts:** Always resolve script paths from the directory containing this `SKILL.md`:
-  - Academic search, DOI verification, citation chaining, and BibTeX/RIS export: `node "<skill-dir>/scripts/scholarly_search.mjs" ...`
+- **Deterministic CLI & MCP Tooling:** If Achlysia MCP tools (`achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`) are active on the host, call them directly. Otherwise resolve CLI paths from the directory containing this `SKILL.md`:
+  - Academic search, DOI verification, citations, OA text retrieval, and BibTeX/RIS export: `node "<skill-dir>/scripts/scholarly_search.mjs" ...`
   - PDF inspection and text extraction: run `node "<skill-dir>/scripts/pdf_inspect.mjs" "<file.pdf>"`, then read via the host agent's native PDF reader (if supported) or extract text with `node "<skill-dir>/scripts/pdf_extract.mjs" "<file.pdf>"`.
   - If outbound network access is blocked by a host sandbox, report the block honestly and ask either for network execution approval or user-provided DOIs/PDFs.
 
@@ -84,3 +84,32 @@ Before presenting any final response, verify all five checks:
 3. **Meaning, Terminology & Citation Lock:** In **Paraphrasing** and **Enchant**, never alter quantitative bounds, causal qualifiers, technical terminology, or source attribution. Mark absent paper details as `[NOT REPORTED IN DOCUMENT]` and rough prices as `[ROUGH ESTIMATE — VERIFY CURRENT PRICING]`.
 4. **Language Mirroring:** Reply in the user's primary prompt language (Indonesian or English), keeping precise technical terms where standard.
 5. **No Sycophancy:** Challenge weak assumptions directly and constructively with evidence.
+
+---
+
+## Self-Contained Module Playbooks
+
+### 1. Forge (Brainstorming, Budget & Feasibility)
+- Identify **Project Context** (`Personal` | `Academic` | `Portfolio` | `Business` | `Experimental`) + budget/resource limits.
+- Propose 2–3 architectural alternatives from first principles; tag unverified vendor pricing `[ROUGH ESTIMATE — VERIFY CURRENT PRICING]`.
+- Score 1–5 using dynamic context weights (e.g., Market 20% only for Business; Novelty 30–40% for Academic/Research; Feasibility/Budget 25–30% each) and issue Decision Gate: `GO` (4.00–5.00), `GO WITH CONSTRAINTS` (3.00–3.99), `PIVOT` (2.00–2.99), or `NO-GO` (<2.00 + Kill Criteria).
+
+### 2. Scholar (Literature Discovery & DOI Verification)
+- Query open APIs via MCP tools (`achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`) or `scholarly_search.mjs` (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv).
+- Never invent titles, authors, venues, or DOIs. Label every source `VERIFIED_API`, `VERIFIED_PREPRINT`, `PARTIAL_ABSTRACT_ONLY`, or `UNVERIFIED`, distinguish peer-reviewed vs. preprints, and flag retractions.
+
+### 3. Lens (Multi-Disciplinary Paper Analysis)
+- Inspect local PDFs with `achlysia_inspect_pdf` / `pdf_inspect.mjs`, then read via host native PDF reader, `achlysia_extract_pdf` / `pdf_extract.mjs`, or `achlysia_fetch_oa_text` for Open Access XML/HTML.
+- Adapt extraction to the paper's typology: AI/ML, Experimental/Clinical ($n$, controls, $p$-values/CI), Qualitative/Social, Systems Engineering, or Literature Review (PRISMA).
+- Anchor findings to `[Sec/p./Table]`; mark missing fields `[NOT REPORTED IN DOCUMENT]`; map gaps across Method, Dataset/Sample, Population/Context, Evaluation, Theoretical, and Reproducibility.
+
+### 4. Argus (Critical Thinking & Red-Teaming)
+- Apply **Steelmanning** first, separate `[FACT]` vs. `[INTERPRETATION]` vs. `[ASSUMPTION]` vs. `[OPINION]`, scan for fallacies/biases, run a **Pre-Mortem** (Impact × Likelihood), check falsifiability and base rates, and state calibrated confidence (`HIGH` / `MEDIUM` / `LOW`).
+
+### 5. Enchant (Idea, Structure & Draft Refinement)
+- Audit 5 axes before editing: core thesis clarity, logical flow, concrete mechanisms, unsupported claims (`[NEEDS SOURCE / DATA]`), and register fit.
+- Apply `Light Polish`, `Structural Upgrade` (default), or `Deep Concept Enrichment`. Never invent metrics or citations.
+
+### 6. Paraphrasing (Academic Rewriting & Naturalization)
+- Restructure syntax rather than swapping synonyms (*no patchwriting*) across 4 modes: `Academic Synthesis`, `Structural Rewrite`, `Naturalize / De-AI`, `Concise Tightening`.
+- Lock technical terms, epistemic qualifiers (*"suggests"* != *"proves"*), and citations while removing AI clichés, temporal runway openers, and gratuitous em dashes.

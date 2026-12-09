@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v2.0.0 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v2.1.0 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
- *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction.
+ *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
+ *      supporting both (...) literal strings and <HEX> strings (ASCII & UTF-16BE).
  *   3. Measures readability ratio honestly; if custom font CMaps or scans prevent
  *      clean text recovery, reports `needs_host_pdf_reader_or_ocr` instead of noise.
  */
@@ -16,13 +17,13 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v2.0.0
+  console.log(`Achlysia Lens PDF Text Extractor v2.1.0
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
 
 Options:
-  --pages <start-end>   Page range (used with pdftotext when available, e.g. 1-5)
+  --pages <start-end>   Page/stream range (e.g. 1-5 or 2)
   --max-chars <n>       Maximum characters to return (default: 30000)
   --format <fmt>        json | text (default: json)
   --pure-js             Skip external pdftotext and use built-in Node zlib fallback
@@ -60,6 +61,17 @@ export function parseExtractArgs(argv) {
   return opts;
 }
 
+function decodeByteArray(bytes) {
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    let out = "";
+    for (let i = 2; i + 1 < bytes.length; i += 2) {
+      out += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
+    }
+    return out;
+  }
+  return Buffer.from(bytes).toString("latin1");
+}
+
 function decodePdfLiteral(raw) {
   const bytes = [];
   for (let i = 0; i < raw.length; i++) {
@@ -87,14 +99,18 @@ function decodePdfLiteral(raw) {
       bytes.push(next.charCodeAt(0) & 0xff);
     }
   }
-  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
-    let out = "";
-    for (let i = 2; i + 1 < bytes.length; i += 2) {
-      out += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
-    }
-    return out;
+  return decodeByteArray(bytes);
+}
+
+function decodePdfHexString(rawHex) {
+  const cleaned = rawHex.replace(/\s+/g, "");
+  if (!cleaned || !/^[0-9a-fA-F]+$/.test(cleaned)) return "";
+  const padded = cleaned.length % 2 === 1 ? `${cleaned}0` : cleaned;
+  const bytes = [];
+  for (let i = 0; i < padded.length; i += 2) {
+    bytes.push(Number.parseInt(padded.slice(i, i + 2), 16));
   }
-  return Buffer.from(bytes).toString("latin1");
+  return decodeByteArray(bytes);
 }
 
 function extractLiteralsFromTextObject(block) {
@@ -103,7 +119,7 @@ function extractLiteralsFromTextObject(block) {
   while (i < block.length) {
     if (block[i] === "(") {
       let depth = 1;
-      let start = i + 1;
+      const start = i + 1;
       i++;
       while (i < block.length && depth > 0) {
         if (block[i] === "\\") {
@@ -114,9 +130,20 @@ function extractLiteralsFromTextObject(block) {
         else if (block[i] === ")") depth--;
         i++;
       }
-      const lit = block.slice(start, i - 1);
-      chunks.push(decodePdfLiteral(lit));
-    } else if (block.slice(i, i + 2) === "T*" || block.slice(i, i + 2) === "TD" || block.slice(i, i + 2) === "Td") {
+      chunks.push(decodePdfLiteral(block.slice(start, i - 1)));
+    } else if (block[i] === "<" && block[i + 1] !== "<") {
+      const closeIdx = block.indexOf(">", i + 1);
+      if (closeIdx === -1) break;
+      chunks.push(decodePdfHexString(block.slice(i + 1, closeIdx)));
+      i = closeIdx + 1;
+    } else if (block[i] === "<" && block[i + 1] === "<") {
+      const dictClose = block.indexOf(">>", i + 2);
+      i = dictClose === -1 ? i + 2 : dictClose + 2;
+    } else if (
+      block.slice(i, i + 2) === "T*" ||
+      block.slice(i, i + 2) === "TD" ||
+      block.slice(i, i + 2) === "Td"
+    ) {
       chunks.push(" ");
       i += 2;
     } else {
@@ -124,6 +151,15 @@ function extractLiteralsFromTextObject(block) {
     }
   }
   return chunks.join("");
+}
+
+function parsePageRange(pagesSpec) {
+  if (!pagesSpec) return null;
+  const m = String(pagesSpec).trim().match(/^(\d+)(?:-(\d+))?$/);
+  if (!m) return null;
+  const start = Math.max(1, Number.parseInt(m[1], 10));
+  const end = Math.max(start, Number.parseInt(m[2] || m[1], 10));
+  return { start, end };
 }
 
 export function scoreTextReadability(text) {
@@ -157,14 +193,18 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
   }
 
   const raw = buf.toString("latin1");
-  const candidateStreams = [];
+  const pageSegments = [];
 
   // 1. Collect uncompressed BT...ET blocks directly from raw content
+  const directBlocks = [];
   for (const m of raw.matchAll(/\bBT\b([\s\S]{1,40000}?)\bET\b/g)) {
-    candidateStreams.push(m[1]);
+    directBlocks.push(m[1]);
+  }
+  if (directBlocks.length > 0) {
+    pageSegments.push(directBlocks.map(extractLiteralsFromTextObject).join("\n"));
   }
 
-  // 2. Decompress FlateDecode streams via built-in zlib
+  // 2. Decompress FlateDecode streams via built-in zlib (each stream treated as a page/segment chunk)
   const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
   for (const m of raw.matchAll(streamRe)) {
     const startOffset = m.index ?? 0;
@@ -173,17 +213,25 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
     const streamBytes = Buffer.from(m[1], "latin1");
     try {
       const inflated = zlib.inflateSync(streamBytes).toString("latin1");
+      const streamBlocks = [];
       for (const bt of inflated.matchAll(/\bBT\b([\s\S]{1,40000}?)\bET\b/g)) {
-        candidateStreams.push(bt[1]);
+        streamBlocks.push(bt[1]);
+      }
+      if (streamBlocks.length > 0) {
+        pageSegments.push(streamBlocks.map(extractLiteralsFromTextObject).join("\n"));
       }
     } catch {
       // Skip non-standard or image/predictor-encoded flate streams gracefully
     }
   }
 
-  const rawText = candidateStreams
-    .map((s) => extractLiteralsFromTextObject(s))
-    .join("\n")
+  const range = parsePageRange(opts.pages);
+  const selectedSegments = range
+    ? pageSegments.slice(range.start - 1, range.end)
+    : pageSegments;
+
+  const rawText = selectedSegments
+    .join("\n\n")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -196,6 +244,9 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
   return {
     ...info,
     backend: "pure-js-zlib",
+    pagesRequested: opts.pages || null,
+    segmentsTotal: pageSegments.length,
+    segmentsSelected: selectedSegments.length,
     extractionStatus: readable ? "extracted_ok" : "needs_host_pdf_reader_or_ocr",
     readability,
     truncated,
@@ -205,19 +256,16 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
 
 function tryPopplerPdftotext(resolvedPath, opts) {
   const args = ["-layout"];
-  if (opts.pages) {
-    const m = String(opts.pages).match(/^(\d+)(?:-(\d+))?$/);
-    if (m) {
-      args.push("-f", m[1], "-l", m[2] || m[1]);
-    }
+  const range = parsePageRange(opts.pages);
+  if (range) {
+    args.push("-f", String(range.start), "-l", String(range.end));
   }
   args.push(resolvedPath, "-");
-  const stdout = execFileSync("pdftotext", args, {
+  return execFileSync("pdftotext", args, {
     encoding: "utf8",
     maxBuffer: 10 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  return stdout;
 }
 
 export function extractPdfText(filePath, opts = {}) {
@@ -238,6 +286,7 @@ export function extractPdfText(filePath, opts = {}) {
           return {
             ...info,
             backend: "pdftotext",
+            pagesRequested: opts.pages || null,
             extractionStatus: "extracted_ok",
             readability,
             truncated: popplerText.length > maxChars,
