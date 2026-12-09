@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v2.3.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
- * Exposes Achlysia Scholar & Lens deterministic tools (including DOAJ, Indonesian GARUDA,
- * optional SerpAPI Google Scholar, section slicing, and APA export) with MCP annotations,
- * Content-Length + NDJSON stdio framing, 15 MCP Resources, and 7 module Prompts.
+ * Achlysia MCP Server v3.0.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Exposes Achlysia Scout (dynamic skill discovery), Scholar & Lens deterministic tools,
+ * Content-Length + NDJSON stdio framing, 16 MCP Resources, and 8 module Prompts.
  */
 
 import fs from "node:fs";
@@ -11,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractPdfText } from "./pdf_extract.mjs";
 import { inspectPdf } from "./pdf_inspect.mjs";
+import { formatRouterMarkdown, matchPromptToSkills } from "./skill_router.mjs";
 import {
   fetchOaText,
   formatPayload,
@@ -68,6 +68,7 @@ export const TOOLS = [
         yearFrom: { type: "integer", description: "Minimum publication year." },
         yearTo: { type: "integer", description: "Maximum publication year." },
         oaOnly: { type: "boolean", description: "Filter Open Access works where supported." },
+        brief: { type: "boolean", description: "Omit full abstracts in output to minimize prompt tokens." },
         dedupe: { type: "boolean", description: "Merge cross-source duplicates (default: true)." },
         sort: {
           type: "string",
@@ -216,16 +217,46 @@ export const TOOLS = [
       required: ["filePath"],
     },
   },
+  {
+    name: "achlysia_match_skill",
+    description:
+      "Match a user prompt to the leanest Achlysia module or installed host SKILL.md (frontmatter only) to save context tokens.",
+    annotations: {
+      title: "Achlysia Scout Skill Router",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        prompt: { type: "string", description: "User prompt or task intent to route." },
+        includePlaybook: {
+          type: "boolean",
+          description: "Attach the top matched Achlysia module playbook (default: false).",
+        },
+        includeGlobal: {
+          type: "boolean",
+          description: "Scan standard global skill directories (~/.agents, ~/.claude, ~/.gemini, etc., default: true).",
+        },
+        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max ranked matches (default: 3)." },
+        format: { type: "string", enum: ["json", "markdown"], description: "Output formatting (default: markdown)." },
+      },
+      required: ["prompt"],
+    },
+  },
 ];
 
 const MODULE_PROMPTS = [
-  { name: "achlysia_orchestrator", file: "SKILL.md", description: "Full Achlysia 6-module orchestrator contract." },
+  { name: "achlysia_orchestrator", file: "SKILL.md", description: "Token-first Achlysia 7-module orchestrator contract." },
   { name: "achlysia_forge", file: "references/modules/forge.md", description: "Technology brainstorming, budget discovery & feasibility scorecard." },
   { name: "achlysia_scholar", file: "references/modules/scholar.md", description: "Verified academic search, DOI lookup & citation chaining." },
   { name: "achlysia_lens", file: "references/modules/lens.md", description: "Multi-disciplinary paper analysis & research gap mapping." },
   { name: "achlysia_argus", file: "references/modules/argus.md", description: "Steelmanning, fallacy detection, pre-mortem & critical reasoning." },
   { name: "achlysia_enchant", file: "references/modules/enchant.md", description: "5-axis draft refinement and structural elevation." },
   { name: "achlysia_paraphrasing", file: "references/modules/paraphrasing.md", description: "Academic paraphrasing, citation lock & anti-AI naturalization." },
+  { name: "achlysia_scout", file: "references/modules/scout.md", description: "Dynamic skill & module discovery to minimize prompt tokens." },
 ];
 
 export const RESOURCES = [
@@ -240,6 +271,7 @@ export const RESOURCES = [
   { uri: "achlysia://references/modules/argus.md", file: "references/modules/argus.md", name: "Module 04: Argus", mimeType: "text/markdown" },
   { uri: "achlysia://references/modules/enchant.md", file: "references/modules/enchant.md", name: "Module 05: Enchant", mimeType: "text/markdown" },
   { uri: "achlysia://references/modules/paraphrasing.md", file: "references/modules/paraphrasing.md", name: "Module 06: Paraphrasing", mimeType: "text/markdown" },
+  { uri: "achlysia://references/modules/scout.md", file: "references/modules/scout.md", name: "Module 07: Scout", mimeType: "text/markdown" },
   { uri: "achlysia://examples/forge-feasibility-example.md", file: "examples/forge-feasibility-example.md", name: "Example: Forge Feasibility", mimeType: "text/markdown" },
   { uri: "achlysia://examples/scholar-lens-workflow-example.md", file: "examples/scholar-lens-workflow-example.md", name: "Example: Scholar -> Lens Workflow", mimeType: "text/markdown" },
   { uri: "achlysia://examples/argus-critique-example.md", file: "examples/argus-critique-example.md", name: "Example: Argus Red-Teaming", mimeType: "text/markdown" },
@@ -257,6 +289,7 @@ const TOOL_HANDLERS = {
       yearFrom: args.yearFrom,
       yearTo: args.yearTo,
       oaOnly: Boolean(args.oaOnly),
+      brief: Boolean(args.brief),
       dedupe: args.dedupe !== false,
       sort: args.sort || "relevance",
     });
@@ -307,6 +340,19 @@ const TOOL_HANDLERS = {
         : `Extraction status: ${res.extractionStatus} (${res.recommendedAction})`;
     }
     return JSON.stringify(res, null, 2);
+  },
+  async achlysia_match_skill(args) {
+    if (!args?.prompt) throw new Error("Missing required argument: prompt");
+    const out = matchPromptToSkills({
+      prompt: String(args.prompt),
+      includePlaybook: Boolean(args.includePlaybook),
+      includeGlobal: args.includeGlobal !== false,
+      limit: args.limit ?? 3,
+      rootDir: ROOT,
+    });
+    return (args.format || "markdown") === "json"
+      ? JSON.stringify(out, null, 2)
+      : formatRouterMarkdown(out);
   },
 };
 

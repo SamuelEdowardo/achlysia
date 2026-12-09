@@ -23,7 +23,7 @@ test("Portable adapters contain zero broken relative links and stay within size 
   const relLinkRe = /\[[^\]]+\]\(\.\.?\/[^)]+\)/;
   const relPathRe = /\.\.?\/references\//;
   const orphanModuleRefRe =
-    /(?:\((?:forge|scholar|lens|argus|enchant|paraphrasing)\.md\)|`\.\/references\/modules\/\*\.md`|containing this `SKILL\.md`)/;
+    /(?:\((?:forge|scholar|lens|argus|enchant|paraphrasing|scout)\.md\)|`\.\/references\/modules\/\*\.md`|containing this `SKILL\.md`)/;
 
   for (const rel of adapterFiles) {
     const abs = path.join(ROOT, rel);
@@ -47,20 +47,20 @@ test("Portable adapters contain zero broken relative links and stay within size 
 
   for (const ruleRel of ["adapters/AGENTS.md", "adapters/CLAUDE.md"]) {
     const bytes = Buffer.byteLength(fs.readFileSync(path.join(ROOT, ruleRel), "utf8"), "utf8");
-    assert.ok(bytes <= 24000, `${ruleRel} (${bytes} bytes) exceeds 24KB single-rule cap`);
+    assert.ok(bytes <= 10000, `${ruleRel} (${bytes} bytes) exceeds 10KB v3.0 token-budget cap`);
   }
 
   const compactChars = fs.readFileSync(path.join(ROOT, "adapters", "SYSTEM_PROMPT_COMPACT.md"), "utf8").length;
   assert.ok(
-    compactChars <= 7500,
-    `SYSTEM_PROMPT_COMPACT.md (${compactChars} chars) exceeds 7,500-char limit`
+    compactChars <= 3500,
+    `SYSTEM_PROMPT_COMPACT.md (${compactChars} chars) exceeds 3,500-char v3.0 limit`
   );
 });
 
-test("All adapters include all 6 modules and mcp_config.example.json is valid", () => {
+test("All adapters include all 7 modules and mcp_config.example.json is valid", () => {
   for (const rel of ["adapters/AGENTS.md", "adapters/SYSTEM_PROMPT_COMPACT.md", "adapters/SYSTEM_PROMPT.md"]) {
     const txt = fs.readFileSync(path.join(ROOT, rel), "utf8");
-    for (const mod of ["Forge", "Scholar", "Lens", "Argus", "Enchant", "Paraphrasing"]) {
+    for (const mod of ["Forge", "Scholar", "Lens", "Argus", "Enchant", "Paraphrasing", "Scout"]) {
       assert.ok(txt.includes(mod), `${rel} missing module ${mod}`);
     }
   }

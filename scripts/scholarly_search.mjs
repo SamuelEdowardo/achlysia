@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v2.3.0 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v3.0.0 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
- * BibTeX/RIS/APA Export, and Environment Doctor.
+ * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
  */
 
@@ -19,11 +19,11 @@ const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/2.3.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/3.0.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v2.3.0 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v3.0.0 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -41,6 +41,7 @@ Search Options:
   --year-to <YYYY>        Filter maximum publication year
   --sort <mode>           relevance | citations | recent (default: relevance)
   --oa-only               Filter Open Access works where supported
+  --brief                 Omit full abstracts in search output to save prompt tokens
   --no-dedupe             Disable cross-source deduplication and metadata merging
   --timeout <ms>          Request timeout in ms, 1000-60000 (default: 15000)
   --format <fmt>          json | markdown | bibtex | ris | apa (default: json)
@@ -92,6 +93,7 @@ export function parseArgs(argv) {
     section: null,
     limit: 5,
     oaOnly: false,
+    brief: false,
     dedupe: true,
     sort: "relevance",
     direction: "both",
@@ -179,6 +181,9 @@ export function parseArgs(argv) {
         break;
       case "--oa-only":
         opts.oaOnly = true;
+        break;
+      case "--brief":
+        opts.brief = true;
         break;
       case "--no-dedupe":
         opts.dedupe = false;
@@ -1639,6 +1644,7 @@ export async function searchPapers(rawOpts) {
     country: null,
     limit: 5,
     oaOnly: false,
+    brief: false,
     dedupe: true,
     sort: "relevance",
     timeoutMs: DEFAULT_TIMEOUT_MS,
@@ -1680,11 +1686,15 @@ export async function searchPapers(rawOpts) {
     })
   );
 
-  const results = opts.dedupe ? deduplicateResults(rawResults) : rawResults;
+  const deduped = opts.dedupe ? deduplicateResults(rawResults) : rawResults;
+  const results = opts.brief
+    ? deduped.map(({ abstract: _abstract, ...compact }) => compact)
+    : deduped;
 
   return {
     query: opts.query,
     sourcesQueried: opts.sources,
+    brief: Boolean(opts.brief),
     deduplicated: Boolean(opts.dedupe),
     timestamp: new Date().toISOString(),
     results,

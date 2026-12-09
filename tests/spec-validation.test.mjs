@@ -53,6 +53,16 @@ test("SKILL.md complies with agentskills.io frontmatter limits", () => {
   assert.equal(fm.license, "MIT");
 });
 
+test("v3.0.0 token-budget guardrails keep SKILL.md and modules lean", () => {
+  const skillLen = fs.readFileSync(path.join(ROOT, "SKILL.md"), "utf8").length;
+  assert.ok(skillLen <= 5000, `SKILL.md (${skillLen} chars) exceeds 5,000-char v3.0.0 token cap`);
+
+  for (const modFile of fs.readdirSync(path.join(ROOT, "references", "modules"))) {
+    const modLen = fs.readFileSync(path.join(ROOT, "references", "modules", modFile), "utf8").length;
+    assert.ok(modLen <= 4500, `${modFile} (${modLen} chars) exceeds 4,500-char module cap`);
+  }
+});
+
 test("All relative markdown links in SKILL.md and references resolve on disk", () => {
   const files = [
     path.join(ROOT, "SKILL.md"),

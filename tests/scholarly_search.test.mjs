@@ -131,10 +131,12 @@ test("parseArgs parses fetch, citations, sort, timeout, no-dedupe, and formats",
     "garuda,doaj,openalex",
     "--country",
     "id",
+    "--brief",
     "--format",
     "apa",
   ]);
   assert.equal(idSearchParsed.opts.country, "ID");
+  assert.equal(idSearchParsed.opts.brief, true);
   assert.equal(idSearchParsed.opts.format, "apa");
 
   assert.throws(() => parseArgs(["node", "x", "search", "--format", "xml"]), /Unsupported --format/);
@@ -644,10 +646,13 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     const searchRes = await searchPapers({
       query: "mocked oa",
       sources: ["openalex", "europepmc"],
+      brief: true,
       limit: 2,
     });
     assert.equal(searchRes.errors.length, 0);
+    assert.equal(searchRes.brief, true);
     assert.equal(searchRes.results.length, 1);
+    assert.equal("abstract" in searchRes.results[0], false);
     assert.deepEqual(searchRes.results[0].sources, ["openalex", "europepmc"]);
     assert.equal(searchRes.results[0].pmcid, "PMC88888");
     assert.equal(searchRes.results[0].oaPdfUrl, "https://example.org/demo.pdf");

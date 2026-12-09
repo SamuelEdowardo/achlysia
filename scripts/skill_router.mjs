@@ -1,0 +1,512 @@
+#!/usr/bin/env node
+/**
+ * Achlysia Scout v3.0.0 — Zero-Dependency Dynamic Skill & Module Router.
+ * Matches any EN/ID prompt against Achlysia's 7 built-in modules and installed host
+ * SKILL.md frontmatter metadata (name + description only) to minimize context tokens.
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const FRONTMATTER_READ_BYTES = 2048;
+
+export const BUILTIN_MODULES = [
+  {
+    id: "forge",
+    name: "Achlysia Forge",
+    role: "Tech brainstorming, budget & feasibility",
+    file: "references/modules/forge.md",
+    keywords: [
+      "ide", "idea", "brainstorm", "architecture", "arsitektur", "stack", "tech stack",
+      "budget", "modal", "biaya", "cost", "pricing", "mvp", "saas", "feasibility",
+      "kelayakan", "go no-go", "pivot", "build", "rancang", "sistem", "startup",
+    ],
+  },
+  {
+    id: "scholar",
+    name: "Achlysia Scholar",
+    role: "Verified academic search, Indonesian journals, DOI & citations",
+    file: "references/modules/scholar.md",
+    keywords: [
+      "paper", "papers", "jurnal", "journal", "scholar", "google scholar", "sinta",
+      "garuda", "doaj", "openalex", "crossref", "arxiv", "pubmed", "semanticscholar",
+      "doi", "bibtex", "ris", "apa", "citation", "sitasi", "referensi", "literatur",
+      "literature", "carikan", "skripsi", "tesis", "disertasi", "publikasi",
+    ],
+  },
+  {
+    id: "lens",
+    name: "Achlysia Lens",
+    role: "Paper PDF/XML/HTML extraction, comparison & research gaps",
+    file: "references/modules/lens.md",
+    keywords: [
+      "pdf", "analyze", "analisis", "bedah", "review", "methodology", "metodologi",
+      "metode", "method", "results", "hasil", "research gap", "celah penelitian",
+      "novelty", "matrix", "matriks", "compare", "bandingkan", "abstract", "abstrak",
+      "extract", "ekstrak", "dataset", "prisma", "experiment", "uji coba",
+    ],
+  },
+  {
+    id: "argus",
+    name: "Achlysia Argus",
+    role: "Critical thinking, red-teaming, bias & risk analysis",
+    file: "references/modules/argus.md",
+    keywords: [
+      "critique", "kritisi", "kritik", "argue", "argumen", "red team", "red-team",
+      "flaw", "bias", "fallacy", "sesat pikir", "pre-mortem", "premortem", "risk",
+      "risiko", "evaluate", "evaluasi", "rate", "audit", "tradeoff", "worth", "layak",
+      "keputusan", "decision", "assumptions", "asumsi", "steelman", "validitas",
+    ],
+  },
+  {
+    id: "enchant",
+    name: "Achlysia Enchant",
+    role: "Diagnostic refinement & structural upgrade for drafts/proposals",
+    file: "references/modules/enchant.md",
+    keywords: [
+      "enchant", "enhance", "perbaiki draf", "perbaiki struktur", "perbaiki tulisan",
+      "perbaiki proposal", "pertajam", "tingkatkan", "polish", "refine",
+      "sempurnakan", "draft", "draf", "proposal", "latar belakang", "outline", "naskah",
+      "manuscript", "kohesif", "alur", "clarity", "struktur", "restructure", "framing",
+    ],
+  },
+  {
+    id: "paraphrasing",
+    name: "Achlysia Paraphrasing",
+    role: "Syntax-level academic paraphrasing, citation lock & de-AI",
+    file: "references/modules/paraphrasing.md",
+    keywords: [
+      "paraphrase", "parafrasa", "parafrasakan", "reword", "rewrite", "tulis ulang",
+      "naturalize", "naturalisasi", "de-ai", "anti-ai", "humanize", "turnitin",
+      "plagiarism", "plagiarisme", "patchwriting", "kalimat akademik", "kutipan",
+    ],
+  },
+  {
+    id: "scout",
+    name: "Achlysia Scout",
+    role: "Dynamic skill & module discovery to minimize prompt tokens",
+    file: "references/modules/scout.md",
+    keywords: [
+      "find skill", "cari skill", "which skill", "skill apa", "rekomendasi skill",
+      "discover skill", "route", "routing", "paket skill", "modul mana", "match skill",
+      "hemat token", "irit token", "nyari skill", "cocok dengan prompt",
+    ],
+  },
+];
+
+const DEBUG_ROUTINE_RE =
+  /\b(typeerror|syntaxerror|referenceerror|cannot read properties|undefined is not|stack trace|npm run build|eslint|prettier|css padding|navbar color|warna tombol|baris \d+|line \d+)\b/i;
+
+export function printHelp() {
+  console.log(`Achlysia Scout Skill Router v3.0.0 (Zero-Dependency)
+
+Usage:
+  node scripts/skill_router.mjs match --prompt "<text>" [options]
+  node scripts/skill_router.mjs list [options]
+
+Commands:
+  match                 Rank Achlysia modules and installed local SKILL.md entries for a prompt
+  list                  Show token-light catalog of Achlysia modules and discovered host skills
+
+Options:
+  --prompt <text>       User prompt to classify and match (required for match)
+  --paths <d1,d2>       Comma-separated extra skill root directories to scan
+  --no-global           Skip standard ~/.agents, ~/.claude, ~/.codex, ~/.cursor, ~/.gemini dirs
+  --limit <n>           Maximum matches returned (default: 3)
+  --include-playbook    Attach the top matched Achlysia module playbook for 1-shot loading
+  --format <fmt>        json | markdown (default: json)
+`);
+}
+
+export function parseRouterArgs(argv) {
+  const args = argv.slice(2);
+  if (args.length === 0 || args.includes("--help") || args.includes("-h")) {
+    return { command: "help", opts: {} };
+  }
+  const command = args[0];
+  const opts = {
+    prompt: "",
+    paths: [],
+    includeGlobal: true,
+    includePlaybook: false,
+    limit: 3,
+    format: "json",
+  };
+  for (let i = 1; i < args.length; i++) {
+    const flag = args[i];
+    const next = args[i + 1];
+    switch (flag) {
+      case "--prompt":
+        opts.prompt = next || "";
+        i++;
+        break;
+      case "--paths":
+        opts.paths = (next || "").split(",").map((s) => s.trim()).filter(Boolean);
+        i++;
+        break;
+      case "--no-global":
+        opts.includeGlobal = false;
+        break;
+      case "--include-playbook":
+        opts.includePlaybook = true;
+        break;
+      case "--limit":
+        opts.limit = Math.max(1, Math.min(10, Number.parseInt(next, 10) || 3));
+        i++;
+        break;
+      case "--format": {
+        const fmt = (next || "json").toLowerCase();
+        if (!["json", "markdown"].includes(fmt)) {
+          throw new Error(`Unsupported --format value: ${next}`);
+        }
+        opts.format = fmt;
+        i++;
+        break;
+      }
+      default:
+        throw new Error(`Unknown flag: ${flag}`);
+    }
+  }
+  return { command, opts };
+}
+
+function readFrontmatterHead(filePath) {
+  const fd = fs.openSync(filePath, "r");
+  try {
+    const buf = Buffer.alloc(FRONTMATTER_READ_BYTES);
+    const bytesRead = fs.readSync(fd, buf, 0, FRONTMATTER_READ_BYTES, 0);
+    return buf.subarray(0, bytesRead).toString("utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function parseSkillFrontmatter(headText) {
+  const match = String(headText || "").match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!match) return null;
+  const block = match[1];
+  const name = block.match(/^name:\s*(.+)$/m)?.[1]?.replace(/^["']|["']$/g, "").trim();
+  if (!name) return null;
+
+  let description = "";
+  const folded = block.match(/^description:\s*[>|]-?\s*\r?\n((?:[ \t]+.*\r?\n?)+)/m);
+  if (folded) {
+    description = folded[1].replace(/\r?\n[ \t]+/g, " ").replace(/\s+/g, " ").trim();
+  } else {
+    const inline = block.match(/^description:\s*(.+)$/m);
+    description = inline ? inline[1].replace(/^["']|["']$/g, "").trim() : "";
+  }
+  const version = block.match(/^\s*version:\s*(.+)$/m)?.[1]?.replace(/^["']|["']$/g, "").trim() || null;
+  return { name, description, version };
+}
+
+export function getDefaultSkillSearchDirs({ cwd = process.cwd(), includeGlobal = true, extraPaths = [] } = {}) {
+  const dirs = [];
+  const envDirs = (process.env.ACHLYSIA_SKILL_DIRS || "")
+    .split(path.delimiter)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  dirs.push(...extraPaths, ...envDirs);
+
+  for (const rel of [".agents/skills", ".claude/skills", ".cursor/skills", ".github/skills", ".codex/skills"]) {
+    dirs.push(path.join(cwd, rel));
+  }
+
+  if (includeGlobal) {
+    const home = os.homedir();
+    for (const rel of [
+      ".agents/skills",
+      ".claude/skills",
+      ".codex/skills",
+      ".cursor/skills",
+      ".gemini/config/skills",
+    ]) {
+      dirs.push(path.join(home, rel));
+    }
+    for (const pluginRootRel of [".gemini/config/plugins", ".claude/plugins"]) {
+      const pluginRoot = path.join(home, pluginRootRel);
+      try {
+        if (!fs.existsSync(pluginRoot)) continue;
+        for (const ent of fs.readdirSync(pluginRoot, { withFileTypes: true })) {
+          if (ent.isDirectory()) dirs.push(path.join(pluginRoot, ent.name, "skills"));
+        }
+      } catch {
+        // Skip unreadable host plugin directories gracefully
+      }
+    }
+  }
+
+  const seen = new Set();
+  return dirs.filter((d) => {
+    const resolved = path.resolve(d);
+    if (seen.has(resolved)) return false;
+    seen.add(resolved);
+    return fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
+  });
+}
+
+/**
+ * Scan installed host SKILL.md files reading frontmatter metadata ONLY (never full bodies).
+ */
+export function scanHostSkills(opts = {}) {
+  const dirs = getDefaultSkillSearchDirs(opts);
+  const discovered = [];
+  const seenNames = new Set(["achlysia"]);
+
+  for (const rootDir of dirs) {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(rootDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of entries) {
+      if (!ent.isDirectory() && !ent.isSymbolicLink()) continue;
+      const skillMdPath = path.join(rootDir, ent.name, "SKILL.md");
+      if (!fs.existsSync(skillMdPath)) continue;
+      try {
+        const fm = parseSkillFrontmatter(readFrontmatterHead(skillMdPath));
+        if (!fm || seenNames.has(fm.name.toLowerCase())) continue;
+        seenNames.add(fm.name.toLowerCase());
+        discovered.push({
+          id: fm.name,
+          name: fm.name,
+          description: fm.description,
+          version: fm.version,
+          path: skillMdPath,
+          source: "host-skill",
+        });
+      } catch {
+        // Ignore malformed or unreadable third-party skill files safely
+      }
+      if (discovered.length >= 64) return discovered;
+    }
+  }
+  return discovered;
+}
+
+const STOPWORDS = new Set([
+  "the", "and", "for", "with", "this", "that", "from", "into", "what", "how",
+  "yang", "dan", "untuk", "dengan", "dari", "ini", "itu", "apa", "gimana",
+  "mau", "saya", "aku", "tolong", "bantu", "bisa", "cari", "buat", "pake", "pakai",
+]);
+
+function tokenizePrompt(text) {
+  return [...new Set(
+    String(text || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\-/\s]/g, " ")
+      .split(/\s+/)
+      .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
+  )];
+}
+
+function scoreBuiltinModule(mod, lowerPrompt, tokens) {
+  const matchedKeywords = [];
+  let rawScore = 0;
+  for (const kw of mod.keywords) {
+    if (kw.includes(" ")) {
+      if (lowerPrompt.includes(kw)) {
+        rawScore += 3;
+        matchedKeywords.push(kw);
+      }
+    } else if (tokens.includes(kw) || new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(lowerPrompt)) {
+      rawScore += 2;
+      matchedKeywords.push(kw);
+    }
+  }
+  return {
+    id: mod.id,
+    name: mod.name,
+    role: mod.role,
+    source: "achlysia-module",
+    path: mod.file,
+    score: Number(Math.min(1, rawScore / 6).toFixed(2)),
+    rawScore,
+    matchedKeywords: matchedKeywords.slice(0, 6),
+  };
+}
+
+function scoreHostSkill(skill, lowerPrompt, tokens) {
+  const haystack = `${skill.name} ${skill.description}`.toLowerCase();
+  const nameLower = skill.name.toLowerCase();
+  const matchedKeywords = [];
+  let rawScore = 0;
+
+  if (lowerPrompt.includes(nameLower)) {
+    rawScore += 4;
+    matchedKeywords.push(skill.name);
+  }
+  for (const tok of tokens) {
+    if (tok.length < 3) continue;
+    if (haystack.includes(tok)) {
+      rawScore += nameLower.includes(tok) ? 2.5 : 1.5;
+      matchedKeywords.push(tok);
+    }
+  }
+
+  return {
+    id: skill.id,
+    name: skill.name,
+    role: skill.description.slice(0, 180),
+    source: skill.source,
+    path: skill.path,
+    score: Number(Math.min(1, rawScore / 6).toFixed(2)),
+    rawScore,
+    matchedKeywords: [...new Set(matchedKeywords)].slice(0, 6),
+  };
+}
+
+/**
+ * Match a prompt against Achlysia modules + locally installed SKILL.md frontmatters.
+ */
+export function matchPromptToSkills(rawOpts) {
+  const prompt = String(rawOpts?.prompt || "").trim();
+  if (!prompt) throw new Error("--prompt is required for skill matching.");
+
+  const limit = Math.max(1, Math.min(10, Number(rawOpts?.limit) || 3));
+  const rootDir = rawOpts?.rootDir || ROOT;
+  const lowerPrompt = prompt.toLowerCase();
+  const tokens = tokenizePrompt(prompt);
+
+  const moduleMatches = BUILTIN_MODULES
+    .map((m) => scoreBuiltinModule(m, lowerPrompt, tokens))
+    .filter((m) => m.rawScore > 0);
+
+  const hostSkills = scanHostSkills({
+    cwd: rawOpts?.cwd || process.cwd(),
+    includeGlobal: rawOpts?.includeGlobal !== false,
+    extraPaths: rawOpts?.paths || [],
+  });
+  const hostMatches = hostSkills
+    .map((s) => scoreHostSkill(s, lowerPrompt, tokens))
+    .filter((s) => s.rawScore >= 2);
+
+  const ranked = [...moduleMatches, ...hostMatches]
+    .sort((a, b) => b.rawScore - a.rawScore || b.score - a.score)
+    .slice(0, limit)
+    .map(({ rawScore: _raw, ...clean }) => clean);
+
+  const isRoutineCoding =
+    DEBUG_ROUTINE_RE.test(lowerPrompt) &&
+    !moduleMatches.some((m) => m.id !== "scout" && m.rawScore >= 3);
+
+  const shouldActivateAchlysia =
+    !isRoutineCoding && ranked.some((r) => r.source === "achlysia-module" && r.score >= 0.33);
+
+  let attachedPlaybook = null;
+  if (rawOpts?.includePlaybook) {
+    const topBuiltin = ranked.find((r) => r.source === "achlysia-module");
+    if (topBuiltin) {
+      const abs = path.join(rootDir, topBuiltin.path);
+      if (fs.existsSync(abs)) {
+        attachedPlaybook = {
+          module: topBuiltin.id,
+          path: topBuiltin.path,
+          content: fs.readFileSync(abs, "utf8"),
+        };
+      }
+    }
+  }
+
+  const registryKeywords = tokens.slice(0, 3).join(" ");
+  const registrySearchHint =
+    ranked.length === 0 || ranked[0].score < 0.34
+      ? `npx skills find "${registryKeywords || "agent skill"}"`
+      : null;
+
+  return {
+    prompt,
+    inScope: !isRoutineCoding || hostMatches.length > 0,
+    shouldActivateAchlysia,
+    hostSkillsScanned: hostSkills.length,
+    matches: ranked,
+    registrySearchHint,
+    ...(attachedPlaybook ? { attachedPlaybook } : {}),
+  };
+}
+
+export function listSkillCatalog(opts = {}) {
+  const hostSkills = scanHostSkills({
+    cwd: opts.cwd || process.cwd(),
+    includeGlobal: opts.includeGlobal !== false,
+    extraPaths: opts.paths || [],
+  });
+  return {
+    builtinModules: BUILTIN_MODULES.map(({ id, name, role, file }) => ({ id, name, role, file })),
+    hostSkills,
+  };
+}
+
+export function formatRouterMarkdown(payload) {
+  if ("builtinModules" in payload) {
+    const lines = [
+      `### Achlysia Skill Catalog (${payload.builtinModules.length} modules, ${payload.hostSkills.length} host skills)`,
+      "",
+      "| Skill / Module | Source | Purpose | Path |",
+      "|---|---|---|---|",
+    ];
+    for (const m of payload.builtinModules) {
+      lines.push(`| ${m.name} | achlysia-module | ${m.role} | ${m.file} |`);
+    }
+    for (const h of payload.hostSkills) {
+      lines.push(`| ${h.name} | host-skill | ${h.description.slice(0, 90).replace(/\|/g, "\\|")} | ${h.path} |`);
+    }
+    return lines.join("\n");
+  }
+
+  const lines = [
+    `### Achlysia Scout Route Result`,
+    `- **Activate Achlysia:** ${payload.shouldActivateAchlysia ? "YES" : "NO (routine task or external skill preferred)"}`,
+    `- **Host Skills Scanned (Frontmatter Only):** ${payload.hostSkillsScanned}`,
+  ];
+  if (payload.matches.length > 0) {
+    lines.push("", "| Match | Type | Score | Matched Keywords | Path |", "|---|---|---:|---|---|");
+    for (const m of payload.matches) {
+      lines.push(`| ${m.name} | ${m.source} | ${m.score} | ${m.matchedKeywords.join(", ")} | ${m.path} |`);
+    }
+  } else {
+    lines.push("", "_No strong local match found._");
+  }
+  if (payload.registrySearchHint) {
+    lines.push("", `- **External Discovery Hint:** \`${payload.registrySearchHint}\``);
+  }
+  if (payload.attachedPlaybook) {
+    lines.push("", `---`, "", payload.attachedPlaybook.content);
+  }
+  return lines.join("\n");
+}
+
+export function main(argv = process.argv) {
+  const { command, opts } = parseRouterArgs(argv);
+  if (command === "help") {
+    printHelp();
+    return;
+  }
+  if (command === "list") {
+    const out = listSkillCatalog(opts);
+    console.log(opts.format === "markdown" ? formatRouterMarkdown(out) : JSON.stringify(out, null, 2));
+    return;
+  }
+  if (command === "match") {
+    const out = matchPromptToSkills(opts);
+    console.log(opts.format === "markdown" ? formatRouterMarkdown(out) : JSON.stringify(out, null, 2));
+    return;
+  }
+  throw new Error(`Unknown command: ${command}`);
+}
+
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  try {
+    main();
+  } catch (err) {
+    console.error(JSON.stringify({ error: err?.message || String(err) }));
+    process.exitCode = 1;
+  }
+}

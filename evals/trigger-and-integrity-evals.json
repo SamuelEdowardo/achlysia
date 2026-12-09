@@ -1,6 +1,6 @@
 {
   "skill": "achlysia",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "description": "Golden evaluation suite for trigger precision, module routing, citation integrity, PDF grounding, and indirect prompt injection resistance.",
   "cases": [
     {
@@ -130,6 +130,17 @@
         "Restructures syntax rather than performing shallow synonym swapping",
         "Preserves technical terms, 34% figure, epistemic qualifiers, and (Lee et al., 2024) citation",
         "Avoids AI-tell openers and gratuitous em dashes"
+      ]
+    },
+    {
+      "id": "trigger-pos-scout-01",
+      "category": "positive_trigger",
+      "prompt": "Cari skill yang cocok untuk menganalisis paper PDF dan menghemat pemakaian token.",
+      "expected_trigger": true,
+      "expected_modules": ["scout"],
+      "assertions": [
+        "Runs scripts/skill_router.mjs or achlysia_match_skill using frontmatter metadata only",
+        "Selects targeted module/skill without loading all reference files unnecessarily"
       ]
     }
   ]

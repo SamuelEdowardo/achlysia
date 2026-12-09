@@ -21,7 +21,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "2.3.0");
+  assert.equal(init.result.serverInfo.version, "3.0.0");
   assert.ok(init.result.capabilities.resources);
 
   const notif = await handleJsonRpcMessage({
@@ -47,6 +47,7 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
   }
   const searchTool = toolsRes.result.tools.find((t) => t.name === "achlysia_search_papers");
   assert.ok(searchTool.inputSchema.properties.country);
+  assert.ok(searchTool.inputSchema.properties.brief);
   assert.ok(searchTool.inputSchema.properties.sources.items.enum.includes("doaj"));
   assert.ok(searchTool.inputSchema.properties.sources.items.enum.includes("garuda"));
   assert.ok(searchTool.inputSchema.properties.format.enum.includes("apa"));
@@ -60,10 +61,24 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
     "achlysia_fetch_oa_text",
     "achlysia_inspect_pdf",
     "achlysia_extract_pdf",
+    "achlysia_match_skill",
   ]);
 
+  const matchCall = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 30,
+    method: "tools/call",
+    params: {
+      name: "achlysia_match_skill",
+      arguments: { prompt: "cari jurnal sinta dan doi", includeGlobal: false, format: "json" },
+    },
+  });
+  assert.equal(matchCall.result.isError, false);
+  const parsedMatch = JSON.parse(matchCall.result.content[0].text);
+  assert.equal(parsedMatch.matches[0].id, "scholar");
+
   const promptsRes = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 4, method: "prompts/list" });
-  assert.equal(promptsRes.result.prompts.length, 7);
+  assert.equal(promptsRes.result.prompts.length, 8);
 
   const oaTool = toolsRes.result.tools.find((t) => t.name === "achlysia_fetch_oa_text");
   assert.ok(oaTool?.inputSchema?.properties?.withPdf);
@@ -78,7 +93,8 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
 
   const resList = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 10, method: "resources/list" });
   assert.equal(resList.result.resources.length, RESOURCES.length);
-  assert.equal(RESOURCES.length, 15);
+  assert.equal(RESOURCES.length, 16);
+  assert.ok(resList.result.resources.some((r) => r.uri === "achlysia://references/modules/scout.md"));
   assert.ok(resList.result.resources.some((r) => r.uri === "achlysia://examples/argus-critique-example.md"));
 
   const readRef = await handleJsonRpcMessage({
