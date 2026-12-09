@@ -10,7 +10,7 @@
     "achlysia-router": "./scripts/skill_router.mjs"
   },
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test",
     "mcp": "node scripts/mcp_server.mjs",
     "route": "node scripts/skill_router.mjs match",
     "doctor": "node scripts/scholarly_search.mjs doctor",
