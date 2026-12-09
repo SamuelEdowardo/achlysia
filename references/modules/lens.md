@@ -7,9 +7,11 @@ Extract, structure, compare, and identify research gaps strictly grounded in the
 ### 1. Input Inspection & Preprocessing
 Determine input type: local PDF, Open Access URL/DOI text, abstract only, or multiple papers.
 
-- **Local PDFs:** First run `node "<skill-dir>/scripts/pdf_inspect.mjs" "<pdf-path>"` to inspect file size, estimated page count, and whether extractable text exists (detecting likely image-only scans). Then read the PDF content using Antigravity's native `read_file` tool (reading incrementally if long).
-- **Scanned / Unreadable PDFs:** If a PDF has no selectable text layer and OCR is unavailable, state this limitation immediately instead of reconstructing text from memory.
-- **Batch / Long Papers (>= 3 papers or > 15 pages each):** Use `invoke_subagent` or `run_workflow` in parallel—one worker per paper—returning the structured extraction schema below so the main context stays accurate across every paper.
+- **Local PDFs:**
+  1. First run `node "<skill-dir>/scripts/pdf_inspect.mjs" "<pdf-path>"` to inspect file validity, size, estimated page count, encryption, and text likelihood.
+  2. Read the PDF using the **host agent's native PDF reader** if supported; otherwise run `node "<skill-dir>/scripts/pdf_extract.mjs" "<pdf-path>"` (which uses `pdftotext` when installed or pure-Node `zlib` stream extraction) to extract readable text into stdout or pages.
+- **Scanned / Unreadable PDFs:** If both native reading and `pdf_extract.mjs` report encrypted content, unreadable font encoding, or an image-only scan without OCR, state that limitation immediately instead of reconstructing content from memory.
+- **Batch / Long Papers (>= 3 papers or > 15 pages each):** If the host agent supports isolated subagents or parallel task runners, delegate per-paper extraction in parallel returning the structured schema below; otherwise process papers sequentially by section to preserve accuracy.
 
 ### 2. Adaptive Paper Typology
 Select the analysis lens matching the paper's discipline (do not force ML fields onto non-ML studies):

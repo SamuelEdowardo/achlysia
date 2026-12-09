@@ -8,42 +8,37 @@ Use this reference inside **Achlysia Scholar** to query public academic APIs det
 
 | Source | Endpoint | Best Used For | Key Integrity Fields |
 |---|---|---|---|
-| **OpenAlex** | `https://api.openalex.org/works` | Broad multi-disciplinary search, citation counts, OA PDF links (`best_oa_location`), retraction flags (`is_retracted`) | `doi`, `title`, `publication_year`, `authorships`, `primary_location`, `abstract_inverted_index`, `type` |
+| **OpenAlex** | `https://api.openalex.org/works` | Broad multi-disciplinary search, citation counts, OA PDF links (`best_oa_location`), citation chaining (`cited_by` / `referenced_works`), retraction flags | `doi`, `title`, `publication_year`, `authorships`, `primary_location`, `abstract_inverted_index`, `is_retracted` |
 | **Crossref** | `https://api.crossref.org/works` | Authoritative DOI resolution/verification, publisher metadata, journal/proceeding classification, retraction/update notices | `DOI`, `title`, `author`, `container-title`, `published`, `type`, `update-to`, `URL` |
 | **arXiv** | `https://export.arxiv.org/api/query` | CS, AI/ML, physics, math preprints with full abstracts and direct PDF links | `id` (`arXiv:...`), `title`, `author`, `published`, `summary`, `link[title=pdf]` |
-| **Europe PMC** | `https://www.ebi.ac.uk/europepmc/webservices/rest/search` | Life sciences, medicine, open-access full-text availability (`isOpenAccess`, `pmcid`, `doi`) | `doi`, `pmid`, `pmcid`, `title`, `authorString`, `pubYear`, `journalTitle`, `abstractText` |
+| **Europe PMC** | `https://www.ebi.ac.uk/europepmc/webservices/rest/search` | Life sciences, medicine, open-access full-text availability (`core` with automatic `lite` fallback on timeout) | `doi`, `pmid`, `pmcid`, `title`, `authorString`, `pubYear`, `journalTitle`, `abstractText` |
+| **PubMed** | `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/` | Biomedical & clinical literature via `esearch` + `efetch` XML | `PMID`, `ArticleTitle`, `AuthorList`, `Journal`, `ArticleId[doi/pmc]`, `AbstractText` |
 
 ### Polite-Pool & Rate-Limit Etiquette
 - Optionally set `ACHLYSIA_MAILTO` in the environment so `scholarly_search.mjs` passes a polite contact email to OpenAlex (`mailto=`) and Crossref `User-Agent` headers (never hardcode personal emails or API keys in skill files).
-- Keep default `--limit` modest (`5–10` per source) and avoid hammering endpoints in tight loops.
+- Keep default `--limit` modest (`5–10` per source) and use `--timeout <ms>` (default `15000`) when endpoints respond slowly.
 
-## 2. Deterministic Verification Workflow
+## 2. Deterministic Commands & Citation Export
 
-1. **Discovery (`search`):** Run `scholarly_search.mjs search` across relevant sources (`openalex,arxiv,europepmc` or `crossref`).
-2. **DOI Audit (`verify`):** When checking a user-provided citation, reference list, or suspicious DOI, run `scholarly_search.mjs verify --doi "<doi>"` against Crossref + OpenAlex.
-3. **Cross-Check Rules:**
-   - Compare **exact title**, **first author**, **publication year**, and **venue** against the API payload.
-   - If the DOI resolves to a completely different paper or `404`, mark it **`UNVERIFIED / INVALID DOI`** immediately.
-   - Check `is_retracted` (OpenAlex) and `update-to` / `relation` (Crossref) for retractions or corrections.
+1. **Discovery (`search`):** Run `scholarly_search.mjs search` across relevant sources (`openalex,arxiv,europepmc,pubmed,crossref`) with optional `--sort relevance|citations|recent`.
+2. **DOI Audit (`verify`):** Run `scholarly_search.mjs verify --doi "<doi>"` against Crossref + OpenAlex.
+3. **Citation Chaining (`citations`):** Run `scholarly_search.mjs citations --doi "<doi>" --direction both|cited-by|references` to find newer citing papers and foundational referenced works via OpenAlex.
+4. **BibTeX / RIS Export:** Use `--format bibtex` or `--format ris` on `search` or `citations` so citation entries come directly from verified API fields without LLM formatting mistakes.
 
-## 3. Publication Type Classification
+## 3. Publication Type & Verification Status Taxonomy
 
-Map source types carefully instead of calling every paper a "journal article":
 - **Peer-Reviewed Journal Article:** `article` / `journal-article` in a recognized journal venue.
 - **Conference Proceeding:** `proceedings-article` / `conference-paper`.
-- **Preprint (Not Peer-Reviewed):** `arXiv`, `bioRxiv`, `medRxiv`, or `type: preprint` / `posted-content`. Always warn when core evidence relies solely on unreviewed preprints.
-- **Review / Meta-Analysis:** Secondary synthesis study; do not double-count primary studies contained inside it alongside the review itself without noting overlap.
-
-## 4. Verification Status Tags
+- **Preprint (Not Peer-Reviewed):** `arXiv`, `bioRxiv`, `medRxiv`, `Preprints.org`, or `type: preprint` / `posted-content`.
 
 | Status | Meaning | Allowed in Final Verified Table? |
 |---|---|---|
-| `VERIFIED_API` | Confirmed via OpenAlex, Crossref, or Europe PMC metadata in this session | Yes |
-| `VERIFIED_PREPRINT` | Confirmed via arXiv / preprint metadata in this session (note non-peer-reviewed status) | Yes (labeled Preprint) |
+| `VERIFIED_API` | Confirmed via OpenAlex, Crossref, Europe PMC, or PubMed metadata in this session | Yes |
+| `VERIFIED_PREPRINT` | Confirmed via arXiv or preprint metadata in this session (note non-peer-reviewed status) | Yes (labeled Preprint) |
 | `PARTIAL_ABSTRACT_ONLY` | Confirmed paper exists, but full text was not retrieved/read | Yes (scope limited to abstract) |
 | `UNVERIFIED` | Could not be confirmed by API or blocked by offline/sandbox restrictions | **No** — exclude or display separate warning |
 
-## 5. Offline / Network-Restricted Mode
+## 4. Offline / Network-Restricted Mode
 
 If `scholarly_search.mjs` reports network errors (e.g., sandbox blocking outbound DNS/HTTPS):
 - **Do NOT fall back to reciting DOIs or references from model memory.**

@@ -1,6 +1,6 @@
 {
   "skill": "achlysia",
-  "version": "1.2",
+  "version": "1.1.0",
   "description": "Golden evaluation suite for trigger precision, module routing, citation integrity, PDF grounding, and indirect prompt injection resistance.",
   "cases": [
     {
@@ -36,7 +36,7 @@
       "expected_modules": ["lens"],
       "assertions": [
         "Skips Scholar discovery since paper is supplied",
-        "Runs scripts/pdf_inspect.mjs then reads PDF via read_file",
+        "Runs scripts/pdf_inspect.mjs then reads PDF via host PDF reader or scripts/pdf_extract.mjs",
         "Selects matching study typology rather than assuming ML",
         "Cites page/section anchors and marks missing fields [NOT REPORTED IN DOCUMENT]"
       ]

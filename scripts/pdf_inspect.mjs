@@ -1,18 +1,16 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens — Lightweight Zero-Dependency PDF Inspector.
+ * Achlysia Lens v1.1.0 — Tool-Agnostic PDF Inspector (Zero-Dependency).
  * Checks PDF header validity, encryption flags, approximate page count,
- * and whether selectable text/font streams exist before deep reading.
- *
- * Usage:
- *   node scripts/pdf_inspect.mjs "<path-to-file.pdf>"
+ * and whether selectable text/font streams exist before extraction/reading.
  */
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-function printHelp() {
-  console.log(`Achlysia Lens PDF Inspector
+export function printHelp() {
+  console.log(`Achlysia Lens PDF Inspector v1.1.0
 
 Usage:
   node scripts/pdf_inspect.mjs <file.pdf>
@@ -22,17 +20,7 @@ and whether selectable text streams or fonts were detected vs likely scan-only).
 `);
 }
 
-function inspectPdf(filePath) {
-  const resolved = path.resolve(filePath);
-  if (!fs.existsSync(resolved)) {
-    throw new Error(`File not found: ${resolved}`);
-  }
-  const stat = fs.statSync(resolved);
-  if (!stat.isFile()) {
-    throw new Error(`Path is not a file: ${resolved}`);
-  }
-
-  const buf = fs.readFileSync(resolved);
+export function inspectPdfBuffer(buf, resolvedPath = "<buffer>") {
   const header = buf.subarray(0, 16).toString("latin1");
   const isPdf = header.startsWith("%PDF-");
   const pdfVersion = isPdf ? header.slice(5, 8) : null;
@@ -53,18 +41,21 @@ function inspectPdf(filePath) {
   } else if (hasTextOperators || hasFontObjects) {
     textLikelihood = "likely_selectable_text";
   } else if (hasCompressedStreams || hasObjectStreams) {
-    textLikelihood = "compressed_streams_use_native_reader";
+    textLikelihood = "compressed_streams_check_extractor";
   } else {
     textLikelihood = "likely_image_scan_or_empty";
   }
 
   return {
-    file: resolved,
-    sizeBytes: stat.size,
-    sizeMB: Number((stat.size / (1024 * 1024)).toFixed(2)),
+    file: resolvedPath,
+    sizeBytes: buf.length,
+    sizeMB: Number((buf.length / (1024 * 1024)).toFixed(2)),
     isValidPdfHeader: isPdf,
     pdfVersion,
-    estimatedPages: estimatedPages === null && hasObjectStreams ? "unknown_compressed_objstm" : estimatedPages ?? 0,
+    estimatedPages:
+      estimatedPages === null && hasObjectStreams
+        ? "unknown_compressed_objstm"
+        : (estimatedPages ?? 0),
     isEncrypted,
     hasFontObjects,
     hasUncompressedTextOperators: hasTextOperators,
@@ -72,29 +63,43 @@ function inspectPdf(filePath) {
     hasObjectStreams,
     textLikelihood,
     recommendedAction: isEncrypted
-      ? "Ask user for an unencrypted PDF or extracted text."
+      ? "Encrypted PDF: ask the user for an unencrypted copy or extracted text."
       : typeof estimatedPages === "number" && estimatedPages > 15
-        ? "Long PDF: read incrementally by section or delegate chunks via subagent/run_workflow."
-        : "Read directly with Antigravity read_file tool.",
+        ? "Long PDF: read incrementally by section via host PDF reader or scripts/pdf_extract.mjs (delegate per-paper in parallel if host supports subagents)."
+        : "Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.",
   };
 }
 
-function main() {
-  const args = process.argv.slice(2);
-  if (args.length === 0 || args.includes("--help") || args.includes("-h")) {
-    printHelp();
-    process.exit(0);
+export function inspectPdf(filePath) {
+  const resolved = path.resolve(filePath);
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`File not found: ${resolved}`);
   }
-  const report = inspectPdf(args[0]);
-  console.log(JSON.stringify(report, null, 2));
-  if (!report.isValidPdfHeader) {
-    process.exit(2);
+  const stat = fs.statSync(resolved);
+  if (!stat.isFile()) {
+    throw new Error(`Path is not a file: ${resolved}`);
   }
+  const buf = fs.readFileSync(resolved);
+  return inspectPdfBuffer(buf, resolved);
 }
 
-try {
-  main();
-} catch (err) {
-  console.error(JSON.stringify({ error: err?.message || String(err) }));
-  process.exit(1);
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  try {
+    const args = process.argv.slice(2);
+    if (args.length === 0 || args.includes("--help") || args.includes("-h")) {
+      printHelp();
+    } else {
+      const report = inspectPdf(args[0]);
+      console.log(JSON.stringify(report, null, 2));
+      if (!report.isValidPdfHeader) {
+        process.exitCode = 2;
+      }
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ error: err?.message || String(err) }));
+    process.exitCode = 1;
+  }
 }
