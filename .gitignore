@@ -1,0 +1,15 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Logs & Environment
+*.log
+.env
+.env.*
+
+# Dependencies (none required for core Achlysia)
+node_modules/
+
+# Internal planning / PRD document (keep local only)
+achlysia.md
