@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v3.0.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Achlysia MCP Server v3.0.1 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
  * Exposes Achlysia Scout (dynamic skill discovery), Scholar & Lens deterministic tools,
  * Content-Length + NDJSON stdio framing, 16 MCP Resources, and 8 module Prompts.
  */
@@ -347,7 +347,7 @@ const TOOL_HANDLERS = {
       prompt: String(args.prompt),
       includePlaybook: Boolean(args.includePlaybook),
       includeGlobal: args.includeGlobal !== false,
-      limit: args.limit ?? 3,
+      limit: args.limit,
       rootDir: ROOT,
     });
     return (args.format || "markdown") === "json"

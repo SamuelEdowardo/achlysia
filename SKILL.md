@@ -10,7 +10,7 @@ compatibility: >-
   Requires Node.js 18+ for CLI scripts (skill_router, scholarly_search, pdf_inspect/extract) and
   MCP stdio server; network needed only for live academic queries.
 metadata:
-  version: "3.0.0"
+  version: "3.0.1"
   author: "SamuelEdowardo"
 ---
 

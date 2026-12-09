@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v3.0.0 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v3.0.1 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
  * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
@@ -19,11 +19,11 @@ const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/3.0.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/3.0.1 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v3.0.0 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v3.0.1 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -848,7 +848,13 @@ async function searchDoaj(opts) {
  * Parse official Indonesian GARUDA portal HTML search cards (garuda.kemdiktisaintek.go.id).
  */
 export function parseGarudaHtml(html, opts = {}) {
-  const chunks = String(html || "").split(/<div\s+class=["']article-item["'][^>]*>/i).slice(1);
+  const raw = String(html || "");
+  const chunks = raw.split(/<div\s+class=["']article-item["'][^>]*>/i).slice(1);
+  if (chunks.length === 0 && raw.length > 5000 && !/\b0\s+documents?\b/i.test(raw)) {
+    throw new Error(
+      `GARUDA HTML layout drift detected (0 .article-item cards in ${raw.length}-char response). Search manually: https://garuda.kemdiktisaintek.go.id/documents?q=${encodeURIComponent(opts.query || "")}`
+    );
+  }
   const results = [];
 
   for (const card of chunks) {

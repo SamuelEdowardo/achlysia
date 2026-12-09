@@ -4,7 +4,7 @@
 
 > 🌐 **Language:** English | [Bahasa Indonesia](./README.id.md)
 
-Achlysia (`v3.0.0`) is a **token-optimized, zero-dependency, MIT-licensed** AI intelligence and academic research system built for **all modern AI agents and MCP clients** via three distribution channels:
+Achlysia (`v3.0.1`) is a **token-optimized, zero-dependency, MIT-licensed** AI intelligence and academic research system built for **all modern AI agents and MCP clients** via three distribution channels:
 
 1. **Agent Skills (`SKILL.md`):** Token-first [`agentskills.io`](https://agentskills.io) orchestrator (`<= 5,000` chars) with strict on-demand lazy loading and **Adaptive Output Density** (*Brief* by default, *Full* on request). Works across Claude Code, OpenAI Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, and Roo Code.
 2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Module 07: Scout):** Automatically matches any EN/ID prompt against Achlysia's 7 modules and installed host `SKILL.md` frontmatter metadata (`name` + `description` only) to load **only** what fits that single task while cutting context overhead.
@@ -45,7 +45,7 @@ Achlysia (`v3.0.0`) is a **token-optimized, zero-dependency, MIT-licensed** AI i
 
 ```text
 achlysia/
-├── SKILL.md                          # Token-optimized Master Orchestrator (<= 5,000 chars, v3.0.0)
+├── SKILL.md                          # Token-optimized Master Orchestrator (<= 5,000 chars, v3.0.1)
 ├── package.json                      # Metadata, npm scripts & zero-dep CLI bins
 ├── .gitattributes                    # Consistent LF line endings across Windows/macOS/Linux
 ├── scripts/

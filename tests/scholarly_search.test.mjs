@@ -273,6 +273,12 @@ test("mappers and XML parsers produce expected verified structures", () => {
   assert.equal(garudaParsed[0].doi, "10.5555/jsc.2025.01");
   assert.equal(garudaParsed[0].oaPdfUrl, "https://jurnal.ac.id/download/123");
 
+  assert.deepEqual(parseGarudaHtml("<html><body><div>0 documents</div></body></html>", { query: "none" }), []);
+  assert.throws(
+    () => parseGarudaHtml(`<html><body>${"x".repeat(6000)}</body></html>`, { query: "drift" }),
+    /GARUDA HTML layout drift detected/
+  );
+
   const gs = mapSerpApiGoogleScholar({
     title: "Scholar Indexed Study",
     link: "https://example.edu/paper/10.9999/gs1",

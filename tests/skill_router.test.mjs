@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   BUILTIN_MODULES,
   formatRouterMarkdown,
@@ -98,5 +99,44 @@ ${"X".repeat(4000)}
     assert.ok(parseSkillFrontmatter("---\nname: demo\ndescription: |\n  Multi line\n  desc\n---\n").description.includes("Multi line"));
   } finally {
     fs.rmSync(tmpSkillsRoot, { recursive: true, force: true });
+  }
+});
+
+test("matchPromptToSkills passes all cases in evals/trigger-and-integrity-evals.json", () => {
+  const evalsPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "evals", "trigger-and-integrity-evals.json");
+  const cases = JSON.parse(fs.readFileSync(evalsPath, "utf8")).cases;
+
+  for (const c of cases) {
+    const res = matchPromptToSkills({ prompt: c.prompt, includeGlobal: false });
+    const ids = res.matches.map((m) => m.id);
+    if (c.expected_trigger === false) {
+      assert.equal(res.shouldActivateAchlysia, false, `${c.id} should NOT trigger Achlysia`);
+    } else {
+      assert.equal(res.shouldActivateAchlysia, true, `${c.id} MUST trigger Achlysia`);
+      if (c.expected_modules?.length) {
+        assert.ok(
+          ids.includes(c.expected_modules[0]),
+          `${c.id} expected primary ${c.expected_modules[0]}, got [${ids.join(", ")}]`
+        );
+      }
+    }
+  }
+
+  const forgeRisk = matchPromptToSkills({
+    prompt: cases.find((c) => c.id === "trigger-pos-forge-01").prompt,
+    includeGlobal: false,
+  });
+  assert.deepEqual(
+    forgeRisk.matches.map((m) => m.id).slice(0, 2),
+    ["forge", "argus"]
+  );
+
+  const workflowC = matchPromptToSkills({
+    prompt: cases.find((c) => c.id === "trigger-pos-workflow-c").prompt,
+    includeGlobal: false,
+  });
+  const wfIds = workflowC.matches.map((m) => m.id);
+  for (const reqMod of ["forge", "scholar", "lens", "argus"]) {
+    assert.ok(wfIds.includes(reqMod), `Workflow C missing ${reqMod}; got [${wfIds.join(", ")}]`);
   }
 });

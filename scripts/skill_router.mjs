@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scout v3.0.0 — Zero-Dependency Dynamic Skill & Module Router.
+ * Achlysia Scout v3.0.1 — Zero-Dependency Dynamic Skill & Module Router.
  * Matches any EN/ID prompt against Achlysia's 7 built-in modules and installed host
  * SKILL.md frontmatter metadata (name + description only) to minimize context tokens.
  */
@@ -23,6 +23,7 @@ export const BUILTIN_MODULES = [
       "ide", "idea", "brainstorm", "architecture", "arsitektur", "stack", "tech stack",
       "budget", "modal", "biaya", "cost", "pricing", "mvp", "saas", "feasibility",
       "kelayakan", "go no-go", "pivot", "build", "rancang", "sistem", "startup",
+      "merumuskan topik", "topik skripsi", "topik penelitian", "topik tesis", "ide penelitian",
     ],
   },
   {
@@ -43,7 +44,9 @@ export const BUILTIN_MODULES = [
     role: "Paper PDF/XML/HTML extraction, comparison & research gaps",
     file: "references/modules/lens.md",
     keywords: [
-      "pdf", "analyze", "analisis", "bedah", "review", "methodology", "metodologi",
+      "pdf", "analisis paper", "analisis pdf", "analisis jurnal", "analisis abstrak",
+      "analisis dokumen", "analisis literatur", "analisis file", "analyze paper", "analyze pdf",
+      "analyze study", "bedah", "review", "methodology", "metodologi",
       "metode", "method", "results", "hasil", "research gap", "celah penelitian",
       "novelty", "matrix", "matriks", "compare", "bandingkan", "abstract", "abstrak",
       "extract", "ekstrak", "dataset", "prisma", "experiment", "uji coba",
@@ -101,7 +104,7 @@ const DEBUG_ROUTINE_RE =
   /\b(typeerror|syntaxerror|referenceerror|cannot read properties|undefined is not|stack trace|npm run build|eslint|prettier|css padding|navbar color|warna tombol|baris \d+|line \d+)\b/i;
 
 export function printHelp() {
-  console.log(`Achlysia Scout Skill Router v3.0.0 (Zero-Dependency)
+  console.log(`Achlysia Scout Skill Router v3.0.1 (Zero-Dependency)
 
 Usage:
   node scripts/skill_router.mjs match --prompt "<text>" [options]
@@ -132,7 +135,7 @@ export function parseRouterArgs(argv) {
     paths: [],
     includeGlobal: true,
     includePlaybook: false,
-    limit: 3,
+    limit: undefined,
     format: "json",
   };
   for (let i = 1; i < args.length; i++) {
@@ -360,6 +363,46 @@ function scoreHostSkill(skill, lowerPrompt, tokens) {
   };
 }
 
+function applyWorkflowSynergy(moduleMap, lowerPrompt) {
+  const boost = (id, delta, cue) => {
+    const mod = BUILTIN_MODULES.find((m) => m.id === id);
+    if (!mod) return;
+    const prev = moduleMap.get(id) || {
+      id: mod.id,
+      name: mod.name,
+      role: mod.role,
+      source: "achlysia-module",
+      path: mod.file,
+      score: 0,
+      rawScore: 0,
+      matchedKeywords: [],
+    };
+    const nextRaw = prev.rawScore + delta;
+    moduleMap.set(id, {
+      ...prev,
+      rawScore: nextRaw,
+      score: Number(Math.min(1, nextRaw / 6).toFixed(2)),
+      matchedKeywords: [...new Set([...prev.matchedKeywords, cue])].slice(0, 6),
+    });
+  };
+
+  const forgeScore = moduleMap.get("forge")?.rawScore || 0;
+  if (forgeScore >= 2 && /\b(kelayakan|feasibility|risiko|risk|tradeoff|audit|biaya)\b/i.test(lowerPrompt)) {
+    boost("argus", 2, "workflow:feasibility-risk");
+  }
+
+  if (/\b(merumuskan topik|topik skripsi|topik penelitian|topik tesis|thesis topic|from scratch)\b/i.test(lowerPrompt)) {
+    boost("forge", 2, "workflow:topic-framing");
+    if (/\b(literatur|literature|jurnal|paper|celah penelitian|research gap)\b/i.test(lowerPrompt)) {
+      boost("scholar", 2, "workflow:literature-discovery");
+      boost("lens", 2, "workflow:gap-analysis");
+      boost("argus", 2, "workflow:novelty-critique");
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Match a prompt against Achlysia modules + locally installed SKILL.md frontmatters.
  */
@@ -367,14 +410,22 @@ export function matchPromptToSkills(rawOpts) {
   const prompt = String(rawOpts?.prompt || "").trim();
   if (!prompt) throw new Error("--prompt is required for skill matching.");
 
-  const limit = Math.max(1, Math.min(10, Number(rawOpts?.limit) || 3));
+  const hasExplicitLimit = rawOpts?.limit !== undefined && rawOpts?.limit !== null;
   const rootDir = rawOpts?.rootDir || ROOT;
   const lowerPrompt = prompt.toLowerCase();
   const tokens = tokenizePrompt(prompt);
 
-  const moduleMatches = BUILTIN_MODULES
-    .map((m) => scoreBuiltinModule(m, lowerPrompt, tokens))
-    .filter((m) => m.rawScore > 0);
+  const moduleMap = new Map();
+  for (const mod of BUILTIN_MODULES) {
+    const scored = scoreBuiltinModule(mod, lowerPrompt, tokens);
+    if (scored.rawScore > 0) moduleMap.set(mod.id, scored);
+  }
+  const isCompositeWorkflow = applyWorkflowSynergy(moduleMap, lowerPrompt);
+  const limit = Math.max(
+    1,
+    Math.min(10, Number(hasExplicitLimit ? rawOpts.limit : isCompositeWorkflow ? 4 : 3) || 3)
+  );
+  const moduleMatches = [...moduleMap.values()];
 
   const hostSkills = scanHostSkills({
     cwd: rawOpts?.cwd || process.cwd(),
