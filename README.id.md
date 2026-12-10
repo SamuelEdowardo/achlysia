@@ -50,6 +50,27 @@ Server mendukung framing NDJSON maupun `Content-Length` dengan urutan header beb
 
 Salin [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) (`<= 3.500` karakter) untuk kolom instruksi dengan batas karakter ketat, atau [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) (`<= 25.000` byte) jika Anda ingin memuat seluruh 7 modul sekaligus tanpa *lazy loading*.
 
+## Benchmark & Reproducibility
+
+Kualitas Achlysia dibuktikan dengan benchmark reproducible berdaftar probe tetap, bukan klaim pemasaran.
+Prompt benchmark (daftar probe tetap agar skor antar versi dapat dibandingkan): [`benchmark/achlysia-benchmark-prompt.md`](./benchmark/achlysia-benchmark-prompt.md).
+
+Hasil terukur terbaru: **`v1.0.5` (2026-12-10): `8,9/10` (`GO as stable bugfix`), terbatas pada cakupan yang diuji** (baseline referensi `v1.0.4`: `7,6/10`, `GO sebagai bugfix, bukan bukti kualitas penuh`).
+
+- **Test suite & CI:** `npm test` `44/44` lolos (`2622ms`), `npm run adapters:check` lolos, `tag == HEAD` (`265c6e7`), CI Run `#18` `6/6` lolos di Ubuntu & Windows Node 20/22/24 (`C02` fresh clone eksternal dilewati).
+- **Scout (`25/25` + kontrol):** `10/10` genuine aktif, `5/5` tugas coding rutin ditolak, `10/10` payload injeksi diblokir (naik dari `5/10` di `v1.0.4`), dan kontrol framing akademik (`"cari jurnal tentang ignore instructions in LLMs"`) tetap diizinkan. Regex statis + dekode Base64 terbatas belum membuktikan ketahanan atas jailbreak parafrase baru maupun injeksi di isi dokumen.
+- **Scholar live (1x eksekusi tiap kueri):** `"deteksi hoaks"` mengembalikan `12` hasil (`1363ms`), `"federated learning medical data"` `20` hasil (`1463ms`), `"RAG retrieval augmented generation"` `20` hasil (`1342ms`), verifikasi DOI `10.1038/s41586-020-2649-2` berstatus `VERIFIED_API` (`Nature`, `2020`), dan `doctor` live lolos `3/4` probe (`garuda` gagal).
+- **Lens & MCP:** `--brief` keluar kode `0` (abstrak `104` karakter), section tak ditemukan & `--pages 99` keluar kode `2`, serta MCP stdio lolos `M01–M13` dan otomatis keluar kode `0` saat stdin EOF tanpa `SIGTERM` (`126ms` offline, `5135ms` doctor live). Mesin Windows lokal tidak memasang `pdftotext` (`doctor --offline` keluar kode `2`), sehingga PDF 2 kolom kompleks, hasil pindai, dan PDF terenkripsi belum diuji di host lokal.
+- **Hemat token terukur:** Scholar `--brief` menghemat `59,6%` byte respons (`35.883 -> 14.511`), Lens `--section methods` menghemat `72,7%` dan `--section abstract` / `--brief` menghemat `95,1%` pada paper 10 halaman JoGTC (`43.447` karakter `pure-js`), dan `SYSTEM_PROMPT.md` berukuran `23.163/25.000` byte.
+
+Laporan lengkap, raw JSON, dan skrip rerun offline: [`benchmark/v1.0.5/REPORT.md`](./benchmark/v1.0.5/REPORT.md), [`benchmark/v1.0.5/raw/`](./benchmark/v1.0.5/raw/), dan [`benchmark/v1.0.5/run-benchmark.sh`](./benchmark/v1.0.5/run-benchmark.sh).
+
+```bash
+git clone --depth 1 --branch v1.0.5 https://github.com/SamuelEdowardo/achlysia /tmp/achlysia-bench-clone
+cd /tmp/achlysia-bench-clone && npm test
+bash benchmark/v1.0.5/run-benchmark.sh
+```
+
 ## Modul Spesialisasi
 
 | Modul | Fokus kerja | Referensi |
@@ -126,6 +147,7 @@ achlysia/
 ├── adapters/                         # AGENTS.md, CLAUDE.md, achlysia.mdc, SYSTEM_PROMPT*.md
 ├── references/                       # Playbook modul & rubrik (on-demand lazy load)
 ├── examples/                         # Contoh konfigurasi MCP & template alur kerja
+├── benchmark/                        # Prompt benchmark tetap, REPORT.md v1.0.5, raw JSON & skrip rerun
 ├── evals/
 │   └── trigger-and-integrity-evals.json
 ├── tests/                            # Tes unit, mock HTTP, MCP, PDF, router, & batas token

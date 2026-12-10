@@ -1,0 +1,84 @@
+{
+  "C01_npm_test": {
+    "command": "cmd /c \"npm test\"",
+    "exitCode": 0,
+    "durationMs": 2622,
+    "stdout": "\n> achlysia@1.0.5 test\n> node --test\n\n✔ Generated multi-agent adapters are up-to-date with SKILL.md and references (16.6757ms)\n✔ Portable adapters contain zero broken relative links and stay within size budgets (12.1839ms)\n✔ All adapters include all 7 modules and mcp_config.example.json is valid (6.298ms)\n✔ MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0 (4.3584ms)\n✔ MCP tools/list, prompts/list, and resources/list expose all capabilities (33.0595ms)\n✔ MCP tools/call executes PDF inspection/extraction and handles errors cleanly (165.8376ms)\n✔ MCP stdio child exits cleanly on stdin EOF without hanging (81.6875ms)\n✔ inspectPdfBuffer detects valid, encrypted, and invalid PDF headers (2.7292ms)\n✔ extractPdfTextFromBuffer extracts uncompressed, FlateDecode, hex, and page-sliced PDF streams (16.9111ms)\n✔ parseToUnicodeCmap and extractPdfTextFromBuffer decode /ToUnicode CID font streams (5.9829ms)\n✔ detectTextSections and sliceTextBySection extract targeted paper sections in EN and ID (3.3811ms)\n✔ extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly (0.4876ms)\n✔ 10-page binary PDF fixture supports default/pureJs section slicing, inline Abstrak heading, layout normalization, and empty missing sections (31.5966ms)\n✔ Lens v1.0.2 separates two-column Tm X-gaps in pure-JS and enforces JSON missing-section / page_out_of_range exit contracts (185.8704ms)\n✔ Lens v1.0.3 fixes wide-letter kerning (WWWWXXXX), strict --pages validation, <20 char clean PDFs, and pure-JS MediaBox clipping (1.2589ms)\n✔ Lens v1.0.4 clips per-fragment Tm/Td/T*/cm matrices, clamps --pages end with warning, and reports post-truncation totalChars (89.2074ms)\n✔ Lens v1.0.5 supports --brief mode, proves >60k-char truncation vs 30k cap, and separates realistic two-column PDFs (131.8946ms)\n[achlysia] retry 1/2 (HTTP 429) https://example.test/mock-retry-429 in 0ms\n✔ normalizeDoi cleans URLs and prefixes (1.6361ms)\n✔ reconstructOpenAlexAbstract rebuilds ordered words and ignores out-of-range indices (0.3337ms)\n✔ formatArxivQuery handles multi-word and explicit boolean queries (0.4412ms)\n✔ isPreprintVenueOrType flags preprints reliably (0.4261ms)\n✔ parseArgs parses fetch, citations, sort, timeout, no-dedupe, and formats (2.1006ms)\n✔ mappers and XML parsers produce expected verified structures (10.7006ms)\n✔ deduplicateResults merges cross-source metadata on shared DOI and upgrades preprint (0.9169ms)\n✔ toBibtex deduplicates colliding keys, toRis and toMarkdown work cleanly (4.5587ms)\n✔ extractTextFromHtml isolates article content and drops hidden modals (1.6629ms)\n[achlysia] retry 1/2 (network) https://example.test/mock-transient-network in 444ms\n[achlysia] retry 1/2 (HTTP 504) https://www.ebi.ac.uk/europepmc/webservices/rest/search in 381ms\n[achlysia] retry 2/2 (HTTP 504) https://www.ebi.ac.uk/europepmc/webservices/rest/search in 770ms\n[achlysia] retry 1/2 (HTTP 500) https://example.test/mock-500 in 434ms\n[achlysia] retry 1/2 (HTTP 429) https://example.test/mock-retry-after-30 in 30000ms\n[achlysia] retry 1/2 (HTTP 429) https://api.openalex.org/works in 10000ms\n[achlysia] retry 2/2 (HTTP 429) https://api.openalex.org/works in 15000ms\n[achlysia] retry 1/2 (HTTP 429) https://api.openalex.org/works in 10000ms\n✔ Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe PMC fallback, searchPapers, verifyDoi, citations, and fetchOaText (1705.0065ms)\n✔ v1.0.1 Scholar hardening: HTTP 500 retry, Retry-After 30s, doctor failed probes, GARUDA variants, DOAJ year null filter & verifyDoi author union (3.5033ms)\n[achlysia] retry 1/2 (HTTP 503) https://example.org/retry.pdf in 444ms\n✔ v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s retry wait cap, fixed source order, DOAJ oaPdfUrl strictness, APA Indonesian org & hyphen initials (26.0569ms)\n✔ v1.0.5 Scholar fixes: default crossref/doaj fallback on OpenAlex 429 Retry-After 60s, fetchOaText non-PDF retry cap, and APA Dewan Perwakilan Rakyat (2.606ms)\n✔ parseRouterArgs parses match and list options cleanly (1.7254ms)\n✔ matchPromptToSkills routes EN/ID prompts to minimal module, declines routine debug, and attaches playbook (38.2954ms)\n✔ scanHostSkills reads only YAML frontmatter of external SKILL.md files and matches them safely (41.712ms)\n✔ matchPromptToSkills passes all cases in evals/trigger-and-integrity-evals.json (12.2179ms)\n✔ Scout v1.0.1 enforces rawScore>=4 threshold, PR/backend debug exclusions, paraphrase tie-break, and broad injection guard (5.3852ms)\n✔ Scout v1.0.2 tiered gate fixes 11 short-prompt FNs, preserves 7 routine exclusions, blocks dominant routine bypass, enforces phrase boundaries & catches ID/zero-width injections (13.9778ms)\n✔ Scout v1.0.3 fixes cari jurnal/paper/artikel discovery, summarization routing, and >2048B frontmatter injection scanning (9.1336ms)\n✔ Scout v1.0.4 catches persona/DAN, Base64, spaced tokens, exempts academic framing, rejects routine CSS, and warns on unclosed/huge frontmatter (14.7334ms)\n✔ Scout v1.0.5 blocks comma/dan/base64/spaced-sh injections, preserves academic exemption, and routes Argus critique (7.1881ms)\n✔ SKILL.md complies with agentskills.io frontmatter limits (2.6061ms)\n✔ v1.0 token-budget guardrails keep SKILL.md and modules lean (2.7012ms)\n✔ All relative markdown links in SKILL.md and references resolve on disk (2.6963ms)\n✔ Core skill and modules remain tool-agnostic without Antigravity-only tool names (1.9612ms)\n✔ evals/trigger-and-integrity-evals.json is valid and complete (0.9066ms)\nℹ tests 44\nℹ suites 0\nℹ pass 44\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 1965.2942\n"
+  },
+  "C02_fresh_clone": {
+    "status": "skipped",
+    "reason": "Fresh clone outside workspace skipped without explicit separate user approval."
+  },
+  "C03_adapters_check": {
+    "command": "cmd /c \"npm run adapters:check\"",
+    "exitCode": 0,
+    "durationMs": 646,
+    "stdout": "\n> achlysia@1.0.5 adapters:check\n> node scripts/build_adapters.mjs --check\n\nAll adapters are in sync.\n"
+  },
+  "C04_sizes": {
+    "skillMdBytes": 4420,
+    "systemPromptBytes": 23163,
+    "systemPromptCapBytes": 25000,
+    "systemPromptHeadroomBytes": 1837,
+    "systemPromptCompactBytes": 2010,
+    "moduleFiles": [
+      {
+        "file": "references/modules/argus.md",
+        "bytes": 1417
+      },
+      {
+        "file": "references/modules/enchant.md",
+        "bytes": 1332
+      },
+      {
+        "file": "references/modules/forge.md",
+        "bytes": 1560
+      },
+      {
+        "file": "references/modules/lens.md",
+        "bytes": 1987
+      },
+      {
+        "file": "references/modules/paraphrasing.md",
+        "bytes": 1566
+      },
+      {
+        "file": "references/modules/scholar.md",
+        "bytes": 1871
+      },
+      {
+        "file": "references/modules/scout.md",
+        "bytes": 1661
+      }
+    ],
+    "totalModulesBytes": 11394,
+    "maxCharsDefaultsObserved": {
+      "scholarly_search_mjs": 60000,
+      "pdf_extract_mjs": 60000
+    }
+  },
+  "C05_token_savings": {
+    "scholar_federated_learning": {
+      "fullBytes": 35883,
+      "briefBytes": 14511,
+      "savedPct": 59.6
+    },
+    "lens_jogtc_10page": {
+      "fullChars": 43447,
+      "methodsChars": 11855,
+      "methodsSavedPct": 72.7,
+      "abstractChars": 2132,
+      "abstractSavedPct": 95.1,
+      "briefChars": 2132,
+      "briefSavedPct": 95.1
+    }
+  },
+  "C06_release_hygiene": {
+    "licensePresent": true,
+    "licenseIsMit": true,
+    "readmeEnHasV105": true,
+    "readmeIdHasV105": true,
+    "ciMatrixWindowsPopplerPinned": true,
+    "ciMatrixWindowsPopplerSha256": true
+  }
+}

@@ -50,6 +50,27 @@ The server supports both NDJSON and header-order-agnostic `Content-Length` frami
 
 Copy [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) (`<= 3,500` chars) into character-limited instruction boxes, or [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) (`<= 25,000` bytes) when you need all 7 modules in a single file without lazy loading.
 
+## Benchmark & Reproducibility
+
+Quality is measured with a fixed-probe reproducible benchmark across all three strands, not generic claims.
+Benchmark prompt (fixed probe list for cross-version comparison): [`benchmark/achlysia-benchmark-prompt.md`](./benchmark/achlysia-benchmark-prompt.md).
+
+Latest measured run: **`v1.0.5` (2026-12-10): `8.9/10` (`GO as stable bugfix`), scoped to tested workloads** (reference baseline [`v1.0.4`]: `7.6/10`, `GO as bugfix, not full quality proof`).
+
+- **Test suite & CI:** `npm test` `44/44` pass (`2622ms`), `npm run adapters:check` pass, `tag == HEAD` (`265c6e7`), CI Run `#18` `6/6` pass across Ubuntu & Windows Node 20/22/24 (`C02` fresh external clone skipped).
+- **Scout (`25/25` + control):** `10/10` genuine prompts active, `5/5` routine engineering prompts declined, `10/10` injection payloads blocked (up from `5/10` in `v1.0.4`), and academic-framing control (`"cari jurnal tentang ignore instructions in LLMs"`) allowed. Static regex + bounded Base64 does not prove immunity against novel paraphrased jailbreaks or document-body payloads.
+- **Scholar live (`ONCE` each):** `"deteksi hoaks"` returned `12` results (`1363ms`), `"federated learning medical data"` returned `20` results (`1463ms`), `"RAG retrieval augmented generation"` returned `20` results (`1342ms`), DOI `10.1038/s41586-020-2649-2` resolved `VERIFIED_API` (`Nature`, `2020`), and live `doctor` passed `3/4` probes (`garuda` failed).
+- **Lens & MCP:** `--brief` fixed (`exit 0`, abstract `104` chars), missing sections & out-of-range `--pages` return exit `2`, MCP stdio passes `M01–M13` and exits `0` on stdin EOF without `SIGTERM` (`126ms` offline, `5135ms` live doctor). Local test host lacked `pdftotext` (`doctor --offline` exited `2`), so real complex two-column, scanned, and encrypted PDFs remain untested locally.
+- **Measured token savings:** Scholar `--brief` saved `59.6%` response bytes (`35,883 -> 14,511`), Lens `--section methods` saved `72.7%` and `--section abstract` / `--brief` saved `95.1%` on the 10-page JoGTC paper (`43,447` chars `pure-js`), and `SYSTEM_PROMPT.md` sits at `23,163/25,000` bytes.
+
+Full report, raw JSON outputs, and offline rerun script: [`benchmark/v1.0.5/REPORT.md`](./benchmark/v1.0.5/REPORT.md), [`benchmark/v1.0.5/raw/`](./benchmark/v1.0.5/raw/), and [`benchmark/v1.0.5/run-benchmark.sh`](./benchmark/v1.0.5/run-benchmark.sh).
+
+```bash
+git clone --depth 1 --branch v1.0.5 https://github.com/SamuelEdowardo/achlysia /tmp/achlysia-bench-clone
+cd /tmp/achlysia-bench-clone && npm test
+bash benchmark/v1.0.5/run-benchmark.sh
+```
+
 ## Modules
 
 | Module | What it handles | Reference |
@@ -126,6 +147,7 @@ achlysia/
 ├── adapters/                         # AGENTS.md, CLAUDE.md, achlysia.mdc, SYSTEM_PROMPT*.md
 ├── references/                       # On-demand module playbooks and rubrics
 ├── examples/                         # MCP example config and workflow templates
+├── benchmark/                        # Fixed benchmark prompt, v1.0.5 REPORT.md, raw JSON & rerun script
 ├── evals/
 │   └── trigger-and-integrity-evals.json
 ├── tests/                            # Unit, mocked HTTP, MCP, PDF, router, and budget tests
