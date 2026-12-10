@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v1.0.3 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Achlysia MCP Server v1.0.4 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
  * Exposes Achlysia Scout (dynamic skill discovery), Scholar, Lens, and Doctor deterministic
  * tools, Content-Length (any header order) + NDJSON stdio framing, 16 MCP Resources, and 8 Prompts.
  * Stateless lifecycle: `tools/call` works directly without requiring a prior `initialize` handshake.

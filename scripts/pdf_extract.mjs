@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v1.0.3 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v1.0.4 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v1.0.3
+  console.log(`Achlysia Lens PDF Text Extractor v1.0.4
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
@@ -297,17 +297,51 @@ function estimatePdfTextWidth(text, fontSize = 10) {
   return sum * fontSize;
 }
 
-function extractLiteralsFromTextObject(block, cmapCtx = null) {
+function mulPdfMatrix(outer, inner) {
+  return [
+    outer[0] * inner[0] + outer[2] * inner[1],
+    outer[1] * inner[0] + outer[3] * inner[1],
+    outer[0] * inner[2] + outer[2] * inner[3],
+    outer[1] * inner[2] + outer[3] * inner[3],
+    outer[0] * inner[4] + outer[2] * inner[5] + outer[4],
+    outer[1] * inner[4] + outer[3] * inner[5] + outer[5],
+  ];
+}
+
+function applyPdfMatrix(m, x, y) {
+  return {
+    x: m[0] * x + m[2] * y + m[4],
+    y: m[1] * x + m[3] * y + m[5],
+  };
+}
+
+function isPointInMediaBox(pt, mediaBox) {
+  if (!mediaBox || !pt) return true;
+  return (
+    pt.x >= mediaBox.x0 - 20 &&
+    pt.x <= mediaBox.x1 + 20 &&
+    pt.y >= mediaBox.y0 - 20 &&
+    pt.y <= mediaBox.y1 + 20
+  );
+}
+
+function extractLiteralsFromTextObject(block, cmapCtx = null, ctm = [1, 0, 0, 1, 0, 0], mediaBox = null) {
   const chunks = [];
   let i = 0;
   let activeFont = null;
   let activeTfSize = 10;
   let activeTmScale = 1;
-  let lastTmX = null;
-  let lastTmY = null;
-  let textSinceTm = "";
+  const ctmScale = Math.hypot(ctm[0], ctm[1]) || 1;
+  let lineX = 0;
+  let lineY = 0;
+  let hasPosition = false;
+  let textLeading = 12;
+  let lastPageX = null;
+  let lastPageY = null;
+  let textSinceMove = "";
 
   let inTjArray = false;
+  const isVisible = () => !mediaBox || !hasPosition || isPointInMediaBox(applyPdfMatrix(ctm, lineX, lineY), mediaBox);
 
   while (i < block.length) {
     if (block[i] === "[") {
@@ -331,8 +365,10 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
       }
       const specificCmap = activeFont ? cmapCtx?.fontNameToCmap?.get(activeFont) : null;
       const decoded = decodePdfLiteral(block.slice(start, i - 1), specificCmap);
-      chunks.push(decoded);
-      textSinceTm += decoded;
+      if (isVisible()) {
+        chunks.push(decoded);
+        textSinceMove += decoded;
+      }
     } else if (block[i] === "<" && block[i + 1] !== "<") {
       const closeIdx = block.indexOf(">", i + 1);
       if (closeIdx === -1) break;
@@ -341,8 +377,10 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
       const candidateCmap = specificCmap || cmapCtx?.fallbackCmap;
       const cmapDecoded = candidateCmap ? decodeHexWithCmap(rawHex, candidateCmap) : null;
       const decoded = cmapDecoded !== null ? cmapDecoded : decodePdfHexString(rawHex);
-      chunks.push(decoded);
-      textSinceTm += decoded;
+      if (isVisible()) {
+        chunks.push(decoded);
+        textSinceMove += decoded;
+      }
       i = closeIdx + 1;
     } else if (block[i] === "<" && block[i + 1] === "<") {
       const dictClose = block.indexOf(">>", i + 2);
@@ -359,18 +397,33 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
     } else if (inTjArray && block[i] === "-") {
       const kernMatch = block.slice(i).match(/^-(\d+(?:\.\d+)?)/);
       if (kernMatch) {
-        if (Number.parseFloat(kernMatch[1]) >= 120) {
+        if (Number.parseFloat(kernMatch[1]) >= 120 && isVisible()) {
           chunks.push(" ");
-          textSinceTm += " ";
+          textSinceMove += " ";
         }
         i += kernMatch[0].length;
       } else {
         i++;
       }
+    } else if (
+      block.slice(i, i + 2) === "TL" &&
+      (i === 0 || /\s/.test(block[i - 1])) &&
+      (i + 2 >= block.length || /[\s/<([\])]/.test(block[i + 2]))
+    ) {
+      const tlMatch = block.slice(Math.max(0, i - 24), i).match(/(-?\d+(?:\.\d+)?)\s*$/);
+      if (tlMatch) {
+        textLeading = Number.parseFloat(tlMatch[1]) || 12;
+      }
+      i += 2;
     } else if (block.slice(i, i + 2) === "T*") {
-      chunks.push("\n");
-      lastTmX = null;
-      textSinceTm = "";
+      lineY -= textLeading;
+      if (isVisible() && chunks.length > 0) {
+        chunks.push("\n");
+      }
+      const pt = applyPdfMatrix(ctm, lineX, lineY);
+      lastPageX = hasPosition ? pt.x : null;
+      lastPageY = hasPosition ? pt.y : null;
+      textSinceMove = "";
       i += 2;
     } else if (
       block.slice(i, i + 2) === "Tm" &&
@@ -384,38 +437,60 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
         );
       if (coords) {
         const currScale = Math.abs(Number.parseFloat(coords[1])) || 1;
-        const currX = Number.parseFloat(coords[5]);
-        const currY = Number.parseFloat(coords[6]);
-        const effFontSize = activeTfSize * activeTmScale;
-        if (lastTmY !== null && Math.abs(currY - lastTmY) > 3 && chunks.length > 0) {
-          chunks.push("\n");
-        } else if (
-          lastTmX !== null &&
-          chunks.length > 0 &&
-          currX > lastTmX + estimatePdfTextWidth(textSinceTm, effFontSize) + effFontSize * 0.6
-        ) {
-          chunks.push(" ");
+        lineX = Number.parseFloat(coords[5]);
+        lineY = Number.parseFloat(coords[6]);
+        hasPosition = true;
+        const pagePt = applyPdfMatrix(ctm, lineX, lineY);
+        const effFontSize = activeTfSize * activeTmScale * ctmScale;
+        if (isVisible()) {
+          if (lastPageY !== null && Math.abs(pagePt.y - lastPageY) > 3 && chunks.length > 0) {
+            chunks.push("\n");
+          } else if (
+            lastPageX !== null &&
+            chunks.length > 0 &&
+            pagePt.x > lastPageX + estimatePdfTextWidth(textSinceMove, effFontSize) + effFontSize * 0.6
+          ) {
+            chunks.push(" ");
+          }
+          lastPageX = pagePt.x;
+          lastPageY = pagePt.y;
+          textSinceMove = "";
         }
         activeTmScale = currScale;
-        lastTmX = currX;
-        lastTmY = currY;
-        textSinceTm = "";
       }
       i += 2;
     } else if (
       (block.slice(i, i + 2) === "TD" || block.slice(i, i + 2) === "Td") &&
       (i + 2 >= block.length || /[\s/<([\])]/.test(block[i + 2]))
     ) {
+      const isTD = block.slice(i, i + 2) === "TD";
       const coords = block.slice(Math.max(0, i - 32), i).match(/(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*$/);
-      const dy = coords ? Math.abs(Number.parseFloat(coords[2])) : 0;
-      const dx = coords ? Math.abs(Number.parseFloat(coords[1])) : 0;
-      if (dy >= 5) {
-        chunks.push("\n");
-        lastTmX = null;
-        textSinceTm = "";
-      } else if (dx > 0) {
-        chunks.push(" ");
-        textSinceTm += " ";
+      const tx = coords ? Number.parseFloat(coords[1]) : 0;
+      const ty = coords ? Number.parseFloat(coords[2]) : 0;
+      if (isTD && coords) {
+        textLeading = -ty;
+      }
+      if (!hasPosition) {
+        lineX = tx;
+        lineY = ty;
+        hasPosition = Boolean(coords);
+      } else {
+        lineX += tx;
+        lineY += ty;
+      }
+      if (isVisible() && chunks.length > 0) {
+        if (Math.abs(ty) >= 5) {
+          chunks.push("\n");
+        } else if (Math.abs(tx) > 0) {
+          chunks.push(" ");
+        }
+      }
+      if (Math.abs(ty) >= 5 || !hasPosition) {
+        textSinceMove = "";
+        lastPageX = null;
+        lastPageY = null;
+      } else if (isVisible()) {
+        textSinceMove += " ";
       }
       i += 2;
     } else {
@@ -531,13 +606,15 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 60000) {
   const headings = sections.map((s) => s.heading);
 
   if (!sectionQuery) {
+    const outText = src.slice(0, maxChars);
     return {
       sectionsDetected: headings,
       sectionRequested: null,
       sectionMatched: null,
-      totalChars: src.length,
+      totalChars: outText.length,
+      fullChars: src.length,
       truncated: src.length > maxChars,
-      text: src.slice(0, maxChars),
+      text: outText,
     };
   }
 
@@ -559,6 +636,7 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 60000) {
       sectionMatched: null,
       sectionWarning: `Requested section "${sectionQuery}" was not found. Available sections: ${headings.length > 0 ? headings.join(", ") : "none detected"}`,
       totalChars: 0,
+      fullChars: 0,
       truncated: false,
       text: "",
     };
@@ -566,13 +644,15 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 60000) {
 
   const target = sections[matchIdx];
   const sliced = src.slice(target.startChar, target.endChar).trim();
+  const outText = sliced.slice(0, maxChars);
   return {
     sectionsDetected: headings,
     sectionRequested: sectionQuery,
     sectionMatched: target.heading,
-    totalChars: sliced.length,
+    totalChars: outText.length,
+    fullChars: sliced.length,
     truncated: sliced.length > maxChars,
-    text: sliced.slice(0, maxChars),
+    text: outText,
   };
 }
 
@@ -628,6 +708,7 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
     extractionStatus,
     readability,
     totalChars: sliced.totalChars,
+    ...(sliced.fullChars !== undefined ? { fullChars: sliced.fullChars } : {}),
     truncated: sliced.truncated,
     text: sliced.text,
   };
@@ -658,52 +739,106 @@ function parsePdfMediaBox(raw) {
   };
 }
 
-function hasNonIdentityCm(body) {
-  for (const m of String(body || "").matchAll(
-    /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+cm\b/g
-  )) {
-    const [a, b, c, d, e, f] = [1, 2, 3, 4, 5, 6].map((idx) => Number.parseFloat(m[idx]));
-    if (
-      Math.abs(a - 1) > 0.01 ||
-      Math.abs(b) > 0.01 ||
-      Math.abs(c) > 0.01 ||
-      Math.abs(d - 1) > 0.01 ||
-      Math.abs(e) > 5 ||
-      Math.abs(f) > 5
+function extractPositionedTextObjects(streamBody) {
+  const s = String(streamBody || "");
+  const entries = [];
+  const stack = [];
+  let ctm = [1, 0, 0, 1, 0, 0];
+  let i = 0;
+
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === "(") {
+      i++;
+      let depth = 1;
+      while (i < s.length && depth > 0) {
+        if (s[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (s[i] === "(") depth++;
+        else if (s[i] === ")") depth--;
+        i++;
+      }
+    } else if (ch === "<" && s[i + 1] !== "<") {
+      const close = s.indexOf(">", i + 1);
+      i = close === -1 ? s.length : close + 1;
+    } else if (ch === "q" && (i === 0 || /[\s\]>)/]/.test(s[i - 1])) && (i + 1 >= s.length || /[\s\[<(]/.test(s[i + 1]))) {
+      stack.push([...ctm]);
+      i++;
+    } else if (ch === "Q" && (i === 0 || /[\s\]>)/]/.test(s[i - 1])) && (i + 1 >= s.length || /[\s\[<(]/.test(s[i + 1]))) {
+      if (stack.length > 0) ctm = stack.pop();
+      i++;
+    } else if (
+      s.slice(i, i + 2) === "cm" &&
+      (i === 0 || /\s/.test(s[i - 1])) &&
+      (i + 2 >= s.length || /[\s\[<(]/.test(s[i + 2]))
     ) {
-      return true;
+      const m = s
+        .slice(Math.max(0, i - 96), i)
+        .match(
+          /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*$/
+        );
+      if (m) {
+        const op = [1, 2, 3, 4, 5, 6].map((idx) => Number.parseFloat(m[idx]));
+        ctm = mulPdfMatrix(ctm, op);
+      }
+      i += 2;
+    } else if (
+      s.slice(i, i + 2) === "BT" &&
+      (i === 0 || /[\s\]>)/]/.test(s[i - 1])) &&
+      (i + 2 >= s.length || /[\s/<([\]]/.test(s[i + 2]))
+    ) {
+      const bodyStart = i + 2;
+      let j = bodyStart;
+      let bodyEnd = s.length;
+      while (j < s.length) {
+        if (s[j] === "(") {
+          j++;
+          let d = 1;
+          while (j < s.length && d > 0) {
+            if (s[j] === "\\") {
+              j += 2;
+              continue;
+            }
+            if (s[j] === "(") d++;
+            else if (s[j] === ")") d--;
+            j++;
+          }
+        } else if (s[j] === "<" && s[j + 1] !== "<") {
+          const c = s.indexOf(">", j + 1);
+          j = c === -1 ? s.length : c + 1;
+        } else if (
+          s.slice(j, j + 2) === "ET" &&
+          (j === 0 || /[\s\]>)/]/.test(s[j - 1])) &&
+          (j + 2 >= s.length || /[\s\[<(]/.test(s[j + 2]))
+        ) {
+          bodyEnd = j;
+          j += 2;
+          break;
+        } else {
+          j++;
+        }
+      }
+      entries.push({ body: s.slice(bodyStart, bodyEnd), ctm: [...ctm] });
+      i = j;
+    } else {
+      i++;
     }
   }
-  return false;
+  return entries;
 }
 
-function isBlockInsideMediaBox(block, mediaBox) {
-  if (!mediaBox) return true;
-  const tms = [
-    ...String(block || "").matchAll(
-      /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm\b/g
-    ),
-  ];
-  if (tms.length === 0) return true;
-  return tms.some((tm) => {
-    const x = Number.parseFloat(tm[5]);
-    const y = Number.parseFloat(tm[6]);
-    return (
-      x >= mediaBox.x0 - 20 &&
-      x <= mediaBox.x1 + 20 &&
-      y >= mediaBox.y0 - 20 &&
-      y <= mediaBox.y1 + 20
-    );
-  });
-}
-
-function joinTextObjectsByBaseline(blocks, cmapCtx) {
+function joinTextObjectsByBaseline(entries, cmapCtx, mediaBox = null) {
   let out = "";
   let prevLastY = null;
   let prevEndX = null;
   let prevFontSize = 10;
-  for (const block of blocks) {
-    const text = extractLiteralsFromTextObject(block, cmapCtx);
+  for (const entry of entries) {
+    const block = typeof entry === "string" ? entry : entry.body;
+    const ctm = typeof entry === "string" ? [1, 0, 0, 1, 0, 0] : entry.ctm || [1, 0, 0, 1, 0, 0];
+    const text = extractLiteralsFromTextObject(block, cmapCtx, ctm, mediaBox);
+    if (!text) continue;
     const tfMatch = block.match(/\/[A-Za-z0-9_+.-]+\s+(\d+(?:\.\d+)?)\s+Tf\b/);
     const tfSize = tfMatch ? Number.parseFloat(tfMatch[1]) || 10 : 10;
     const tmMatches = [
@@ -712,11 +847,17 @@ function joinTextObjectsByBaseline(blocks, cmapCtx) {
       ),
     ];
     const tmScale = tmMatches.length > 0 ? Math.abs(Number.parseFloat(tmMatches[tmMatches.length - 1][1])) || 1 : 1;
-    const fontSize = tfSize * tmScale;
-    const firstX = tmMatches.length > 0 ? Number.parseFloat(tmMatches[0][5]) : null;
-    const firstY = tmMatches.length > 0 ? Number.parseFloat(tmMatches[0][6]) : null;
-    const lastX = tmMatches.length > 0 ? Number.parseFloat(tmMatches[tmMatches.length - 1][5]) : null;
-    const lastY = tmMatches.length > 0 ? Number.parseFloat(tmMatches[tmMatches.length - 1][6]) : null;
+    const ctmScale = Math.hypot(ctm[0], ctm[1]) || 1;
+    const fontSize = tfSize * tmScale * ctmScale;
+    const visibleTms = tmMatches
+      .map((m) => applyPdfMatrix(ctm, Number.parseFloat(m[5]), Number.parseFloat(m[6])))
+      .filter((pt) => !mediaBox || isPointInMediaBox(pt, mediaBox));
+    const firstPt = visibleTms[0] || null;
+    const lastPt = visibleTms[visibleTms.length - 1] || null;
+    const firstX = firstPt ? firstPt.x : null;
+    const firstY = firstPt ? firstPt.y : null;
+    const lastX = lastPt ? lastPt.x : null;
+    const lastY = lastPt ? lastPt.y : null;
     if (!out) {
       out = text;
     } else if (prevLastY !== null && firstY !== null && Math.abs(firstY - prevLastY) <= 3) {
@@ -821,33 +962,24 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
 
   // 2. Collect uncompressed BT...ET blocks outside streams and inside unfiltered plain streams
   const rawOutsideStreams = raw.replace(/stream\r?\n[\s\S]*?endstream/g, "\n");
-  const clipOutside = mediaBox && !hasNonIdentityCm(rawOutsideStreams);
-  const directBlocks = [];
-  for (const m of rawOutsideStreams.matchAll(/\bBT\b([\s\S]{1,200000}?)\bET\b/g)) {
-    if (!clipOutside || isBlockInsideMediaBox(m[1], mediaBox)) directBlocks.push(m[1]);
-  }
+  const directBlocks = extractPositionedTextObjects(rawOutsideStreams);
   for (const m of raw.matchAll(streamRe)) {
     const startOffset = m.index ?? 0;
     const dictWindow = sliceStreamDictWindow(raw, startOffset);
     if (/\/Filter\b/.test(dictWindow)) continue;
-    const clipPlain = mediaBox && !hasNonIdentityCm(m[1]);
-    for (const bt of m[1].matchAll(/\bBT\b([\s\S]{1,200000}?)\bET\b/g)) {
-      if (!clipPlain || isBlockInsideMediaBox(bt[1], mediaBox)) directBlocks.push(bt[1]);
-    }
+    directBlocks.push(...extractPositionedTextObjects(m[1]));
   }
   if (directBlocks.length > 0) {
-    pageSegments.push(joinTextObjectsByBaseline(directBlocks, cmapCtx));
+    const joined = joinTextObjectsByBaseline(directBlocks, cmapCtx, mediaBox);
+    if (joined) pageSegments.push(joined);
   }
 
-  // 3. Extract BT...ET blocks from decompressed text streams
+  // 3. Extract BT...ET blocks from decompressed text streams with CTM stack + per-fragment clipping
   for (const inflated of inflatedStreams) {
-    const clipStream = mediaBox && !hasNonIdentityCm(inflated);
-    const streamBlocks = [];
-    for (const bt of inflated.matchAll(/\bBT\b([\s\S]{1,200000}?)\bET\b/g)) {
-      if (!clipStream || isBlockInsideMediaBox(bt[1], mediaBox)) streamBlocks.push(bt[1]);
-    }
+    const streamBlocks = extractPositionedTextObjects(inflated);
     if (streamBlocks.length > 0) {
-      pageSegments.push(joinTextObjectsByBaseline(streamBlocks, cmapCtx));
+      const joined = joinTextObjectsByBaseline(streamBlocks, cmapCtx, mediaBox);
+      if (joined) pageSegments.push(joined);
     }
   }
 
@@ -866,6 +998,10 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
       maxPageCount
     );
   }
+  const pageWarning =
+    range && maxPageCount > 0 && range.end > maxPageCount
+      ? `Requested page range "${opts.pages}" exceeds document page count (${maxPageCount}); clamped to ${range.start}-${maxPageCount}.`
+      : null;
   const selectedSegments = range
     ? pageSegments.slice(range.start - 1, range.end)
     : pageSegments;
@@ -886,6 +1022,7 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
       segmentsTotal: pageSegments.length,
       segmentsSelected: selectedSegments.length,
       toUnicodeCmapsFound: allCmaps.length,
+      ...(pageWarning ? { pageWarning } : {}),
     },
     opts
   );
@@ -921,7 +1058,17 @@ export function extractPdfText(filePath, opts = {}) {
       }
       if (info.isValidPdfHeader && !info.isEncrypted) {
         const popplerText = normalizeLayoutText(tryPopplerPdftotext(resolved, opts));
-        const out = finalizeExtractedOutput(popplerText, info, "pdftotext", {}, opts);
+        const pageWarning =
+          range && info.estimatedPages && range.end > info.estimatedPages
+            ? `Requested page range "${opts.pages}" exceeds document page count (${info.estimatedPages}); clamped to ${range.start}-${info.estimatedPages}.`
+            : null;
+        const out = finalizeExtractedOutput(
+          popplerText,
+          info,
+          "pdftotext",
+          pageWarning ? { pageWarning } : {},
+          opts
+        );
         if (out.extractionStatus === "extracted_ok" || out.extractionStatus === "section_not_found") {
           return out;
         }
@@ -946,6 +1093,7 @@ if (isDirectRun) {
       const result = extractPdfText(opts.filePath, opts);
       if (opts.format === "text") {
         if (result.extractionStatus === "extracted_ok") {
+          if (result.pageWarning) console.error(result.pageWarning);
           console.log(result.text);
         } else if (result.extractionStatus === "section_not_found") {
           console.error(
@@ -975,6 +1123,8 @@ if (isDirectRun) {
             result.pageWarning || `Requested page range "${result.pagesRequested}" exceeds PDF page count.`
           );
           process.exitCode = 2;
+        } else if (result.pageWarning) {
+          console.error(result.pageWarning);
         }
       }
     }

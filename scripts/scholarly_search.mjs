@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v1.0.3 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v1.0.4 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
  * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
@@ -14,18 +14,18 @@ import { extractPdfTextFromBuffer, sliceTextBySection } from "./pdf_extract.mjs"
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_TIMEOUT_MS = 15000;
-export const DEFAULT_MAX_RETRY_WAIT_MS = 30000;
-export const DEFAULT_MAX_FIRST_RETRY_WAIT_MS = 60000;
+export const DEFAULT_MAX_RETRY_WAIT_MS = 60000;
+export const DEFAULT_MULTI_SOURCE_RETRY_WAIT_MS = 30000;
 const MAX_OA_PDF_BYTES = 15 * 1024 * 1024;
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/1.0.3 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/1.0.4 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v1.0.3 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v1.0.4 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -280,7 +280,7 @@ export async function fetchWithTimeout(
   extraHeaders = {},
   sleepFn = sleep,
   maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS,
-  maxFirstRetryWaitMs = DEFAULT_MAX_FIRST_RETRY_WAIT_MS
+  shouldAbortRetry = null
 ) {
   let lastError;
   let cumulativeWaitMs = 0;
@@ -299,9 +299,13 @@ export async function fetchWithTimeout(
       if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
         const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
-        const capMs = cumulativeWaitMs === 0 ? maxFirstRetryWaitMs : maxTotalRetryWaitMs;
-        if (cumulativeWaitMs + delayMs > capMs) {
-          throw makeRetryCapError(`HTTP ${res.status}`, delayMs, capMs);
+        if (shouldAbortRetry?.({ status: res.status, attempt, delayMs, cumulativeWaitMs })) {
+          const abortErr = makeRetryCapError(`HTTP ${res.status}`, delayMs, maxTotalRetryWaitMs);
+          abortErr.message = `HTTP ${res.status} (aborted ${delayMs}ms retry: other sources already returned results)`;
+          throw abortErr;
+        }
+        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+          throw makeRetryCapError(`HTTP ${res.status}`, delayMs, maxTotalRetryWaitMs);
         }
         cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
@@ -317,9 +321,8 @@ export async function fetchWithTimeout(
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
         const delayMs = computeRetryDelayMs(null, attempt);
         const reason = err?.name === "AbortError" ? "timeout" : "network";
-        const capMs = cumulativeWaitMs === 0 ? maxFirstRetryWaitMs : maxTotalRetryWaitMs;
-        if (cumulativeWaitMs + delayMs > capMs) {
-          throw makeRetryCapError(reason, delayMs, capMs);
+        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+          throw makeRetryCapError(reason, delayMs, maxTotalRetryWaitMs);
         }
         cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, reason, url, delayMs);
@@ -335,10 +338,14 @@ export async function fetchWithTimeout(
 }
 
 function buildHttpReqOpts(opts = {}) {
+  const defaultCap =
+    Array.isArray(opts.sources) && opts.sources.length > 1
+      ? DEFAULT_MULTI_SOURCE_RETRY_WAIT_MS
+      : DEFAULT_MAX_RETRY_WAIT_MS;
   return {
     sleepFn: opts._sleepFn,
-    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
-    maxFirstRetryWaitMs: opts.maxFirstRetryWaitMs,
+    maxTotalRetryWaitMs: opts.maxRetryWaitMs ?? defaultCap,
+    shouldAbortRetry: opts._shouldAbortRetry || null,
   };
 }
 
@@ -352,7 +359,7 @@ function fetchJson(url, timeoutMs, extraHeaders = {}, reqOpts = {}) {
     extraHeaders,
     reqOpts.sleepFn || sleep,
     reqOpts.maxTotalRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS,
-    reqOpts.maxFirstRetryWaitMs ?? DEFAULT_MAX_FIRST_RETRY_WAIT_MS
+    reqOpts.shouldAbortRetry || null
   );
 }
 
@@ -371,7 +378,7 @@ function fetchText(
     {},
     reqOpts.sleepFn || sleep,
     reqOpts.maxTotalRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS,
-    reqOpts.maxFirstRetryWaitMs ?? DEFAULT_MAX_FIRST_RETRY_WAIT_MS
+    reqOpts.shouldAbortRetry || null
   );
 }
 
@@ -381,8 +388,7 @@ async function fetchPdfBuffer(
   maxBytes = MAX_OA_PDF_BYTES,
   maxRetries = 2,
   sleepFn = sleep,
-  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS,
-  maxFirstRetryWaitMs = DEFAULT_MAX_FIRST_RETRY_WAIT_MS
+  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS
 ) {
   const parsedUrl = new URL(url);
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
@@ -404,9 +410,8 @@ async function fetchPdfBuffer(
       if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
         const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
-        const capMs = cumulativeWaitMs === 0 ? maxFirstRetryWaitMs : maxTotalRetryWaitMs;
-        if (cumulativeWaitMs + delayMs > capMs) {
-          throw makeRetryCapError(`HTTP ${res.status}`, delayMs, capMs);
+        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+          throw makeRetryCapError(`HTTP ${res.status}`, delayMs, maxTotalRetryWaitMs);
         }
         cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
@@ -435,9 +440,8 @@ async function fetchPdfBuffer(
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
         const delayMs = computeRetryDelayMs(null, attempt);
         const reason = err?.name === "AbortError" ? "timeout" : "network";
-        const capMs = cumulativeWaitMs === 0 ? maxFirstRetryWaitMs : maxTotalRetryWaitMs;
-        if (cumulativeWaitMs + delayMs > capMs) {
-          throw makeRetryCapError(reason, delayMs, capMs);
+        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+          throw makeRetryCapError(reason, delayMs, maxTotalRetryWaitMs);
         }
         cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, reason, url, delayMs);
@@ -1007,6 +1011,9 @@ async function searchDoaj(opts) {
 const GARUDA_LANG_ONLY_RE =
   /^(?:bahasa\s+indonesia|indonesia|indonesian|english|bahasa\s+inggris|inggris|bilingual|multilingual|arabic|arab)$/i;
 
+const GARUDA_MONTH_OR_ISSUE_RE =
+  /(?:^|[\s,/\-\u2013])(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agustus|sep(?:tember)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?|vol(?:ume)?\.?|no\.?|edisi|issue)\b|^\d+$/i;
+
 /**
  * Parse official Indonesian GARUDA portal HTML search cards (garuda.kemdiktisaintek.go.id).
  */
@@ -1044,8 +1051,9 @@ export function parseGarudaHtml(html, opts = {}) {
     const subtitleRaw = subtitleMatch ? decodeXmlEntities(subtitleMatch[1]) : "";
     const anyYearMatch = subtitleRaw.match(/\((\d{4})\)/) || subtitleRaw.match(/\b(19\d{2}|20\d{2})\b/);
     const year = anyYearMatch ? Number.parseInt(anyYearMatch[1], 10) : null;
-    // Extract journal name strictly from the leading segment before Vol/Volume/No/(YYYY);
-    // strip/skip language labels (e.g. "Bahasa Indonesia") and never treat post-colon issue labels as venue.
+    // Extract journal name from the leading segment before Vol/Volume/No/(YYYY);
+    // strip/skip language labels (e.g. "Bahasa Indonesia"), and fall back to text
+    // after "(YYYY): " only when no leading venue exists and the suffix is a journal name (not date/issue).
     const leadingMatch = subtitleRaw.match(
       /^(.*?)(?:\bVol(?:ume)?\.?\s*\d|\bNo\.?\s*\d|\(\s*(?:19|20)\d{2}\s*\))/i
     );
@@ -1056,7 +1064,13 @@ export function parseGarudaHtml(html, opts = {}) {
           .trim()
       : "";
     const leadingVenue = GARUDA_LANG_ONLY_RE.test(cleanedLeading) ? "" : cleanedLeading;
-    const venue = structuredVenue || (leadingVenue.length >= 2 ? leadingVenue : null);
+    const colonMatch = subtitleRaw.match(/\(\d{4}\)\s*:\s*(.+)$/);
+    const afterColon = colonMatch ? colonMatch[1].trim() : "";
+    const colonVenue =
+      afterColon && !GARUDA_LANG_ONLY_RE.test(afterColon) && !GARUDA_MONTH_OR_ISSUE_RE.test(afterColon)
+        ? afterColon
+        : "";
+    const venue = structuredVenue || (leadingVenue.length >= 2 ? leadingVenue : colonVenue.length >= 2 ? colonVenue : null);
     const issueInfo = subtitleRaw || null;
 
     if ((opts.yearFrom || opts.yearTo) && !year) continue;
@@ -1586,8 +1600,7 @@ export async function fetchOaText(rawOpts) {
         MAX_OA_PDF_BYTES,
         2,
         opts._sleepFn || sleep,
-        opts.maxRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS,
-        opts.maxFirstRetryWaitMs ?? DEFAULT_MAX_FIRST_RETRY_WAIT_MS
+        opts.maxRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS
       );
       const extracted = extractPdfTextFromBuffer(pdfBuf, {
         filePath: candidatePdfUrl,
@@ -1998,6 +2011,15 @@ export async function searchPapers(rawOpts) {
 
   const perSourceResults = opts.sources.map(() => []);
   const perSourceErrors = opts.sources.map(() => null);
+  let completedWithResults = 0;
+  const runOpts = {
+    ...opts,
+    _shouldAbortRetry:
+      opts.sources.length > 1
+        ? ({ status, attempt, delayMs }) =>
+            completedWithResults > 0 && ((status === 429 && attempt >= 1) || (status === 429 && delayMs > 15000))
+        : null,
+  };
   await Promise.all(
     opts.sources.map(async (src, idx) => {
       const fn = runners[src];
@@ -2006,7 +2028,9 @@ export async function searchPapers(rawOpts) {
         return;
       }
       try {
-        perSourceResults[idx] = await fn(opts);
+        const items = await fn(runOpts);
+        perSourceResults[idx] = items;
+        if (items.length > 0) completedWithResults++;
       } catch (err) {
         perSourceErrors[idx] = { source: src, error: err?.message || String(err) };
       }
@@ -2051,16 +2075,20 @@ export async function runDoctor(rawOpts = {}) {
   const nodeOk = Number.isFinite(majorNode) && majorNode >= 18;
 
   let pdftotext = { installed: false, detail: "not found" };
-  try {
-    const out = execFileSync("pdftotext", ["-v"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
-    pdftotext = { installed: true, detail: out.split(/\r?\n/)[0] || "installed" };
-  } catch (err) {
-    const stderrFirst = String(err?.stderr || "").trim().split(/\r?\n/)[0];
-    if (/pdftotext version/i.test(stderrFirst)) {
-      pdftotext = { installed: true, detail: stderrFirst };
+  if (rawOpts._pdftotextOverride) {
+    pdftotext = rawOpts._pdftotextOverride;
+  } else {
+    try {
+      const out = execFileSync("pdftotext", ["-v"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+      pdftotext = { installed: true, detail: out.split(/\r?\n/)[0] || "installed" };
+    } catch (err) {
+      const stderrFirst = String(err?.stderr || "").trim().split(/\r?\n/)[0];
+      if (/pdftotext version/i.test(stderrFirst)) {
+        pdftotext = { installed: true, detail: stderrFirst };
+      }
     }
   }
 
@@ -2123,10 +2151,10 @@ export async function runDoctor(rawOpts = {}) {
   const warnings = [];
   if (!pdftotext.installed) {
     warnings.push(
-      "Poppler pdftotext is not installed; Lens uses pure-Node zlib fallback (multi-column layout preservation requires Poppler)."
+      "Poppler pdftotext is not installed; Lens falls back to pure-Node zlib extraction (localOk: false)."
     );
   }
-  const localOk = nodeOk && skillExists && mcpConfig.ok;
+  const localOk = nodeOk && skillExists && mcpConfig.ok && pdftotext.installed;
   let networkOk = null;
   let degraded = false;
   let probesPassed = null;

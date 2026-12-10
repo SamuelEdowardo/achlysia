@@ -236,7 +236,8 @@ test("detectTextSections and sliceTextBySection extract targeted paper sections 
   assert.equal(fullDefault.totalChars, longText.trim().length);
   const explicitCap = sliceTextBySection(longText, null, 1000);
   assert.equal(explicitCap.truncated, true);
-  assert.equal(explicitCap.totalChars, longText.trim().length);
+  assert.equal(explicitCap.totalChars, 1000);
+  assert.equal(explicitCap.fullChars, longText.trim().length);
 });
 
 test("extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly", () => {
@@ -392,4 +393,50 @@ test("Lens v1.0.3 fixes wide-letter kerning (WWWWXXXX), strict --pages validatio
   assert.match(clippedRes.text, /Visible in-page study abstract text here\./);
   assert.doesNotMatch(clippedRes.text, /HIDDEN_LEFT_OFFPAGE_TEXT/);
   assert.doesNotMatch(clippedRes.text, /HIDDEN_TOP_OFFPAGE_TEXT/);
+});
+
+test("Lens v1.0.4 clips per-fragment Tm/Td/T*/cm matrices, clamps --pages end with warning, and reports post-truncation totalChars", () => {
+  // 1. Per-fragment Tm clipping within ONE BT...ET block + accumulated Td/T* clipping
+  const mixedPdf = Buffer.from(
+    [
+      "%PDF-1.4",
+      "1 0 obj << /Type /Page /MediaBox [0 0 612 792] >> endobj",
+      "BT /F1 12 Tf 1 0 0 1 72 720 Tm (Visible fragment alpha) Tj 1 0 0 1 -500 720 Tm (OFFPAGE_TM_FRAG) Tj 1 0 0 1 72 100 Tm 15 TL (Visible Td start) Tj T* 0 -200 Td (OFFPAGE_TD_ACCUM) Tj ET",
+      "q 0.5 0 0 0.5 0 0 cm BT /F1 12 Tf 1 0 0 1 200 200 Tm (Scaled cm visible text.) Tj 1 0 0 1 2000 200 Tm (OFFPAGE_CM_SCALED) Tj ET Q",
+      "%%EOF",
+    ].join("\n"),
+    "latin1"
+  );
+  const res = extractPdfTextFromBuffer(mixedPdf, { filePath: "mixed-ctm.pdf" });
+  assert.equal(res.extractionStatus, "extracted_ok");
+  assert.match(res.text, /Visible fragment alpha/);
+  assert.match(res.text, /Visible Td start/);
+  assert.match(res.text, /Scaled cm visible text\./);
+  assert.doesNotMatch(res.text, /OFFPAGE_TM_FRAG/);
+  assert.doesNotMatch(res.text, /OFFPAGE_TD_ACCUM/);
+  assert.doesNotMatch(res.text, /OFFPAGE_CM_SCALED/);
+
+  // 2. Partial --pages overflow (end > estimatedPages) warns and clamps cleanly
+  const fixturePath = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "fixtures",
+    "sample-10page-paper.pdf"
+  );
+  const partialOverflow = spawnSync(
+    process.execPath,
+    [path.resolve("scripts/pdf_extract.mjs"), fixturePath, "--pages", "8-15", "--format", "json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(partialOverflow.status, 0);
+  const parsedOverflow = JSON.parse(partialOverflow.stdout);
+  assert.equal(parsedOverflow.extractionStatus, "extracted_ok");
+  assert.match(parsedOverflow.pageWarning, /clamped to 8-10/i);
+  assert.match(partialOverflow.stderr, /clamped to 8-10/i);
+
+  // 3. totalChars === text.length after truncation
+  const cappedRes = extractPdfText(fixturePath, { maxChars: 120 });
+  assert.equal(cappedRes.truncated, true);
+  assert.equal(cappedRes.totalChars, cappedRes.text.length);
+  assert.equal(cappedRes.totalChars, 120);
+  assert.ok(cappedRes.fullChars > 120);
 });

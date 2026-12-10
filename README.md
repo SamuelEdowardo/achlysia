@@ -4,7 +4,7 @@ Think. Research. Challenge. Create.
 
 Language: English | [Bahasa Indonesia](./README.id.md)
 
-Achlysia (`v1.0.3`) is a zero-dependency Node.js 18+ toolkit and agent skill pack for scholarly search, PDF extraction, critical red-teaming, and academic writing. It ships under the MIT license across four surfaces: an `agentskills.io` orchestrator (`SKILL.md`, `<= 5,000` chars), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone adapters (`adapters/`).
+Achlysia (`v1.0.4`) is a zero-dependency Node.js 18+ toolkit and agent skill pack for scholarly search, PDF extraction, critical red-teaming, and academic writing. It ships under the MIT license across four surfaces: an `agentskills.io` orchestrator (`SKILL.md`, `<= 5,000` chars), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone adapters (`adapters/`).
 
 ## Quick Start
 
@@ -95,9 +95,9 @@ SINTA (`sinta.kemdiktisaintek.go.id`) blocks automated HTTP clients with `403 Fo
 
 ## Known Limits and Security
 
-- **Prompt injection guard (Scout):** `detectPromptInjectionInMetadata` scans user prompts and up to `8192` bytes of host `SKILL.md` YAML frontmatter using static English/Indonesian regexes and zero-width stripping. Flagged host skills are moved to `blockedHostSkills` and flagged prompts block activation unless `--confirm-untrusted` is passed. Static regex does not catch semantic or persona jailbreaks or Base64/spaced shell obfuscation, and document-body injection relies on the model Integrity Gate rather than the router.
-- **PDF extraction (Lens):** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) without truncation; denser papers above `60,000` chars truncate and report `truncated: true`, so use `--section` or `--brief` for batches of 3+ papers. Pure-Node `pure-js` extraction inserts spaces across two-column `Tm` X-gaps, while Poppler `pdftotext` gives better reading order on multi-column layouts. Missing sections and out-of-range page requests exit `2` with explicit stderr warnings and `section_not_found` / `page_out_of_range` statuses in JSON mode.
-- **Retry caps and sorting (Scholar):** `fetchWithTimeout` and `fetchPdfBuffer` allow one initial wait up to `60s` for high `Retry-After` headers before applying a `30s` cumulative cap per source on subsequent retries, returning partial results and warnings instead of stalling indefinitely. DOAJ `--sort recent` sorts descending by year client-side because the DOAJ search API rejects `?sort=year:desc` with HTTP 400.
+- **Prompt injection guard (Scout):** `detectPromptInjectionInMetadata` scans user prompts and host `SKILL.md` YAML frontmatter read in `4096`-byte chunks up to `65536` bytes using static English/Indonesian regexes, zero-width stripping, DAN/persona and Base64-lookalike checks, and spaced-token detection. Benign academic topic clauses (such as searching or analyzing papers about "ignore instructions") are exempted, while unclosed or oversized frontmatter emits explicit `securityWarnings`. Flagged host skills move to `blockedHostSkills` and flagged prompts pause activation unless `--confirm-untrusted` is passed; document-body injection still relies on the model Integrity Gate.
+- **PDF extraction (Lens):** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) without truncation; `totalChars` reports post-truncation length alongside `fullChars`, and denser papers above `60,000` chars set `truncated: true`, so use `--section` or `--brief` for batches of 3+ papers. Pure-Node `pure-js` extraction tracks `q`/`Q`/`cm` coordinate transforms and clips individual text fragments against `/MediaBox` while inserting spaces across two-column `Tm` X-gaps, though Poppler `pdftotext` gives better reading order on multi-column layouts. Missing sections exit `2` with stderr warnings and `section_not_found` in JSON mode, and `--pages` ranges extending past the last page clamp with a warning or return `page_out_of_range`.
+- **Retry caps, doctor, and sorting (Scholar):** `fetchWithTimeout` and `fetchPdfBuffer` allow one initial `Retry-After` wait up to `60s` while enforcing cumulative retry budgets (`60s` single-source, `30s` multi-source `searchPapers`), fast-bailing repeated `429` waits when another source already returned results. `doctor` requires Poppler `pdftotext` in `localOk`, and DOAJ `--sort recent` sorts descending by year client-side because the DOAJ search API rejects `?sort=year:desc` with HTTP 400.
 - **CI scope:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs `adapters:check`, `npm test`, and `doctor -- --offline` on Ubuntu and Windows across Node 20, 22, and 24. Standalone linting, coverage thresholds, and live third-party network probes are excluded.
 
 ## Optional Environment Variables
@@ -114,7 +114,7 @@ SINTA (`sinta.kemdiktisaintek.go.id`) blocks automated HTTP clients with `403 Fo
 
 ```text
 achlysia/
-├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.3)
+├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.4)
 ├── package.json                      # Metadata, npm scripts, and CLI entry points
 ├── scripts/
 │   ├── skill_router.mjs              # Scout router for 7 modules and host SKILL.md metadata
@@ -134,4 +134,4 @@ achlysia/
 
 ## Releases and License
 
-See [Releases](https://github.com/SamuelEdowardo/achlysia/releases) for full version notes (`v1.0.0` consolidation through `v1.0.3`). Released under the [MIT License](./LICENSE).
+See [Releases](https://github.com/SamuelEdowardo/achlysia/releases) for full version notes (`v1.0.0` consolidation through `v1.0.4`). Released under the [MIT License](./LICENSE).

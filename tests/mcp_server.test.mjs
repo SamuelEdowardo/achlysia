@@ -22,7 +22,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "1.0.3");
+  assert.equal(init.result.serverInfo.version, "1.0.4");
   assert.equal(init.result.protocolVersion, "2025-03-26");
   assert.ok(init.result.capabilities.resources);
 
@@ -90,8 +90,13 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
   });
   assert.equal(docCall.result.isError, false);
   const parsedDoc = JSON.parse(docCall.result.content[0].text);
-  assert.equal(parsedDoc.ok, true);
   assert.equal(parsedDoc.offline, true);
+  assert.equal(
+    parsedDoc.localOk,
+    parsedDoc.checks.node && parsedDoc.checks.skillMd && parsedDoc.checks.mcpConfig && parsedDoc.checks.pdftotext
+  );
+  assert.equal(parsedDoc.ok, parsedDoc.localOk);
+  assert.equal(parsedDoc.pdftotextOk, parsedDoc.checks.pdftotext);
 
   const badArgsCall = await handleJsonRpcMessage({
     jsonrpc: "2.0",
@@ -150,6 +155,14 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
   const parsedDefaultDoc = JSON.parse(defaultDoctor.result.content[0].text);
   assert.equal(parsedDefaultDoc.offline, true);
   assert.equal(parsedDefaultDoc.networkProbes.length, 0);
+  assert.equal(
+    parsedDefaultDoc.localOk,
+    parsedDefaultDoc.checks.node &&
+      parsedDefaultDoc.checks.skillMd &&
+      parsedDefaultDoc.checks.mcpConfig &&
+      parsedDefaultDoc.checks.pdftotext
+  );
+  assert.equal(parsedDefaultDoc.ok, parsedDefaultDoc.localOk);
 
   const unknownKeyCall = await handleJsonRpcMessage({
     jsonrpc: "2.0",

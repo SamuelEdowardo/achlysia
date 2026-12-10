@@ -25,6 +25,10 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
+      - name: Install Poppler pdftotext (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
       - name: Verify generated adapters match SKILL.md and references
         run: npm run adapters:check
 

@@ -852,13 +852,20 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     assert.equal(gsSearch.results.length, 1);
     assert.equal(gsSearch.results[0].citedByCount, 14);
 
-    const doc = await runDoctor({ offline: true });
+    const doc = await runDoctor({ offline: true, _pdftotextOverride: { installed: true, detail: "mock pdftotext" } });
     assert.equal(doc.ok, true);
+    assert.equal(doc.localOk, true);
+    assert.equal(doc.pdftotextOk, true);
     assert.equal(doc.networkOk, null);
     assert.equal(doc.degraded, false);
     assert.equal(doc.probesPassed, null);
     assert.equal(doc.checks.skillMd, true);
     assert.equal(doc.checks.mcpConfig, true);
+
+    const docNoPoppler = await runDoctor({ offline: true, _pdftotextOverride: { installed: false, detail: "not found" } });
+    assert.equal(docNoPoppler.localOk, false);
+    assert.equal(docNoPoppler.ok, false);
+    assert.equal(docNoPoppler.pdftotextOk, false);
   } finally {
     globalThis.fetch = originalFetch;
     if (prevS2Key === undefined) delete process.env.S2_API_KEY;
@@ -953,7 +960,11 @@ test("v1.0.1 Scholar hardening: HTTP 500 retry, Retry-After 30s, doctor failed p
     assert.equal(computeRetryDelayMs({ headers: new Headers({ "retry-after": "60" }) }, 0), 60000);
 
     failAllProbes = true;
-    const badNetDoctor = await runDoctor({ offline: false, timeoutMs: 2000 });
+    const badNetDoctor = await runDoctor({
+      offline: false,
+      timeoutMs: 2000,
+      _pdftotextOverride: { installed: true, detail: "mock pdftotext" },
+    });
     failAllProbes = false;
     assert.equal(badNetDoctor.localOk, true);
     assert.equal(badNetDoctor.networkOk, false);
@@ -1030,7 +1041,7 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
   assert.equal(parsedGaruda[2].venue, "FORMAT");
   assert.equal(parsedGaruda[3].venue, "JURNAL MEDIA INFORMATIKA BUDIDARMA");
   assert.equal(parsedGaruda[4].venue, null);
-  assert.equal(parsedGaruda[5].venue, null);
+  assert.equal(parsedGaruda[5].venue, "Jurnal Sistem");
   assert.equal(parsedGaruda[6].venue, "Jurnal Sistem Cerdas");
 
   // DOAJ landing-page fulltext link must NOT populate oaPdfUrl
@@ -1092,7 +1103,11 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
   };
 
   try {
-    const partialNetDoctor = await runDoctor({ offline: false, timeoutMs: 2000 });
+    const partialNetDoctor = await runDoctor({
+      offline: false,
+      timeoutMs: 2000,
+      _pdftotextOverride: { installed: true, detail: "mock pdftotext" },
+    });
     assert.equal(partialNetDoctor.localOk, true);
     assert.equal(partialNetDoctor.networkOk, false);
     assert.equal(partialNetDoctor.degraded, true);
@@ -1106,7 +1121,6 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
       sources: ["doaj", "crossref", "openalex"],
       limit: 5,
       maxRetryWaitMs: 30000,
-      maxFirstRetryWaitMs: 30000,
       _sleepFn: async () => {
         throw new Error("Should not sleep when Retry-After exceeds cap");
       },
@@ -1116,44 +1130,64 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
     assert.equal(fastCapSearch.results[1].source, "crossref");
     assert.equal(fastCapSearch.errors.length, 1);
     assert.equal(fastCapSearch.errors[0].source, "openalex");
-    assert.match(fastCapSearch.errors[0].error, /exceeds per-source 30000ms cap/);
+    assert.match(fastCapSearch.errors[0].error, /(?:exceeds per-source 30000ms cap|other sources already returned results)/);
     assert.ok(fastCapSearch.warnings?.[0]?.includes("Partial results returned"));
 
-    // v1.0.3 P1-3: 1st retry with Retry-After: 37 succeeds (default 60s first-retry cap);
-    // repeated 37s+37s hits 30s cumulative cap without sleeping twice.
-    let oaAttempts = 0;
-    const recordedSleeps = [];
+    // v1.0.4: True cumulative retry cap allows retry 1 (10s) AND retry 2 (15s) inside 30s cap
+    let cumAttempts = 0;
+    const cumSleeps = [];
     globalThis.fetch = async (url) => {
       if (String(url).includes("api.openalex.org/works?")) {
-        oaAttempts++;
-        if (oaAttempts === 1) {
-          return new Response("Slow down", { status: 429, headers: { "retry-after": "37" } });
-        }
-        if (oaAttempts === 2) {
-          return new Response(JSON.stringify({ results: [{ title: "Recovered After 37s", publication_year: 2025 }] }), { status: 200 });
-        }
-        return new Response("Still rate limited", { status: 429, headers: { "retry-after": "37" } });
+        cumAttempts++;
+        if (cumAttempts === 1) return new Response("Slow 1", { status: 429, headers: { "retry-after": "10" } });
+        if (cumAttempts === 2) return new Response("Slow 2", { status: 429, headers: { "retry-after": "15" } });
+        return new Response(JSON.stringify({ results: [{ title: "Recovered On Retry 2", publication_year: 2025 }] }), { status: 200 });
+      }
+      if (String(url).includes("doaj.org")) {
+        return new Response(
+          JSON.stringify({ results: [{ bibjson: { title: "DOAJ Instant", year: "2025", identifier: [{ type: "doi", id: "10.1/d2" }] } }] }),
+          { status: 200 }
+        );
       }
       if (String(url).includes("arxiv.org")) throw new Error("network timeout");
       return new Response("Not Found", { status: 404 });
     };
-    const firstRetryOk = await searchPapers({
+    const cumRetryOk = await searchPapers({
       query: "hoaks",
       sources: ["openalex"],
       limit: 3,
-      _sleepFn: async (ms) => recordedSleeps.push(ms),
+      maxRetryWaitMs: 30000,
+      _sleepFn: async (ms) => cumSleeps.push(ms),
     });
-    assert.equal(firstRetryOk.results.length, 1);
-    assert.equal(firstRetryOk.results[0].title, "Recovered After 37s");
-    assert.deepEqual(recordedSleeps, [37000]);
+    assert.equal(cumRetryOk.results.length, 1);
+    assert.equal(cumRetryOk.results[0].title, "Recovered On Retry 2");
+    assert.deepEqual(cumSleeps, [10000, 15000]);
+
+    // Multi-source fast-bail: openalex waits once (10s) while doaj finishes with results,
+    // then on repeated 429 (attempt 1) bails immediately without a second wait
+    cumAttempts = 0;
+    const fastBailSleeps = [];
+    const fastBailRes = await searchPapers({
+      query: "hoaks",
+      sources: ["doaj", "openalex"],
+      limit: 3,
+      _sleepFn: async (ms) => {
+        fastBailSleeps.push(ms);
+        await new Promise((r) => setTimeout(r, 15));
+      },
+    });
+    assert.equal(fastBailRes.results.length, 1);
+    assert.equal(fastBailRes.results[0].source, "doaj");
+    assert.deepEqual(fastBailSleeps, [10000]);
+    assert.equal(fastBailRes.errors.length, 1);
+    assert.match(fastBailRes.errors[0].error, /other sources already returned results/);
 
     // Network cap throws uniform retryCapExceeded error and all-failed emits warnings
-    oaAttempts = 0;
+    cumAttempts = 0;
     const allFailRes = await searchPapers({
       query: "hoaks",
       sources: ["openalex", "arxiv"],
       limit: 3,
-      maxFirstRetryWaitMs: 100,
       maxRetryWaitMs: 100,
       _sleepFn: async () => {},
     });
