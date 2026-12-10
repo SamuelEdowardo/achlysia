@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v1.0.2 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v1.0.3 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v1.0.2
+  console.log(`Achlysia Lens PDF Text Extractor v1.0.3
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
@@ -63,6 +63,7 @@ export function parseExtractArgs(argv) {
     }
   }
   if (!opts.filePath) throw new Error("Missing <file.pdf> path.");
+  if (opts.pages !== undefined) parsePageRange(opts.pages);
   return opts;
 }
 
@@ -285,9 +286,13 @@ function resolveFontCmaps(raw, objStreamBodies, cmapByObj, allCmaps) {
 function estimatePdfTextWidth(text, fontSize = 10) {
   let sum = 0;
   for (const ch of String(text || "")) {
-    if (/[A-ZMW]/.test(ch)) sum += 0.72;
+    if (ch === "W") sum += 0.95;
+    else if (ch === "M") sum += 0.85;
+    else if (/[GOQ]/.test(ch)) sum += 0.78;
+    else if (/[mw]/.test(ch)) sum += 0.74;
+    else if (/[A-Z]/.test(ch)) sum += 0.72;
     else if (/[il1.,:;!|'\s]/.test(ch)) sum += 0.28;
-    else sum += 0.52;
+    else sum += 0.54;
   }
   return sum * fontSize;
 }
@@ -421,11 +426,17 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
 }
 
 function parsePageRange(pagesSpec) {
-  if (!pagesSpec) return null;
-  const m = String(pagesSpec).trim().match(/^(\d+)(?:-(\d+))?$/);
-  if (!m) return null;
-  const start = Math.max(1, Number.parseInt(m[1], 10));
-  const end = Math.max(start, Number.parseInt(m[2] || m[1], 10));
+  if (pagesSpec === undefined || pagesSpec === null || String(pagesSpec).trim() === "") return null;
+  const raw = String(pagesSpec).trim();
+  const m = raw.match(/^(\d+)(?:-(\d+))?$/);
+  if (!m) {
+    throw new Error(`Invalid --pages range "${pagesSpec}". Expected N or N-M with 1 <= N <= M.`);
+  }
+  const start = Number.parseInt(m[1], 10);
+  const end = Number.parseInt(m[2] || m[1], 10);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 1 || end < start) {
+    throw new Error(`Invalid --pages range "${pagesSpec}". Expected 1 <= start <= end.`);
+  }
   return { start, end };
 }
 
@@ -586,7 +597,9 @@ function buildPageOutOfRangePayload(info, backend, extraMeta, opts, maxCount) {
 function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
   const maxChars = opts.maxChars ?? 60000;
   const readability = scoreTextReadability(rawText);
-  const readable = readability.meaningfulChars >= 20 && readability.ratio >= 0.7;
+  const readable =
+    (readability.meaningfulChars >= 20 && readability.ratio >= 0.7) ||
+    (readability.meaningfulChars >= 5 && readability.ratio >= 0.85);
   const sliced = readable
     ? sliceTextBySection(rawText, opts.section, maxChars)
     : {
@@ -630,6 +643,58 @@ export function sliceStreamDictWindow(raw, startOffset) {
     prevEndObj !== -1 ? prevEndObj + 6 : 0
   );
   return raw.slice(floor, startOffset);
+}
+
+function parsePdfMediaBox(raw) {
+  const m = String(raw || "").match(
+    /\/MediaBox\s*\[\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\]/
+  );
+  if (!m) return null;
+  return {
+    x0: Number.parseFloat(m[1]),
+    y0: Number.parseFloat(m[2]),
+    x1: Number.parseFloat(m[3]),
+    y1: Number.parseFloat(m[4]),
+  };
+}
+
+function hasNonIdentityCm(body) {
+  for (const m of String(body || "").matchAll(
+    /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+cm\b/g
+  )) {
+    const [a, b, c, d, e, f] = [1, 2, 3, 4, 5, 6].map((idx) => Number.parseFloat(m[idx]));
+    if (
+      Math.abs(a - 1) > 0.01 ||
+      Math.abs(b) > 0.01 ||
+      Math.abs(c) > 0.01 ||
+      Math.abs(d - 1) > 0.01 ||
+      Math.abs(e) > 5 ||
+      Math.abs(f) > 5
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isBlockInsideMediaBox(block, mediaBox) {
+  if (!mediaBox) return true;
+  const tms = [
+    ...String(block || "").matchAll(
+      /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm\b/g
+    ),
+  ];
+  if (tms.length === 0) return true;
+  return tms.some((tm) => {
+    const x = Number.parseFloat(tm[5]);
+    const y = Number.parseFloat(tm[6]);
+    return (
+      x >= mediaBox.x0 - 20 &&
+      x <= mediaBox.x1 + 20 &&
+      y >= mediaBox.y0 - 20 &&
+      y <= mediaBox.y1 + 20
+    );
+  });
 }
 
 function joinTextObjectsByBaseline(blocks, cmapCtx) {
@@ -751,20 +816,23 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
   }
 
   const cmapCtx = resolveFontCmaps(raw, objStreamBodies, cmapByObj, allCmaps);
+  const mediaBox = parsePdfMediaBox(raw);
   const pageSegments = [];
 
   // 2. Collect uncompressed BT...ET blocks outside streams and inside unfiltered plain streams
   const rawOutsideStreams = raw.replace(/stream\r?\n[\s\S]*?endstream/g, "\n");
+  const clipOutside = mediaBox && !hasNonIdentityCm(rawOutsideStreams);
   const directBlocks = [];
   for (const m of rawOutsideStreams.matchAll(/\bBT\b([\s\S]{1,200000}?)\bET\b/g)) {
-    directBlocks.push(m[1]);
+    if (!clipOutside || isBlockInsideMediaBox(m[1], mediaBox)) directBlocks.push(m[1]);
   }
   for (const m of raw.matchAll(streamRe)) {
     const startOffset = m.index ?? 0;
     const dictWindow = sliceStreamDictWindow(raw, startOffset);
     if (/\/Filter\b/.test(dictWindow)) continue;
+    const clipPlain = mediaBox && !hasNonIdentityCm(m[1]);
     for (const bt of m[1].matchAll(/\bBT\b([\s\S]{1,200000}?)\bET\b/g)) {
-      directBlocks.push(bt[1]);
+      if (!clipPlain || isBlockInsideMediaBox(bt[1], mediaBox)) directBlocks.push(bt[1]);
     }
   }
   if (directBlocks.length > 0) {
@@ -773,9 +841,10 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
 
   // 3. Extract BT...ET blocks from decompressed text streams
   for (const inflated of inflatedStreams) {
+    const clipStream = mediaBox && !hasNonIdentityCm(inflated);
     const streamBlocks = [];
     for (const bt of inflated.matchAll(/\bBT\b([\s\S]{1,200000}?)\bET\b/g)) {
-      streamBlocks.push(bt[1]);
+      if (!clipStream || isBlockInsideMediaBox(bt[1], mediaBox)) streamBlocks.push(bt[1]);
     }
     if (streamBlocks.length > 0) {
       pageSegments.push(joinTextObjectsByBaseline(streamBlocks, cmapCtx));

@@ -22,7 +22,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "1.0.2");
+  assert.equal(init.result.serverInfo.version, "1.0.3");
   assert.equal(init.result.protocolVersion, "2025-03-26");
   assert.ok(init.result.capabilities.resources);
 
@@ -394,4 +394,10 @@ test("MCP tools/call executes PDF inspection/extraction and handles errors clean
   );
   assert.match(eofChild.stdout, /-32700/);
   assert.match(eofChild.stdout, /incomplete Content-Length frame at EOF/);
+
+  // P2-4: Malformed notifications without id must return null (0 bytes)
+  assert.equal(await handleJsonRpcMessage({ jsonrpc: "2.0", method: 123 }), null);
+  assert.equal(await handleJsonRpcMessage({ jsonrpc: "1.0", method: "notifications/initialized" }), null);
+  const badReqWithId = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 46, method: 123 });
+  assert.equal(badReqWithId.error.code, -32600);
 });

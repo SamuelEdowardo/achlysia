@@ -10,11 +10,11 @@ compatibility: >-
   Requires Node.js 18+ for CLI scripts (skill_router, scholarly_search, pdf_inspect/extract) and
   MCP stdio server; network needed only for live academic queries.
 metadata:
-  version: "1.0.2"
+  version: "1.0.3"
   author: "SamuelEdowardo"
 ---
 
-# Achlysia v1.0.2 — Token-First Orchestrator
+# Achlysia v1.0.3 — Token-First Orchestrator
 
 **Think before building. Research before concluding. Challenge before accepting. Refine before shipping.**
 

@@ -3,9 +3,9 @@
 **Think. Research. Challenge. Create.**
 
 > 🌐 **Language:** English | [Bahasa Indonesia](./README.id.md)
-> **Version History:** Consolidated to `v1.0.0` on 2026-12-10, updated to `v1.0.1`, and released as **`v1.0.2`** (tag synced directly to `HEAD`). `v1.0.2` fixes Scout short-prompt FNs via tiered activation & intent-aware routine dominance (`P0-1`/`P1-6`), Indonesian/possessive/zero-width injection detection + whole-word phrase matching (`P0-2`), GARUDA leading-journal venue extraction (`P1-1`), honest `doctor` `networkOk`/`degraded`/`probesPassed` reporting (`P1-2`), 30s per-source retry wait caps (`P1-3`), blank optional MCP args + JSON-RPC `notifications/*` with `id` + EOF `-32700` (`P1-4`/`P2d,e`), and pure-JS two-column X-gap spacing + JSON `section_not_found`/`page_out_of_range` exit contracts (`P1-5`).
+> **Version History:** Consolidated to `v1.0.0` on 2026-12-10, updated to `v1.0.1`/`v1.0.2`, and released as **`v1.0.3`** (tag synced directly to `HEAD`). `v1.0.3` fixes Scout `"cari jurnal/paper"` + summarization (`"rangkum"`/`"apa isi paper"`) routing + `8KB` frontmatter injection reads (`P1-1`/`P1-2`/`P2-5`), adds a 1-retry allowance (`<= 60s`) before applying the 30s per-source cap + uniform cap errors + all-failed `warnings` (`P1-3`/`P2-3`), filters GARUDA language labels (`"Bahasa Indonesia"`) + tightens APA corporate author heuristics (`P1-4`/`P2-2`), fixes Lens wide-letter `WWWWXXXX` kerning, strict `--pages`, short `<20`-char PDFs & pure-JS `MediaBox` clipping (`P2-1`), and silences malformed ID-less MCP notifications (`P2-4`).
 
-Achlysia (`v1.0.2`) is a **token-optimized, zero-dependency, MIT-licensed** AI intelligence and academic research system built for **all modern AI agents and MCP clients** via four integrated surfaces:
+Achlysia (`v1.0.3`) is a **token-optimized, zero-dependency, MIT-licensed** AI intelligence and academic research system built for **all modern AI agents and MCP clients** via four integrated surfaces:
 
 1. **Agent Skills (`SKILL.md`):** Token-first [`agentskills.io`](https://agentskills.io) orchestrator (`<= 5,000` chars) with strict on-demand lazy loading and **Adaptive Output Density** (*Brief* by default, *Full* on request). Compatible as skills/rules across hosts supporting Agent Skills (e.g. Claude Code, OpenAI Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, Roo Code); note that **live Scholar/Lens/Scout execution requires a shell/MCP client**, whereas chat-only UIs (Claude Projects, ChatGPT Projects, NotebookLM) receive text instructions only.
 2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Module 07: Scout):** Automatically matches any EN/ID prompt against Achlysia's 7 modules and installed host `SKILL.md` frontmatter metadata (`name` + `description` only) to load **only** what fits that single task while cutting context overhead. Prompt-injection detection (`detectPromptInjectionInMetadata`) scans user prompts and host skill frontmatter using static EN/ID regexes + zero-width stripping: flagged host skills are excluded from `matches` (surfaced in `blockedHostSkills`) and flagged prompts block auto-activation unless `confirmUntrustedPrompt` (`--confirm-untrusted`) is passed. **Known limitations:** static regex does not catch semantic/persona jailbreaks or Base64/spaced shell obfuscation, and document-body injection is enforced at the model/Integrity-Gate layer rather than by the router.
@@ -14,12 +14,12 @@ Achlysia (`v1.0.2`) is a **token-optimized, zero-dependency, MIT-licensed** AI i
 
 ---
 
-## What's New in v1.0.2
+## What's New in v1.0.3
 
-- **Scout Tiered Gate, Phrase Boundaries & ID/Zero-Width Guard (`P0-1` / `P0-2` / `P1-6`):** Replaced flat `rawScore >= 4` with a tiered activation gate (high-specificity cue OR #1 whole-word phrase hit with zero routine cues OR `rawScore >= 4`), made the routine coding/PR gate intent-aware (`ROUTINE_ACTION_RE` vs exempt `"paper tentang ..."` topics), enforced whole-word boundaries on multi-word phrases, added Indonesian + possessive + zero-width injection detection, excluded flagged host skills to `blockedHostSkills`, and blocked prompt-injected auto-activation unless confirmed.
-- **Scholar GARUDA Venues, Honest Doctor, Retry Cap & APA (`P1-1`–`P1-3` / `P2`):** Extracted GARUDA journal `venue` from the leading segment before `Vol`/`No`/`(YYYY)` instead of colon-suffix issue labels, required 4/4 probes for `doctor.networkOk` (`degraded: true` + `probesPassed: "n/m"` when partial, `networkOk: null` offline, explicit `pdftotextOk` warning), capped per-source cumulative retry waits at `30000ms` so partial results return promptly, enforced strict `.pdf`/`pdf` DOAJ `oaPdfUrl` matching, fixed deterministic source ordering, added Indonesian corporate agencies (`Badan Pusat Statistik`) & hyphenated APA initials (`Picard, J.-L.`), and anchored retry error regexes.
-- **MCP Optional Blank Strings & Framing Edge Cases (`P1-4` / `P2d,e,f`):** Treated blank optional string args (`doi: " "`, `section: " "`) as absent instead of `-32602` (keeping required fields strict), returned `-32601` for `notifications/*` that include an `id` per JSON-RPC 2.0, emitted `-32700` on truncated header frames at EOF, and aligned `doctor` timeout default to `5000ms`.
-- **Lens Two-Column Spacing & JSON Error Contracts (`P1-5`):** Used parsed `Tm` X coordinates in `pure-js` extraction to insert spaces across wide column gaps, and set `extractionStatus: "section_not_found"` / `"page_out_of_range"` with `stderr` warning + exit code `2` in JSON CLI mode too; updated README docs so `maxChars: 60000` cites the 10-page JoGTC paper (`46,680` chars) without overgeneralizing denser 10-page papers.
+- **Scout Discovery & Summarization Routing (`P1-1` / `P1-2` / `P2-5`):** Added `"cari jurnal"`, `"cari paper"`, `"cari artikel"`, `"artikel"` to **Scholar**, and `"rangkum"`, `"ringkas"`, `"ringkasan"`, `"summarize"`, `"summary"`, `"apa isi paper"` to **Lens** + `hasSuppliedDocCue`; expanded frontmatter scanning to `8192` bytes across the full YAML frontmatter block.
+- **Scholar Retry First-Attempt Allowance, GARUDA Language Filtering & APA (`P1-3` / `P1-4` / `P2-2` / `P2-3`):** Permitted 1 initial retry (within `60s`) for high `Retry-After` headers before enforcing the `30s` cumulative cap cleanly across HTTP, network, and `fetchOaText` PDF fallback paths, emitted explicit `warnings` when all sources fail, stripped `"Bahasa Indonesia"` / `"English"` prefixes from GARUDA `venue` extraction, and required >=2 ambiguous corporate tokens so personal names like `"Dewan Pratama"` stay personal names.
+- **Lens Geometry, `--pages` Validation & Short Docs (`P2-1`):** Tuned wide-character advance widths (`WWWWXXXX` no longer splits), rejected invalid `--pages` specs (`abc`, `5-2`, `0-3`) loudly, allowed high-ratio short clean PDFs `<20` chars, and clipped out-of-`MediaBox` text blocks when streams have no non-identity `cm` transform.
+- **MCP Malformed Notifications (`P2-4`):** Returned `null` (0 bytes) for malformed JSON-RPC objects lacking `id` while preserving `-32600` on malformed requests with `id`. Keep `SKILL.md` / `references/` untouched (`SYSTEM_PROMPT.md` remains well under its `25,000`-byte cap).
 
 ---
 
@@ -55,7 +55,7 @@ Achlysia (`v1.0.2`) is a **token-optimized, zero-dependency, MIT-licensed** AI i
 
 ```text
 achlysia/
-├── SKILL.md                          # Token-optimized Master Orchestrator (<= 5,000 chars, v1.0.2)
+├── SKILL.md                          # Token-optimized Master Orchestrator (<= 5,000 chars, v1.0.3)
 ├── package.json                      # Metadata, npm scripts & zero-dep CLI bins
 ├── .gitattributes                    # Consistent LF line endings across Windows/macOS/Linux
 ├── scripts/

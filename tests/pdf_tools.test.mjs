@@ -348,3 +348,48 @@ test("Lens v1.0.2 separates two-column Tm X-gaps in pure-JS and enforces JSON mi
   assert.equal(parsedRange.totalChars, 0);
   assert.match(outOfRangeJson.stderr, /exceeds document page count/);
 });
+
+test("Lens v1.0.3 fixes wide-letter kerning (WWWWXXXX), strict --pages validation, <20 char clean PDFs, and pure-JS MediaBox clipping", () => {
+  // 1. Wide-letter adjacent Tm fragments must not inject a false space
+  const wideStream = [
+    "BT /F1 12 Tf 1 0 0 1 72 720 Tm (WWWW) Tj ET",
+    "BT /F1 12 Tf 1 0 0 1 117.3 720 Tm (XXXX) Tj ET",
+  ].join("\n");
+  const wideBuf = Buffer.from(`%PDF-1.4\n1 0 obj << /Type /Page /MediaBox [0 0 612 792] >> endobj\n${wideStream}\n%%EOF`, "latin1");
+  const wideRes = extractPdfTextFromBuffer(wideBuf, { filePath: "wide.pdf" });
+  assert.equal(wideRes.extractionStatus, "extracted_ok");
+  assert.match(wideRes.text, /WWWWXXXX/);
+
+  // 2. Short clean PDF (<20 meaningful chars) should extract cleanly, not claim needs OCR
+  const shortBuf = Buffer.from(
+    "%PDF-1.4\n1 0 obj << /Type /Page >> endobj\nBT /F1 12 Tf (Hello world.) Tj ET\n%%EOF",
+    "latin1"
+  );
+  const shortRes = extractPdfTextFromBuffer(shortBuf, { filePath: "short.pdf" });
+  assert.equal(shortRes.extractionStatus, "extracted_ok");
+  assert.equal(shortRes.text, "Hello world.");
+
+  // 3. Invalid --pages strings must throw / exit non-zero instead of silent normalization
+  for (const badSpec of ["abc", "5-2", "0-3"]) {
+    assert.throws(() => parseExtractArgs(["node", "pdf_extract.mjs", "paper.pdf", "--pages", badSpec]), /Invalid --pages range/);
+    assert.throws(() => extractPdfTextFromBuffer(wideBuf, { pages: badSpec }), /Invalid --pages range/);
+  }
+
+  // 4. Text positioned outside /MediaBox is clipped cleanly in pure-JS
+  const clippedPdf = Buffer.from(
+    [
+      "%PDF-1.4",
+      "1 0 obj << /Type /Page /MediaBox [0 0 612 792] >> endobj",
+      "BT /F1 12 Tf 1 0 0 1 -500 720 Tm (HIDDEN_LEFT_OFFPAGE_TEXT) Tj ET",
+      "BT /F1 12 Tf 1 0 0 1 72 720 Tm (Visible in-page study abstract text here.) Tj ET",
+      "BT /F1 12 Tf 1 0 0 1 72 1200 Tm (HIDDEN_TOP_OFFPAGE_TEXT) Tj ET",
+      "%%EOF",
+    ].join("\n"),
+    "latin1"
+  );
+  const clippedRes = extractPdfTextFromBuffer(clippedPdf, { filePath: "clipped.pdf" });
+  assert.equal(clippedRes.extractionStatus, "extracted_ok");
+  assert.match(clippedRes.text, /Visible in-page study abstract text here\./);
+  assert.doesNotMatch(clippedRes.text, /HIDDEN_LEFT_OFFPAGE_TEXT/);
+  assert.doesNotMatch(clippedRes.text, /HIDDEN_TOP_OFFPAGE_TEXT/);
+});

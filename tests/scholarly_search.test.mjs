@@ -1014,6 +1014,14 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
     <div class="article-item">
       <a href="/documents/detail/105"><xmp>No Leading Venue</xmp></a>
       <xmp class="subtitle-article">Vol 3 No 2 (2024): Abdira, Oktober</xmp>
+    </div>
+    <div class="article-item">
+      <a href="/documents/detail/106"><xmp>Language Only Prefix</xmp></a>
+      <xmp class="subtitle-article">Bahasa Indonesia Vol 5 No 1 (2025): Jurnal Sistem</xmp>
+    </div>
+    <div class="article-item">
+      <a href="/documents/detail/107"><xmp>Language With Separator</xmp></a>
+      <xmp class="subtitle-article">Bahasa Indonesia - Jurnal Sistem Cerdas Vol 5 No 1 (2025)</xmp>
     </div>`;
   const parsedGaruda = parseGarudaHtml(realGarudaHtml);
   assert.equal(parsedGaruda[0].venue, "Jurnal Pengabdian Masyarakat (ABDIRA)");
@@ -1022,6 +1030,8 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
   assert.equal(parsedGaruda[2].venue, "FORMAT");
   assert.equal(parsedGaruda[3].venue, "JURNAL MEDIA INFORMATIKA BUDIDARMA");
   assert.equal(parsedGaruda[4].venue, null);
+  assert.equal(parsedGaruda[5].venue, null);
+  assert.equal(parsedGaruda[6].venue, "Jurnal Sistem Cerdas");
 
   // DOAJ landing-page fulltext link must NOT populate oaPdfUrl
   const doajLanding = mapDoajArticle({
@@ -1040,12 +1050,12 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
   const apaOut = toApa([
     {
       title: "Statistik Indonesia",
-      authors: ["Badan Pusat Statistik", "Jean-Luc Picard", "Sukarno"],
+      authors: ["Badan Pusat Statistik", "Jean-Luc Picard", "Dewan Pratama", "Pusat Santoso", "Sukarno"],
       year: 2024,
       venue: "Journal of Testing",
     },
   ]);
-  assert.match(apaOut, /Badan Pusat Statistik, Picard, J\.-L\., & Sukarno \(2024\)/);
+  assert.match(apaOut, /Badan Pusat Statistik, Picard, J\.-L\., Pratama, D\., Santoso, P\., & Sukarno \(2024\)/);
 
   // Anchored retry error regex must not misclassify port numbers like :5000
   assert.equal(isRetryableNetworkError(new Error("Connection refused http://localhost:5000")), false);
@@ -1096,8 +1106,9 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
       sources: ["doaj", "crossref", "openalex"],
       limit: 5,
       maxRetryWaitMs: 30000,
+      maxFirstRetryWaitMs: 30000,
       _sleepFn: async () => {
-        throw new Error("Should not sleep when single Retry-After exceeds 30s cap");
+        throw new Error("Should not sleep when Retry-After exceeds cap");
       },
     });
     assert.ok(Date.now() - started < 2000);
@@ -1107,6 +1118,70 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
     assert.equal(fastCapSearch.errors[0].source, "openalex");
     assert.match(fastCapSearch.errors[0].error, /exceeds per-source 30000ms cap/);
     assert.ok(fastCapSearch.warnings?.[0]?.includes("Partial results returned"));
+
+    // v1.0.3 P1-3: 1st retry with Retry-After: 37 succeeds (default 60s first-retry cap);
+    // repeated 37s+37s hits 30s cumulative cap without sleeping twice.
+    let oaAttempts = 0;
+    const recordedSleeps = [];
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("api.openalex.org/works?")) {
+        oaAttempts++;
+        if (oaAttempts === 1) {
+          return new Response("Slow down", { status: 429, headers: { "retry-after": "37" } });
+        }
+        if (oaAttempts === 2) {
+          return new Response(JSON.stringify({ results: [{ title: "Recovered After 37s", publication_year: 2025 }] }), { status: 200 });
+        }
+        return new Response("Still rate limited", { status: 429, headers: { "retry-after": "37" } });
+      }
+      if (String(url).includes("arxiv.org")) throw new Error("network timeout");
+      return new Response("Not Found", { status: 404 });
+    };
+    const firstRetryOk = await searchPapers({
+      query: "hoaks",
+      sources: ["openalex"],
+      limit: 3,
+      _sleepFn: async (ms) => recordedSleeps.push(ms),
+    });
+    assert.equal(firstRetryOk.results.length, 1);
+    assert.equal(firstRetryOk.results[0].title, "Recovered After 37s");
+    assert.deepEqual(recordedSleeps, [37000]);
+
+    // Network cap throws uniform retryCapExceeded error and all-failed emits warnings
+    oaAttempts = 0;
+    const allFailRes = await searchPapers({
+      query: "hoaks",
+      sources: ["openalex", "arxiv"],
+      limit: 3,
+      maxFirstRetryWaitMs: 100,
+      maxRetryWaitMs: 100,
+      _sleepFn: async () => {},
+    });
+    assert.equal(allFailRes.results.length, 0);
+    assert.equal(allFailRes.errors.length, 2);
+    assert.match(allFailRes.errors[0].error, /exceeds per-source 100ms cap/);
+    assert.match(allFailRes.errors[1].error, /exceeds per-source 100ms cap/);
+    assert.match(allFailRes.warnings?.[0] || "", /All queried sources failed/);
+
+    // P2-3: fetchOaText forwards _sleepFn to fetchPdfBuffer
+    const pdfSleeps = [];
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("retry.pdf")) {
+        if (pdfSleeps.length === 0) return new Response("Busy", { status: 503 });
+        return new Response(
+          "%PDF-1.4\n1 0 obj << /Type /Page >> endobj\nBT /F1 12 Tf (Open access PDF sleepFn forwarded cleanly and verified for full-text retrieval.) Tj ET\n%%EOF",
+          { status: 200, headers: { "content-type": "application/pdf" } }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+    const oaPdfRetry = await fetchOaText({
+      pdfUrl: "https://example.org/retry.pdf",
+      withPdf: true,
+      _sleepFn: async (ms) => pdfSleeps.push(ms),
+    });
+    assert.equal(oaPdfRetry.scope, "FULL_TEXT_PDF");
+    assert.equal(pdfSleeps.length, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }

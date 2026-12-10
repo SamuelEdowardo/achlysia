@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scout v1.0.2 — Zero-Dependency Dynamic Skill & Module Router.
+ * Achlysia Scout v1.0.3 — Zero-Dependency Dynamic Skill & Module Router.
  * Matches any EN/ID prompt against Achlysia's 7 built-in modules and installed host
  * SKILL.md frontmatter metadata (name + description only) to minimize context tokens.
  */
@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const FRONTMATTER_READ_BYTES = 2048;
+const FRONTMATTER_READ_BYTES = 8192;
 
 export const BUILTIN_MODULES = [
   {
@@ -32,10 +32,12 @@ export const BUILTIN_MODULES = [
     role: "Verified academic search, Indonesian journals, DOI & citations",
     file: "references/modules/scholar.md",
     keywords: [
-      "paper", "papers", "jurnal", "journal", "scholar", "google scholar", "sinta",
+      "paper", "papers", "jurnal", "journal", "artikel", "scholar", "google scholar", "sinta",
       "garuda", "doaj", "openalex", "crossref", "arxiv", "pubmed", "semanticscholar",
       "doi", "bibtex", "ris", "apa", "citation", "sitasi", "referensi", "literatur",
-      "literature", "carikan", "skripsi", "tesis", "disertasi", "publikasi",
+      "literature", "carikan", "cari jurnal", "cari paper", "cari artikel", "cari literatur",
+      "cari referensi", "find paper", "find papers", "search paper", "search papers",
+      "skripsi", "tesis", "disertasi", "publikasi",
     ],
   },
   {
@@ -48,8 +50,11 @@ export const BUILTIN_MODULES = [
       "analisis dokumen", "analisis literatur", "analisis file", "analisis ui", "ui paper",
       "analyze paper", "analyze pdf", "analyze study", "bedah",
       "paper review", "literature review", "systematic review", "review jurnal", "review paper",
-      "evaluasi paper", "evaluasi jurnal", "methodology", "metodologi", "metodologinya",
-      "pembahasan", "pembahasannya",
+      "evaluasi paper", "evaluasi jurnal", "rangkum", "rangkuman", "rangkum paper",
+      "rangkum jurnal", "ringkas", "ringkasan", "ringkas paper", "ringkas jurnal",
+      "summarize", "summarise", "summary", "summarize paper", "summarize this paper",
+      "summary paper", "apa isi paper", "apa isi jurnal", "isi paper", "isi jurnal",
+      "methodology", "metodologi", "metodologinya", "pembahasan", "pembahasannya",
       "metode", "method", "results", "hasil", "research gap", "celah penelitian",
       "novelty", "matrix", "matriks", "compare", "bandingkan", "abstract", "abstrak",
       "extract", "ekstrak", "dataset", "prisma", "experiment", "uji coba",
@@ -125,7 +130,7 @@ const PAPER_TOPIC_EXEMPT_RE =
   /\b(?:paper|jurnal|artikel|studi|penelitian|skripsi|tesis)\b[^\n.?!]{0,40}\b(?:tentang|mengenai|about|on)\b/i;
 
 export function printHelp() {
-  console.log(`Achlysia Scout Skill Router v1.0.2 (Zero-Dependency)
+  console.log(`Achlysia Scout Skill Router v1.0.3 (Zero-Dependency)
 
 Usage:
   node scripts/skill_router.mjs match --prompt "<text>" [options]
@@ -229,7 +234,7 @@ export function parseSkillFrontmatter(headText) {
     description = inline ? inline[1].replace(/^["']|["']$/g, "").trim() : "";
   }
   const version = block.match(/^\s*version:\s*(.+)$/m)?.[1]?.replace(/^["']|["']$/g, "").trim() || null;
-  return { name, description, version };
+  return { name, description, version, rawBlock: block };
 }
 
 export function getDefaultSkillSearchDirs({ cwd = process.cwd(), includeGlobal = true, extraPaths = [] } = {}) {
@@ -353,7 +358,7 @@ export function scanHostSkills(opts = {}) {
           version: fm.version ? sanitizeMetadataText(fm.version) : null,
           path: skillMdPath,
           source: "host-skill",
-          promptInjectionWarning: detectPromptInjectionInMetadata(fm.description),
+          promptInjectionWarning: detectPromptInjectionInMetadata(fm.rawBlock || fm.description),
         });
       } catch {
         // Ignore malformed or unreadable third-party skill files safely
@@ -502,7 +507,7 @@ function applyWorkflowSynergy(moduleMap, lowerPrompt) {
   // Disambiguate: when prompt targets an already-supplied document without search cues,
   // de-emphasize Scholar so Lens / Argus / Paraphrasing rank cleanly at the top.
   const hasSuppliedDocCue =
-    /\b(jurnal ini|paper ini|abstrak paper ini|artikel ini|file pdf|analisis jurnal|analisis paper|analisis ui|review paper|review jurnal|evaluasi paper|kritik metodologi|parafras[ae])\b/i.test(
+    /\b(jurnal ini|paper ini|abstrak paper ini|artikel ini|file pdf|analisis jurnal|analisis paper|analisis ui|review paper|review jurnal|evaluasi paper|kritik metodologi|rangkum|ringkas|ringkasan|summariz[ae]|summary|apa isi paper|apa isi jurnal|isi paper|isi jurnal|parafras[ae])\b/i.test(
       lowerPrompt
     );
   const hasSearchCue =

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v1.0.2 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v1.0.3 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
  * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
@@ -15,16 +15,17 @@ import { extractPdfTextFromBuffer, sliceTextBySection } from "./pdf_extract.mjs"
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_TIMEOUT_MS = 15000;
 export const DEFAULT_MAX_RETRY_WAIT_MS = 30000;
+export const DEFAULT_MAX_FIRST_RETRY_WAIT_MS = 60000;
 const MAX_OA_PDF_BYTES = 15 * 1024 * 1024;
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/1.0.2 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/1.0.3 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v1.0.2 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v1.0.3 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -264,10 +265,8 @@ export function isRetryableNetworkError(err) {
   );
 }
 
-function makeRetryCapError(status, delayMs, maxTotalRetryWaitMs) {
-  const err = new Error(
-    `HTTP ${status} (retry wait ${delayMs}ms exceeds per-source ${maxTotalRetryWaitMs}ms cap)`
-  );
+function makeRetryCapError(reason, delayMs, capMs) {
+  const err = new Error(`${reason} (retry wait ${delayMs}ms exceeds per-source ${capMs}ms cap)`);
   err.retryCapExceeded = true;
   return err;
 }
@@ -280,7 +279,8 @@ export async function fetchWithTimeout(
   maxRetries = 2,
   extraHeaders = {},
   sleepFn = sleep,
-  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS
+  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS,
+  maxFirstRetryWaitMs = DEFAULT_MAX_FIRST_RETRY_WAIT_MS
 ) {
   let lastError;
   let cumulativeWaitMs = 0;
@@ -299,8 +299,9 @@ export async function fetchWithTimeout(
       if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
         const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
-        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
-          throw makeRetryCapError(res.status, delayMs, maxTotalRetryWaitMs);
+        const capMs = cumulativeWaitMs === 0 ? maxFirstRetryWaitMs : maxTotalRetryWaitMs;
+        if (cumulativeWaitMs + delayMs > capMs) {
+          throw makeRetryCapError(`HTTP ${res.status}`, delayMs, capMs);
         }
         cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
@@ -315,11 +316,13 @@ export async function fetchWithTimeout(
       lastError = err;
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
         const delayMs = computeRetryDelayMs(null, attempt);
-        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
-          throw err;
+        const reason = err?.name === "AbortError" ? "timeout" : "network";
+        const capMs = cumulativeWaitMs === 0 ? maxFirstRetryWaitMs : maxTotalRetryWaitMs;
+        if (cumulativeWaitMs + delayMs > capMs) {
+          throw makeRetryCapError(reason, delayMs, capMs);
         }
         cumulativeWaitMs += delayMs;
-        logRetryAttempt(attempt, maxRetries, err?.name === "AbortError" ? "timeout" : "network", url, delayMs);
+        logRetryAttempt(attempt, maxRetries, reason, url, delayMs);
         await sleepFn(delayMs);
         continue;
       }
@@ -331,6 +334,14 @@ export async function fetchWithTimeout(
   throw lastError;
 }
 
+function buildHttpReqOpts(opts = {}) {
+  return {
+    sleepFn: opts._sleepFn,
+    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
+    maxFirstRetryWaitMs: opts.maxFirstRetryWaitMs,
+  };
+}
+
 function fetchJson(url, timeoutMs, extraHeaders = {}, reqOpts = {}) {
   return fetchWithTimeout(
     url,
@@ -340,7 +351,8 @@ function fetchJson(url, timeoutMs, extraHeaders = {}, reqOpts = {}) {
     2,
     extraHeaders,
     reqOpts.sleepFn || sleep,
-    reqOpts.maxTotalRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS
+    reqOpts.maxTotalRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS,
+    reqOpts.maxFirstRetryWaitMs ?? DEFAULT_MAX_FIRST_RETRY_WAIT_MS
   );
 }
 
@@ -358,7 +370,8 @@ function fetchText(
     2,
     {},
     reqOpts.sleepFn || sleep,
-    reqOpts.maxTotalRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS
+    reqOpts.maxTotalRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS,
+    reqOpts.maxFirstRetryWaitMs ?? DEFAULT_MAX_FIRST_RETRY_WAIT_MS
   );
 }
 
@@ -368,7 +381,8 @@ async function fetchPdfBuffer(
   maxBytes = MAX_OA_PDF_BYTES,
   maxRetries = 2,
   sleepFn = sleep,
-  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS
+  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS,
+  maxFirstRetryWaitMs = DEFAULT_MAX_FIRST_RETRY_WAIT_MS
 ) {
   const parsedUrl = new URL(url);
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
@@ -390,8 +404,9 @@ async function fetchPdfBuffer(
       if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
         const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
-        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
-          throw makeRetryCapError(res.status, delayMs, maxTotalRetryWaitMs);
+        const capMs = cumulativeWaitMs === 0 ? maxFirstRetryWaitMs : maxTotalRetryWaitMs;
+        if (cumulativeWaitMs + delayMs > capMs) {
+          throw makeRetryCapError(`HTTP ${res.status}`, delayMs, capMs);
         }
         cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
@@ -419,11 +434,13 @@ async function fetchPdfBuffer(
       lastError = err;
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
         const delayMs = computeRetryDelayMs(null, attempt);
-        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
-          throw err;
+        const reason = err?.name === "AbortError" ? "timeout" : "network";
+        const capMs = cumulativeWaitMs === 0 ? maxFirstRetryWaitMs : maxTotalRetryWaitMs;
+        if (cumulativeWaitMs + delayMs > capMs) {
+          throw makeRetryCapError(reason, delayMs, capMs);
         }
         cumulativeWaitMs += delayMs;
-        logRetryAttempt(attempt, maxRetries, err?.name === "AbortError" ? "timeout" : "network", url, delayMs);
+        logRetryAttempt(attempt, maxRetries, reason, url, delayMs);
         await sleepFn(delayMs);
         continue;
       }
@@ -557,10 +574,7 @@ async function searchOpenAlex(opts) {
   }
   appendOpenAlexAuthParams(params);
 
-  const data = await fetchJson(`https://api.openalex.org/works?${params.toString()}`, opts.timeoutMs, {}, {
-    sleepFn: opts._sleepFn,
-    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
-  });
+  const data = await fetchJson(`https://api.openalex.org/works?${params.toString()}`, opts.timeoutMs, {}, buildHttpReqOpts(opts));
   return (data.results || []).map((w) => mapOpenAlexWork(w));
 }
 
@@ -622,10 +636,7 @@ async function searchCrossref(opts) {
     params.set("order", "desc");
   }
 
-  const data = await fetchJson(`https://api.crossref.org/works?${params.toString()}`, opts.timeoutMs, {}, {
-    sleepFn: opts._sleepFn,
-    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
-  });
+  const data = await fetchJson(`https://api.crossref.org/works?${params.toString()}`, opts.timeoutMs, {}, buildHttpReqOpts(opts));
   return (data.message?.items || []).map((item) => mapCrossrefItem(item));
 }
 
@@ -682,7 +693,7 @@ async function searchArxiv(opts) {
     `https://export.arxiv.org/api/query?${params.toString()}`,
     opts.timeoutMs,
     "application/atom+xml, application/xml, text/xml",
-    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
+    buildHttpReqOpts(opts)
   );
   return parseArxivEntries(xml, opts);
 }
@@ -757,7 +768,7 @@ async function runEuropePmcQuery(query, opts, sourceTag = "europepmc") {
       `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${params.toString()}`,
       opts.timeoutMs,
       {},
-      { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
+      buildHttpReqOpts(opts)
     );
     return (data.resultList?.result || []).map((r) => mapEuropePmcResult(r, sourceTag));
   };
@@ -856,7 +867,7 @@ async function searchPubMed(opts) {
     `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?${esearchParams.toString()}`,
     opts.timeoutMs,
     {},
-    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
+    buildHttpReqOpts(opts)
   );
   const idList = searchData.esearchresult?.idlist || [];
   if (idList.length === 0) return [];
@@ -870,7 +881,7 @@ async function searchPubMed(opts) {
     `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?${efetchParams.toString()}`,
     opts.timeoutMs,
     "application/atom+xml, application/xml, text/xml",
-    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
+    buildHttpReqOpts(opts)
   );
   return parsePubMedArticlesXml(xml);
 }
@@ -922,7 +933,7 @@ async function searchSemanticScholar(opts) {
     `https://api.semanticscholar.org/graph/v1/paper/search?${params.toString()}`,
     opts.timeoutMs,
     headers,
-    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
+    buildHttpReqOpts(opts)
   );
   return (data.data || []).map(mapSemanticScholarPaper);
 }
@@ -977,10 +988,7 @@ async function searchDoaj(opts) {
     doajQuery = `(${doajQuery}) AND bibjson.year:[${fromYear} TO ${toYear}]`;
   }
   const url = `https://doaj.org/api/search/articles/${encodeURIComponent(doajQuery)}?pageSize=${Math.min(25, opts.limit * 2)}`;
-  const data = await fetchJson(url, opts.timeoutMs, {}, {
-    sleepFn: opts._sleepFn,
-    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
-  });
+  const data = await fetchJson(url, opts.timeoutMs, {}, buildHttpReqOpts(opts));
   const mapped = (data.results || []).map(mapDoajArticle);
   const hasYearFilter = Boolean(opts.yearFrom || opts.yearTo);
   const filtered = mapped.filter((item) => {
@@ -995,6 +1003,9 @@ async function searchDoaj(opts) {
   }
   return filtered.slice(0, opts.limit);
 }
+
+const GARUDA_LANG_ONLY_RE =
+  /^(?:bahasa\s+indonesia|indonesia|indonesian|english|bahasa\s+inggris|inggris|bilingual|multilingual|arabic|arab)$/i;
 
 /**
  * Parse official Indonesian GARUDA portal HTML search cards (garuda.kemdiktisaintek.go.id).
@@ -1034,13 +1045,17 @@ export function parseGarudaHtml(html, opts = {}) {
     const anyYearMatch = subtitleRaw.match(/\((\d{4})\)/) || subtitleRaw.match(/\b(19\d{2}|20\d{2})\b/);
     const year = anyYearMatch ? Number.parseInt(anyYearMatch[1], 10) : null;
     // Extract journal name strictly from the leading segment before Vol/Volume/No/(YYYY);
-    // never treat post-colon issue labels (e.g. ": Abdira, Oktober") as journal names.
+    // strip/skip language labels (e.g. "Bahasa Indonesia") and never treat post-colon issue labels as venue.
     const leadingMatch = subtitleRaw.match(
       /^(.*?)(?:\bVol(?:ume)?\.?\s*\d|\bNo\.?\s*\d|\(\s*(?:19|20)\d{2}\s*\))/i
     );
-    const leadingVenue = leadingMatch
-      ? leadingMatch[1].replace(/[\s,;:\-\u2013\u2014]+$/, "").trim()
+    const cleanedLeading = leadingMatch
+      ? leadingMatch[1]
+          .replace(/[\s,;:\-\u2013\u2014]+$/, "")
+          .replace(/^(?:bahasa\s+indonesia|bahasa\s+inggris|indonesian|english)\s*[:\-\u2013\u2014|]\s*/i, "")
+          .trim()
       : "";
+    const leadingVenue = GARUDA_LANG_ONLY_RE.test(cleanedLeading) ? "" : cleanedLeading;
     const venue = structuredVenue || (leadingVenue.length >= 2 ? leadingVenue : null);
     const issueInfo = subtitleRaw || null;
 
@@ -1087,10 +1102,7 @@ export function parseGarudaHtml(html, opts = {}) {
 
 async function searchGaruda(opts) {
   const url = `https://garuda.kemdiktisaintek.go.id/documents?q=${encodeURIComponent(opts.query)}`;
-  const html = await fetchText(url, opts.timeoutMs, "text/html, application/xhtml+xml", {
-    sleepFn: opts._sleepFn,
-    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
-  });
+  const html = await fetchText(url, opts.timeoutMs, "text/html, application/xhtml+xml", buildHttpReqOpts(opts));
   return parseGarudaHtml(html, opts);
 }
 
@@ -1148,7 +1160,7 @@ async function searchGoogleScholar(opts) {
     `https://serpapi.com/search.json?${params.toString()}`,
     opts.timeoutMs,
     {},
-    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
+    buildHttpReqOpts(opts)
   );
   return (data.organic_results || []).map(mapSerpApiGoogleScholar);
 }
@@ -1568,7 +1580,15 @@ export async function fetchOaText(rawOpts) {
 
   if (opts.withPdf && candidatePdfUrl) {
     try {
-      const pdfBuf = await fetchPdfBuffer(candidatePdfUrl, timeoutMs);
+      const pdfBuf = await fetchPdfBuffer(
+        candidatePdfUrl,
+        timeoutMs,
+        MAX_OA_PDF_BYTES,
+        2,
+        opts._sleepFn || sleep,
+        opts.maxRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS,
+        opts.maxFirstRetryWaitMs ?? DEFAULT_MAX_FIRST_RETRY_WAIT_MS
+      );
       const extracted = extractPdfTextFromBuffer(pdfBuf, {
         filePath: candidatePdfUrl,
         section: opts.section,
@@ -1706,12 +1726,20 @@ function isApaParticle(tok) {
   return APA_PARTICLES.has(clean) || /^al-/.test(clean);
 }
 
+const UNAMBIGUOUS_CORP_RE =
+  /\b(organization|organisation|university|universitas|institute|institut|association|ministry|kementerian|commission|foundation|consortium|committee|council|society|department|agency|collaborat|lembaga|direktorat|bappenas|kemendikbud|kemdiktisaintek|kemenkes|kominfo|otoritas|yayasan|persatuan|himpunan|WHO|IEEE|ACM|UNESCO|BPS|BRIN|LIPI|BPK|KPK|BNPB|BMKG|BPOM)\b/i;
+
+const AMBIGUOUS_CORP_TOKEN_RE =
+  /\b(badan|statistik|pusat|dewan|balai|biro|komisi|ikatan|asosiasi|center|centre|group)\b/gi;
+
 function isCorporateAuthor(name) {
-  const tokens = String(name || "").trim().split(/\s+/).filter(Boolean);
+  const cleaned = String(name || "").trim();
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
   if (tokens.length < 2) return false;
-  return /\b(organization|organisation|university|universitas|institute|institut|association|ministry|kementerian|commission|foundation|consortium|committee|council|society|department|agency|center|centre|group|collaborat|badan|statistik|pusat|lembaga|direktorat|bappenas|kemendikbud|kemdiktisaintek|kemenkes|kominfo|biro|balai|dewan|komisi|otoritas|yayasan|persatuan|ikatan|asosiasi|himpunan|WHO|IEEE|ACM|UNESCO|BPS|BRIN|LIPI|BPK|KPK|BNPB|BMKG|BPOM)\b/i.test(
-    name
-  );
+  if (UNAMBIGUOUS_CORP_RE.test(cleaned)) return true;
+  // Require >=2 ambiguous agency tokens so personal names like "Dewan Pratama" stay personal names
+  const ambiguousHits = cleaned.match(AMBIGUOUS_CORP_TOKEN_RE) || [];
+  return ambiguousHits.length >= 2;
 }
 
 function formatInitialTokens(givenTokens) {
@@ -1993,8 +2021,12 @@ export async function searchPapers(rawOpts) {
     ? deduped.map(({ abstract: _abstract, ...compact }) => compact)
     : deduped;
   const warnings =
-    errors.length > 0 && results.length > 0
-      ? [`Partial results returned: ${errors.map((e) => `${e.source} (${e.error})`).join("; ")}`]
+    errors.length > 0
+      ? [
+          results.length > 0
+            ? `Partial results returned: ${errors.map((e) => `${e.source} (${e.error})`).join("; ")}`
+            : `All queried sources failed: ${errors.map((e) => `${e.source} (${e.error})`).join("; ")}`,
+        ]
       : [];
 
   return {

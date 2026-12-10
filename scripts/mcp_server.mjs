@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v1.0.2 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Achlysia MCP Server v1.0.3 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
  * Exposes Achlysia Scout (dynamic skill discovery), Scholar, Lens, and Doctor deterministic
  * tools, Content-Length (any header order) + NDJSON stdio framing, 16 MCP Resources, and 8 Prompts.
  * Stateless lifecycle: `tools/call` works directly without requiring a prior `initialize` handshake.
@@ -511,11 +511,17 @@ function makeError(id, code, message) {
  * Returns null for notifications (messages without `id`).
  */
 export async function handleJsonRpcMessage(msg) {
-  if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+  const isObj = Boolean(msg && typeof msg === "object" && !Array.isArray(msg));
+  const hasId = isObj && "id" in msg && msg.id !== undefined;
+  if (!isObj || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    // Per JSON-RPC 2.0, malformed notifications (no `id`) receive zero reply bytes
+    if (isObj && !hasId && ("method" in msg || msg.jsonrpc === "2.0")) {
+      return null;
+    }
     return makeError(msg?.id, -32600, "Invalid Request");
   }
 
-  const isNotification = !("id" in msg) || msg.id === undefined;
+  const isNotification = !hasId;
   const { id, method, params = {} } = msg;
 
   // Per JSON-RPC 2.0, ONLY notifications (messages without an `id`) omit a response.

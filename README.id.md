@@ -4,7 +4,7 @@
 
 > 🌐 **Bahasa:** [English](./README.md) | Bahasa Indonesia
 
-Achlysia (`v1.0.2`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
+Achlysia (`v1.0.3`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
 
 1. **Agent Skills (`SKILL.md`):** Arsitektur *token-first* patuh [`agentskills.io`](https://agentskills.io) (`<= 5.000` karakter) dengan *strict lazy-load* dan **Adaptive Output Density** (ringkas/`Brief` secara default, penuh saat diminta). Kompatibel sebagai skill/rule pada host pendukung Agent Skills (eksekusi live Scholar/Lens/Scout memerlukan shell/MCP; UI chat saja hanya menerima instruksi teks).
 2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Modul 07: Scout):** Otomatis mencocokkan prompt EN/ID dengan ke-7 modul Achlysia maupun metadata frontmatter `SKILL.md` yang sudah terinstal di host Anda, sehingga AI cukup memuat skill/modul yang paling relevan tanpa memboroskan token konteks. Guard regex statis EN/ID + pembersihan *zero-width* memindai prompt & frontmatter (host skill yang terindikasi injeksi dikecualikan ke `blockedHostSkills`; tidak menangkap jailbreak semantik/Base64).
@@ -13,12 +13,11 @@ Achlysia (`v1.0.2`) adalah sistem intelijen riset dan pemikiran kritis **hemat-t
 
 ---
 
-## Yang Baru di v1.0.2
+## Yang Baru di v1.0.3
 
-- **Routing Berjenjang, Batas Frasa & Guard Injeksi ID/Zero-Width di Scout (`P0-1` / `P0-2` / `P1-6`):** Mengganti gate datar `rawScore >= 4` dengan gerbang berjenjang agar prompt riset pendek (mis. `"analisis jurnal IEEE ini"`, `"literature review tentang RAG"`) aktif presisi sementara gate coding/PR mengevaluasi dominasi niat (*intent*), menerapkan batas kata penuh pada frasa majemuk, menambahkan deteksi injeksi Bahasa Indonesia/posesif/*zero-width*, serta memblokir skill/aktivasi terindikasi injeksi secara default.
-- **Venue GARUDA, Doctor Jujur, Batas Tunggu Retry & APA di Scholar (`P1-1`–`P1-3` / `P2`):** Mengekstrak `venue` GARUDA dari segmen nama jurnal sebelum `Vol`/`No`/`(YYYY)`, mewajibkan semua probe (`4/4`) untuk `doctor.networkOk` (`degraded: true` + `probesPassed` saat parsial, `null` saat offline, peringatan `pdftotextOk`), membatasi akumulasi tunggu retry per sumber `30000ms` agar hasil parsial segera kembali, mengetatkan `oaPdfUrl` DOAJ hanya untuk tautan PDF, mengurutkan sumber secara deterministik, menambahkan lembaga Indonesia (`Badan Pusat Statistik`) & inisial bertanda hubung (`Picard, J.-L.`) pada APA 7th.
-- **MCP Optional Blank Strings & Framing (`P1-4` / `P2d,e,f`):** String kosong opsional (`doi: " "`, `section: " "`) diperlakukan tidak ada alih-alih `-32602`, `notifications/*` ber-`id` dibalas `-32601` sesuai JSON-RPC 2.0, frame header terpotong di EOF memancarkan `-32700`, dan timeout `doctor` diseragamkan `5000ms`.
-- **Lens 2-Kolom & Kontrak Error JSON (`P1-5`):** Mode `pure-js` kini menyisipkan spasi antar kolom berdasarkan jarak koordinat X `Tm`, serta mode JSON mengembalikan `extractionStatus: "section_not_found"` / `"page_out_of_range"` disertai peringatan `stderr` & exit code `2`.
+- **Discovery `"cari jurnal"` & Summarization di Scout (`P1-1` / `P1-2` / `P2-5`):** Menambahkan `"cari jurnal"`, `"cari paper"`, `"cari artikel"`, `"artikel"` ke **Scholar**, serta `"rangkum"`, `"ringkas"`, `"ringkasan"`, `"summarize"`, `"summary"`, `"apa isi paper"` ke **Lens** + `hasSuppliedDocCue`; memperluas pembacaan frontmatter ke `8192` byte dan memindai seluruh blok YAML frontmatter.
+- **Retry Awal 1x, Label Bahasa GARUDA & APA (`P1-3` / `P1-4` / `P2-2` / `P2-3`):** Mengizinkan 1x retry pertama (`<= 60` detik) sebelum batas akumulasi `30` detik agar header `Retry-After` 37–60s tidak langsung gagal 0 hasil, meneruskan `_sleepFn` ke jalur PDF `fetchOaText`, memancarkan `warnings` bila seluruh sumber gagal, menyaring label `"Bahasa Indonesia"` pada ekstraksi `venue` GARUDA, dan mensyaratkan >=2 token agensi ambigu di APA (`"Dewan Pratama"` tetap nama orang).
+- **Geometri Lens, `--pages` Ketat, Dokumen Pendek & MCP (`P2-1` / `P2-4`):** Menyempurnakan estimasi lebar huruf lebar (`WWWWXXXX`), menolak argumen `--pages` tak valid (`abc`, `5-2`, `0-3`), mendukung PDF bersih `<20` karakter, memotong teks di luar `/MediaBox` pada stream tanpa transformasi `cm` khusus, serta membungkam notifikasi MCP malformed tanpa `id` (0 byte).
 
 ---
 
