@@ -4,11 +4,11 @@
 
 > 🌐 **Bahasa:** [English](./README.md) | Bahasa Indonesia
 
-Achlysia (`v3.0.1`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
+Achlysia (`v3.1.0`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
 
 1. **Agent Skills (`SKILL.md`):** Arsitektur *token-first* patuh [`agentskills.io`](https://agentskills.io) (`<= 5.000` karakter) dengan *strict lazy-load* dan **Adaptive Output Density** (ringkas/`Brief` secara default, penuh saat diminta).
 2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Modul 07: Scout):** Otomatis mencocokkan prompt EN/ID dengan ke-7 modul Achlysia maupun metadata frontmatter `SKILL.md` yang sudah terinstal di host Anda, sehingga AI cukup memuat skill/modul yang paling relevan tanpa memboroskan token konteks.
-3. **MCP Server (`scripts/mcp_server.mjs`):** Server `stdio` JSON-RPC 2.0 mendukung **NDJSON** + **`Content-Length`**, **`readOnlyHint` annotations**, **7 tools** (termasuk `achlysia_match_skill`), **16 MCP resources**, dan **8 MCP prompts**.
+3. **MCP Server (`scripts/mcp_server.mjs`):** Server `stdio` JSON-RPC 2.0 mendukung **NDJSON** + **`Content-Length`**, **`readOnlyHint` annotations**, **8 tools** (termasuk `achlysia_match_skill` dan `achlysia_doctor`), **16 MCP resources**, dan **8 MCP prompts**.
 4. **Self-Contained Adapters (`adapters/`):** `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/achlysia.mdc`, `SYSTEM_PROMPT_COMPACT.md` (`<= 3.500` kar), dan `SYSTEM_PROMPT.md`.
 
 ---

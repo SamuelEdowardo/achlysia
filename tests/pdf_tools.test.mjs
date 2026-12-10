@@ -132,16 +132,21 @@ endcmap
   assert.equal(extracted.toUnicodeCmapsFound, 2);
   assert.match(extracted.text, /ABCDE fixyz ABCDE ZZZZZZZ/);
 
-  // Ensure TJ kerning spaces (-250) and stream/endstream without preceding newline work
-  // while compressed binary streams containing accidental "BT...ET" bytes are ignored
+  // Ensure TJ kerning spaces (-250), stream/endstream without preceding newline, and
+  // /Subtype /Image FlateDecode stream skipping work cleanly without false matches
   const kernStream = zlib.deflateSync(
     Buffer.from(
       "BT /F1 12 Tf [(Acti)10(v)10(e)-250(Retrie)15(v)10(al)-250(Study)]TJ ET",
       "latin1"
     )
   );
+  const imageFakeTextStream = zlib.deflateSync(
+    Buffer.from("BT (FAKE_IMAGE_TEXT_SHOULD_BE_SKIPPED) Tj ET", "latin1")
+  );
   const noNewlinePdf = Buffer.concat([
-    Buffer.from("%PDF-1.5\n1 0 obj << /Filter /DCTDecode >>\nstream\nBT \x00\x01\x02 garbage ET\nendstream\n2 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    Buffer.from("%PDF-1.5\n1 0 obj << /Filter /DCTDecode >>\nstream\nBT \x00\x01\x02 garbage ET\nendstream\n2 0 obj << /Type /XObject /Subtype /Image /Filter /FlateDecode >>\nstream\n", "latin1"),
+    imageFakeTextStream,
+    Buffer.from("\nendstream\n3 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
     kernStream,
     Buffer.from("endstream\n%%EOF", "latin1"),
   ]);
@@ -149,7 +154,7 @@ endcmap
   assert.equal(kernRes.extractionStatus, "extracted_ok");
   assert.equal(kernRes.segmentsTotal, 1);
   assert.match(kernRes.text, /Active Retrieval Study/);
-  assert.doesNotMatch(kernRes.text, /garbage/);
+  assert.doesNotMatch(kernRes.text, /garbage|FAKE_IMAGE_TEXT_SHOULD_BE_SKIPPED/);
 });
 
 test("detectTextSections and sliceTextBySection extract targeted paper sections in EN and ID", () => {
@@ -185,6 +190,20 @@ test("detectTextSections and sliceTextBySection extract targeted paper sections 
   assert.equal(extractedSec.extractionStatus, "extracted_ok");
   assert.match(extractedSec.text, /Sampling across 30 Indonesian journals/);
   assert.doesNotMatch(extractedSec.text, /Final takeaway notes/);
+
+  const compoundPaper = [
+    "1.1.2 Background and Related Work",
+    "Previous work only studied small English benchmarks.",
+    "3. Results and Discussion",
+    "Macro-F1 reached 0.93 across balanced folds.",
+    "5. Kesimpulan dan Saran",
+    "Evaluasi lintas domain direkomendasikan.",
+  ].join("\n");
+  const compoundSecs = detectTextSections(compoundPaper);
+  assert.equal(compoundSecs.length, 3);
+  const concSlice = sliceTextBySection(compoundPaper, "conclusion", 1000);
+  assert.match(concSlice.sectionMatched, /Kesimpulan dan Saran/i);
+  assert.match(concSlice.text, /lintas domain/);
 });
 
 test("extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly", () => {

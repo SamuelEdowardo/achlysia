@@ -388,6 +388,21 @@ test("toBibtex deduplicates colliding keys, toRis and toMarkdown work cleanly", 
 
   const apa = toApa(items.slice(0, 1));
   assert.match(apa, /^Lovelace, A\., & Turing, A\. \(2024\)\. Verified Methods in AI\. \*Nature\*\. https:\/\/doi\.org\/10\.1038\/test1 \[VERIFIED_API\]$/);
+
+  const mixedAuthorsApa = toApa([
+    {
+      title: "Apakah Evaluasi Hoaks Akurat?",
+      authors: ["Santoso, Budi", "Turing AM", "van Dijk AB", "Dewi Sartika"],
+      year: 2025,
+      venue: "Jurnal NLP",
+      doi: "10.1234/nlp.2025",
+      verificationStatus: "VERIFIED_API",
+    },
+  ]);
+  assert.equal(
+    mixedAuthorsApa,
+    "Santoso, B., Turing, A. M., van Dijk, A. B., & Sartika, D. (2025). Apakah Evaluasi Hoaks Akurat? *Jurnal NLP*. https://doi.org/10.1234/nlp.2025 [VERIFIED_API]"
+  );
 });
 
 test("extractTextFromHtml isolates article content and drops hidden modals", () => {
@@ -423,8 +438,10 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
   process.env.S2_API_KEY = "test-s2-secret";
   delete process.env.SERPAPI_API_KEY;
   let retryCalls = 0;
+  let transientNetCalls = 0;
   let capturedS2Key = null;
   let capturedDoajUrl = null;
+  let capturedDoajSortUrl = null;
   let capturedOaCountryUrl = null;
 
   const samplePdfStream = zlib.deflateSync(
@@ -442,6 +459,18 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
     if (u.includes("doaj.org/api/search/articles")) {
+      if (u.includes("sorttest")) {
+        capturedDoajSortUrl = u;
+        return new Response(
+          JSON.stringify({
+            results: [
+              { bibjson: { title: "Older Paper", year: "2023", author: [{ name: "Budi Santoso" }], identifier: [{ type: "doi", id: "10.1/old" }] } },
+              { bibjson: { title: "Newer Paper", year: "2026", author: [{ name: "Siti Aminah" }], identifier: [{ type: "doi", id: "10.1/new" }] } },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
       capturedDoajUrl = u;
       return new Response(
         JSON.stringify({
@@ -539,6 +568,41 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
         });
       }
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    if (u.includes("mock-transient-network")) {
+      transientNetCalls++;
+      if (transientNetCalls === 1) {
+        throw new TypeError("fetch failed");
+      }
+      return new Response(JSON.stringify({ recovered: true }), { status: 200 });
+    }
+    if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Fpreprint-peer")) {
+      return new Response(
+        JSON.stringify({
+          id: "https://openalex.org/W888",
+          title: "Peer Upgraded Study",
+          publication_year: 2025,
+          type: "preprint",
+          doi: "https://doi.org/10.1000/preprint-peer",
+          best_oa_location: { pdf_url: "https://example.org/preprint-peer.pdf" },
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.crossref.org/works/10.1000%2Fpreprint-peer")) {
+      return new Response(
+        JSON.stringify({
+          message: {
+            DOI: "10.1000/preprint-peer",
+            title: ["Peer Upgraded Study"],
+            type: "journal-article",
+            "container-title": ["Journal of Verified Science"],
+            published: { "date-parts": [[2025]] },
+            author: [{ given: "Ada", family: "Lovelace" }],
+          },
+        }),
+        { status: 200 }
+      );
     }
     if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Fdemo")) {
       return new Response(
@@ -648,6 +712,39 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     const retried = await fetchWithTimeout("https://example.test/mock-retry-429", "application/json", true, 5000, 2);
     assert.equal(retried.ok, true);
     assert.equal(retryCalls, 2);
+
+    const netRetried = await fetchWithTimeout("https://example.test/mock-transient-network", "application/json", true, 5000, 2);
+    assert.equal(netRetried.recovered, true);
+    assert.equal(transientNetCalls, 2);
+
+    const peerUpgraded = await verifyDoi("10.1000/preprint-peer");
+    assert.equal(peerUpgraded.verified, true);
+    assert.equal(peerUpgraded.verificationStatus, "VERIFIED_API");
+    const peerUpgradedApa = toApa(
+      peerUpgraded.verified
+        ? [
+            {
+              ...peerUpgraded.crossref,
+              oaPdfUrl: peerUpgraded.openalex?.oaPdfUrl,
+              verificationStatus: peerUpgraded.verificationStatus,
+            },
+          ]
+        : []
+    );
+    assert.match(peerUpgradedApa, /Lovelace, A\./);
+    assert.match(toMarkdown(peerUpgraded), /https:\/\/example\.org\/preprint-peer\.pdf/);
+
+    const doajRecent = await searchPapers({
+      query: "sorttest",
+      sources: ["doaj"],
+      yearFrom: 2024,
+      yearTo: 2026,
+      sort: "recent",
+      limit: 5,
+    });
+    assert.match(capturedDoajSortUrl, /bibjson\.year%3A%5B2024%20TO%202026%5D/i);
+    assert.equal(doajRecent.results.length, 1);
+    assert.equal(doajRecent.results[0].title, "Newer Paper");
 
     const searchRes = await searchPapers({
       query: "mocked oa",

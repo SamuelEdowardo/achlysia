@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v3.0.1 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v3.1.0 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v3.0.1
+  console.log(`Achlysia Lens PDF Text Extractor v3.1.0
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
@@ -388,7 +388,7 @@ const SECTION_ALIASES = {
 };
 
 const KNOWN_HEADING_RE =
-  /^(?:##+\s*)?(?:(?:[1-9]\d*(?:\.\d+)?|[IVX]+)\s*\.?\s+)?(Abstract|Abstrak|Introduction|Pendahuluan|Background|Latar\s+Belakang|Related\s+Work|Literature\s+Review|Tinjauan\s+Pustaka|Kajian\s+Pustaka|Methodology|Methods|Metode(?:\s+Penelitian)?|Metodologi|Materials\s+and\s+Methods|Experimental\s+Setup|Experiments|Evaluation|Results|Findings|Hasil(?:\s+dan\s+Pembahasan)?|Discussion|Pembahasan|Limitations|Conclusion|Conclusions|Simpulan|Kesimpulan|References|Bibliography|Daftar\s+Pustaka|Appendix)\b(?:\s*[:.\-]\s*|\s*$)/gim;
+  /^(?:##+\s*)?(?:(?:[1-9]\d*(?:\.\d+){0,2}|[IVX]+)\s*\.?\s+)?(Abstract|Abstrak|Introduction|Pendahuluan|Background(?:\s+and\s+Related\s+Work)?|Latar\s+Belakang|Related\s+Work|Literature\s+Review|Tinjauan\s+Pustaka|Kajian\s+Pustaka|Methodology|Methods|Metode(?:\s+Penelitian)?|Metodologi|Materials\s+and\s+Methods|Experimental\s+Setup|Experiments|Evaluation|Results(?:\s+and\s+Discussion)?|Findings|Hasil(?:\s+dan\s+Pembahasan)?|Discussion(?:\s+and\s+Conclusions?)?|Pembahasan|Limitations|Conclusions?(?:\s+and\s+Future\s+Work)?|Simpulan(?:\s+dan\s+Saran)?|Kesimpulan(?:\s+dan\s+Saran)?|References|Bibliography|Daftar\s+Pustaka|Appendix)\b(?:\s*[:.\-]\s*|\s*$)/gim;
 
 const MARKDOWN_HEADING_RE = /^##+\s+([^\n]{2,90})$/gm;
 
@@ -507,6 +507,18 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
   };
 }
 
+function sliceStreamDictWindow(raw, startOffset) {
+  const prevEndStream = raw.lastIndexOf("endstream", startOffset);
+  const prevEndObj = raw.lastIndexOf("endobj", startOffset);
+  const floor = Math.max(
+    0,
+    startOffset - 600,
+    prevEndStream !== -1 ? prevEndStream + 9 : 0,
+    prevEndObj !== -1 ? prevEndObj + 6 : 0
+  );
+  return raw.slice(floor, startOffset);
+}
+
 export function extractPdfTextFromBuffer(buf, opts = {}) {
   const info = inspectPdfBuffer(buf, opts.filePath || "<buffer>");
   if (!info.isValidPdfHeader) {
@@ -536,8 +548,9 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
   const streamRe = /stream\r?\n([\s\S]*?)endstream/g;
   for (const m of raw.matchAll(streamRe)) {
     const startOffset = m.index ?? 0;
-    const dictWindow = raw.slice(Math.max(0, startOffset - 600), startOffset);
+    const dictWindow = sliceStreamDictWindow(raw, startOffset);
     if (!/\/FlateDecode\b/.test(dictWindow)) continue;
+    if (/\/Subtype\s*\/Image\b/i.test(dictWindow)) continue;
     const rawStreamStr = m[1];
     const trimmedStreamStr = rawStreamStr.replace(/\r?\n$/, "");
     let inflated = null;
@@ -583,7 +596,7 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
   }
   for (const m of raw.matchAll(streamRe)) {
     const startOffset = m.index ?? 0;
-    const dictWindow = raw.slice(Math.max(0, startOffset - 600), startOffset);
+    const dictWindow = sliceStreamDictWindow(raw, startOffset);
     if (/\/Filter\b/.test(dictWindow)) continue;
     for (const bt of m[1].matchAll(/\bBT\b([\s\S]{1,200000}?)\bET\b/g)) {
       directBlocks.push(bt[1]);

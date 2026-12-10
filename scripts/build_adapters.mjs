@@ -48,7 +48,7 @@ function readSkillVersion(rootDir) {
   } catch {
     // Fall back to static default if package.json is absent in an isolated fixture
   }
-  return "2.2.0";
+  return "3.1.0";
 }
 
 function stripRelativeMarkdownLinks(markdown) {
@@ -102,7 +102,7 @@ function buildCompactProjectAdapter({ title, hostIntro, skillBody }) {
 
 ${hostIntro}
 
-> **MCP Integration:** Connect Achlysia's \`stdio\` MCP server (\`node /path/to/achlysia/scripts/mcp_server.mjs\`, \`Content-Length\` + NDJSON) to expose 7 read-only tools (incl. \`achlysia_match_skill\`), 16 Resources, and 8 Prompts. Run \`node scripts/scholarly_search.mjs doctor\` to verify local prerequisites.
+> **MCP Integration:** Connect Achlysia's \`stdio\` MCP server (\`node /path/to/achlysia/scripts/mcp_server.mjs\`, \`Content-Length\` + NDJSON) to expose 8 read-only tools (incl. \`achlysia_match_skill\` & \`achlysia_doctor\`), 16 Resources, and 8 Prompts. Run \`node scripts/scholarly_search.mjs doctor\` to verify local prerequisites.
 
 ---
 

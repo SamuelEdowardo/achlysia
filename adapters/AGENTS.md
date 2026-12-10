@@ -4,11 +4,11 @@
 
 Self-contained instructions for agents reading `AGENTS.md` (OpenAI Codex CLI, OpenCode, Roo Code, Amp). Copy this single file to any repository root as `AGENTS.md`.
 
-> **MCP Integration:** Connect Achlysia's `stdio` MCP server (`node /path/to/achlysia/scripts/mcp_server.mjs`, `Content-Length` + NDJSON) to expose 7 read-only tools (incl. `achlysia_match_skill`), 16 Resources, and 8 Prompts. Run `node scripts/scholarly_search.mjs doctor` to verify local prerequisites.
+> **MCP Integration:** Connect Achlysia's `stdio` MCP server (`node /path/to/achlysia/scripts/mcp_server.mjs`, `Content-Length` + NDJSON) to expose 8 read-only tools (incl. `achlysia_match_skill` & `achlysia_doctor`), 16 Resources, and 8 Prompts. Run `node scripts/scholarly_search.mjs doctor` to verify local prerequisites.
 
 ---
 
-# Achlysia v3.0 — Token-First Orchestrator
+# Achlysia v3.1 — Token-First Orchestrator
 
 **Think before building. Research before concluding. Challenge before accepting. Refine before shipping.**
 
@@ -33,7 +33,7 @@ Decline full activation for routine debugging, syntax fixes, or UI styling (unle
 ## 2. Clarification, Lazy-Load & Execution
 - **Clarification:** Ask <= **1–2 rounds** (<= 3–4 grouped questions), or proceed immediately under explicit **Assumptions**. Pause after **Forge** before broad thesis searches.
 - **Self-Contained Rules:** Core playbooks are embedded below; use concise output unless Full Mode is requested.
-- **CLI / MCP Tools:** Call MCP tools (`achlysia_match_skill`, `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`) if active; else run `node "scripts/<script>.mjs"`. Prefer `--brief` on metadata sweeps and `--section <name>` on long papers. Stop cleanly if network-blocked.
+- **CLI / MCP Tools:** Call MCP tools (`achlysia_match_skill`, `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`, `achlysia_doctor`) if active; else run `node "scripts/<script>.mjs"`. Prefer `--brief` on metadata sweeps and `--section <name>` on long papers. Stop cleanly if network-blocked.
 - **Batch & Loops:** Parallelize 3+ PDFs/DBs if host supports (else sequential by section), pass concise artifacts (`Project Brief`, `Source Registry`, `Evidence Matrix`, `Risk Patch List`, `Citation Lock List`), and cap loops at **2 cycles**.
 
 ## 3. Adaptive Output & Integrity Gate

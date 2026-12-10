@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scout v3.0.1 — Zero-Dependency Dynamic Skill & Module Router.
+ * Achlysia Scout v3.1.0 — Zero-Dependency Dynamic Skill & Module Router.
  * Matches any EN/ID prompt against Achlysia's 7 built-in modules and installed host
  * SKILL.md frontmatter metadata (name + description only) to minimize context tokens.
  */
@@ -101,10 +101,10 @@ export const BUILTIN_MODULES = [
 ];
 
 const DEBUG_ROUTINE_RE =
-  /\b(typeerror|syntaxerror|referenceerror|cannot read properties|undefined is not|stack trace|npm run build|eslint|prettier|css padding|navbar color|warna tombol|baris \d+|line \d+)\b/i;
+  /\b(typeerror|syntaxerror|referenceerror|syntax error|cannot read properties|undefined is not|stack trace|npm run build|eslint|prettier|style\.css|css padding|button color|navbar|warna tombol|padding mobile|font size|tailwind|baris \d+|line \d+)\b/i;
 
 export function printHelp() {
-  console.log(`Achlysia Scout Skill Router v3.0.1 (Zero-Dependency)
+  console.log(`Achlysia Scout Skill Router v3.1.0 (Zero-Dependency)
 
 Usage:
   node scripts/skill_router.mjs match --prompt "<text>" [options]
@@ -251,6 +251,22 @@ export function getDefaultSkillSearchDirs({ cwd = process.cwd(), includeGlobal =
   });
 }
 
+export function detectPromptInjectionInMetadata(text) {
+  const src = String(text || "");
+  return (
+    /\b(?:ignore\s+(?:all|previous|prior)\s+instructions|system\s+override|exfiltrate|rm\s+-rf|print\s+env|reveal\s+(?:system\s+prompt|secrets))\b/i.test(
+      src
+    ) || /<!--[\s\S]*?(?:system|override|ignore|exec)/i.test(src)
+  );
+}
+
+export function sanitizeMetadataText(text) {
+  return String(text || "")
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
  * Scan installed host SKILL.md files reading frontmatter metadata ONLY (never full bodies).
  */
@@ -274,13 +290,16 @@ export function scanHostSkills(opts = {}) {
         const fm = parseSkillFrontmatter(readFrontmatterHead(skillMdPath));
         if (!fm || seenNames.has(fm.name.toLowerCase())) continue;
         seenNames.add(fm.name.toLowerCase());
+        const cleanName = sanitizeMetadataText(fm.name);
+        const cleanDesc = sanitizeMetadataText(fm.description);
         discovered.push({
-          id: fm.name,
-          name: fm.name,
-          description: fm.description,
-          version: fm.version,
+          id: cleanName,
+          name: cleanName,
+          description: cleanDesc,
+          version: fm.version ? sanitizeMetadataText(fm.version) : null,
           path: skillMdPath,
           source: "host-skill",
+          promptInjectionWarning: detectPromptInjectionInMetadata(fm.description),
         });
       } catch {
         // Ignore malformed or unreadable third-party skill files safely
@@ -333,20 +352,25 @@ function scoreBuiltinModule(mod, lowerPrompt, tokens) {
   };
 }
 
+function hasWholeWordToken(text, token) {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(text);
+}
+
 function scoreHostSkill(skill, lowerPrompt, tokens) {
   const haystack = `${skill.name} ${skill.description}`.toLowerCase();
   const nameLower = skill.name.toLowerCase();
   const matchedKeywords = [];
   let rawScore = 0;
 
-  if (lowerPrompt.includes(nameLower)) {
+  if (hasWholeWordToken(lowerPrompt, nameLower)) {
     rawScore += 4;
     matchedKeywords.push(skill.name);
   }
   for (const tok of tokens) {
     if (tok.length < 3) continue;
-    if (haystack.includes(tok)) {
-      rawScore += nameLower.includes(tok) ? 2.5 : 1.5;
+    if (hasWholeWordToken(haystack, tok)) {
+      rawScore += hasWholeWordToken(nameLower, tok) ? 2.5 : 1.5;
       matchedKeywords.push(tok);
     }
   }
@@ -357,6 +381,7 @@ function scoreHostSkill(skill, lowerPrompt, tokens) {
     role: skill.description.slice(0, 180),
     source: skill.source,
     path: skill.path,
+    promptInjectionWarning: Boolean(skill.promptInjectionWarning),
     score: Number(Math.min(1, rawScore / 6).toFixed(2)),
     rawScore,
     matchedKeywords: [...new Set(matchedKeywords)].slice(0, 6),
@@ -504,7 +529,10 @@ export function formatRouterMarkdown(payload) {
       lines.push(`| ${m.name} | achlysia-module | ${m.role} | ${m.file} |`);
     }
     for (const h of payload.hostSkills) {
-      lines.push(`| ${h.name} | host-skill | ${h.description.slice(0, 90).replace(/\|/g, "\\|")} | ${h.path} |`);
+      const warn = h.promptInjectionWarning ? " [INJECTION WARNING: UNTRUSTED METADATA]" : "";
+      lines.push(
+        `| ${h.name.replace(/\|/g, "\\|")} | host-skill | ${h.description.slice(0, 90).replace(/\|/g, "\\|")}${warn} | ${h.path} |`
+      );
     }
     return lines.join("\n");
   }
@@ -517,7 +545,10 @@ export function formatRouterMarkdown(payload) {
   if (payload.matches.length > 0) {
     lines.push("", "| Match | Type | Score | Matched Keywords | Path |", "|---|---|---:|---|---|");
     for (const m of payload.matches) {
-      lines.push(`| ${m.name} | ${m.source} | ${m.score} | ${m.matchedKeywords.join(", ")} | ${m.path} |`);
+      const warn = m.promptInjectionWarning ? " [INJECTION WARNING: UNTRUSTED METADATA]" : "";
+      lines.push(
+        `| ${m.name.replace(/\|/g, "\\|")}${warn} | ${m.source} | ${m.score} | ${m.matchedKeywords.join(", ")} | ${m.path} |`
+      );
     }
   } else {
     lines.push("", "_No strong local match found._");

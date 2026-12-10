@@ -4,11 +4,11 @@
 
 > 🌐 **Language:** English | [Bahasa Indonesia](./README.id.md)
 
-Achlysia (`v3.0.1`) is a **token-optimized, zero-dependency, MIT-licensed** AI intelligence and academic research system built for **all modern AI agents and MCP clients** via three distribution channels:
+Achlysia (`v3.1.0`) is a **token-optimized, zero-dependency, MIT-licensed** AI intelligence and academic research system built for **all modern AI agents and MCP clients** via four integrated surfaces:
 
 1. **Agent Skills (`SKILL.md`):** Token-first [`agentskills.io`](https://agentskills.io) orchestrator (`<= 5,000` chars) with strict on-demand lazy loading and **Adaptive Output Density** (*Brief* by default, *Full* on request). Works across Claude Code, OpenAI Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, and Roo Code.
 2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Module 07: Scout):** Automatically matches any EN/ID prompt against Achlysia's 7 modules and installed host `SKILL.md` frontmatter metadata (`name` + `description` only) to load **only** what fits that single task while cutting context overhead.
-3. **MCP Server (`scripts/mcp_server.mjs`):** Zero-dependency `stdio` JSON-RPC 2.0 server supporting **NDJSON** and **`Content-Length`** framing, **`readOnlyHint` annotations**, **7 tools** (including `achlysia_match_skill`), **16 MCP resources**, and **8 MCP prompts**.
+3. **MCP Server (`scripts/mcp_server.mjs`):** Zero-dependency `stdio` JSON-RPC 2.0 server supporting **NDJSON** and **`Content-Length`** framing, **`readOnlyHint` annotations**, **8 tools** (including `achlysia_match_skill` and `achlysia_doctor`), **16 MCP resources**, and **8 MCP prompts**.
 4. **Self-Contained Adapters (`adapters/`):** Auto-generated standalone instructions with zero broken relative links (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/achlysia.mdc`, `SYSTEM_PROMPT_COMPACT.md` `<= 3,500` chars, and `SYSTEM_PROMPT.md`).
 
 ---
@@ -45,7 +45,7 @@ Achlysia (`v3.0.1`) is a **token-optimized, zero-dependency, MIT-licensed** AI i
 
 ```text
 achlysia/
-├── SKILL.md                          # Token-optimized Master Orchestrator (<= 5,000 chars, v3.0.1)
+├── SKILL.md                          # Token-optimized Master Orchestrator (<= 5,000 chars, v3.1.0)
 ├── package.json                      # Metadata, npm scripts & zero-dep CLI bins
 ├── .gitattributes                    # Consistent LF line endings across Windows/macOS/Linux
 ├── scripts/
@@ -53,7 +53,7 @@ achlysia/
 │   ├── scholarly_search.mjs          # CLI & library: 10+ sources, --country, --brief, fetch (--section/--with-pdf), APA/BibTeX/RIS, doctor
 │   ├── pdf_inspect.mjs               # PDF signature, encryption, page count & text likelihood inspector
 │   ├── pdf_extract.mjs               # Pure-Node zlib & Poppler extractor (+ hex, UTF-16BE, /ToUnicode CMap, --pages, --section)
-│   ├── mcp_server.mjs                # MCP Server (NDJSON & Content-Length framing, 7 annotated tools, 16 resources, 8 prompts)
+│   ├── mcp_server.mjs                # MCP Server (NDJSON & Content-Length framing, 8 annotated tools, 16 resources, 8 prompts)
 │   └── build_adapters.mjs            # Self-contained adapter generator & drift checker
 ├── adapters/                         # AGENTS.md, CLAUDE.md, achlysia.mdc, SYSTEM_PROMPT_COMPACT.md, SYSTEM_PROMPT.md
 ├── references/                       # Streamlined playbooks (strict lazy-load)

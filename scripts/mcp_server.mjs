@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v3.0.1 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
- * Exposes Achlysia Scout (dynamic skill discovery), Scholar & Lens deterministic tools,
- * Content-Length + NDJSON stdio framing, 16 MCP Resources, and 8 module Prompts.
+ * Achlysia MCP Server v3.1.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Exposes Achlysia Scout (dynamic skill discovery), Scholar, Lens, and Doctor deterministic
+ * tools, Content-Length + NDJSON stdio framing, 16 MCP Resources, and 8 module Prompts.
  */
 
 import fs from "node:fs";
@@ -14,6 +14,7 @@ import { formatRouterMarkdown, matchPromptToSkills } from "./skill_router.mjs";
 import {
   fetchOaText,
   formatPayload,
+  runDoctor,
   searchPapers,
   traceCitations,
   verifyDoi,
@@ -246,6 +247,38 @@ export const TOOLS = [
       required: ["prompt"],
     },
   },
+  {
+    name: "achlysia_doctor",
+    description:
+      "Check Achlysia runtime prerequisites (Node.js version, Poppler pdftotext, SKILL.md, MCP config) and optional live source reachability.",
+    annotations: {
+      title: "Achlysia Environment Doctor",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        offline: {
+          type: "boolean",
+          description: "Skip live HTTPS reachability probes for instant local check (default: true).",
+        },
+        timeoutMs: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 15000,
+          description: "Live probe timeout in ms (default: 5000).",
+        },
+        format: {
+          type: "string",
+          enum: ["json", "markdown"],
+          description: "Output formatting (default: markdown).",
+        },
+      },
+    },
+  },
 ];
 
 const MODULE_PROMPTS = [
@@ -354,6 +387,13 @@ const TOOL_HANDLERS = {
       ? JSON.stringify(out, null, 2)
       : formatRouterMarkdown(out);
   },
+  async achlysia_doctor(args) {
+    const out = await runDoctor({
+      offline: args?.offline !== false,
+      timeoutMs: args?.timeoutMs,
+    });
+    return formatPayload(out, args?.format || "markdown");
+  },
 };
 
 function makeResponse(id, result) {
@@ -397,6 +437,16 @@ export async function handleJsonRpcMessage(msg) {
         const handler = TOOL_HANDLERS[toolName];
         if (!handler) {
           return isNotification ? null : makeError(id, -32602, `Unknown tool: ${toolName}`);
+        }
+        if (
+          params?.arguments !== undefined &&
+          (typeof params.arguments !== "object" ||
+            params.arguments === null ||
+            Array.isArray(params.arguments))
+        ) {
+          return isNotification
+            ? null
+            : makeError(id, -32602, "Invalid params: arguments must be an object");
         }
         try {
           const text = await handler(params?.arguments || {});

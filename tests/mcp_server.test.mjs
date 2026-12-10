@@ -21,7 +21,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "3.0.1");
+  assert.equal(init.result.serverInfo.version, "3.1.0");
   assert.ok(init.result.capabilities.resources);
 
   const notif = await handleJsonRpcMessage({
@@ -62,7 +62,33 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
     "achlysia_inspect_pdf",
     "achlysia_extract_pdf",
     "achlysia_match_skill",
+    "achlysia_doctor",
   ]);
+
+  const docCall = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 31,
+    method: "tools/call",
+    params: {
+      name: "achlysia_doctor",
+      arguments: { offline: true, format: "json" },
+    },
+  });
+  assert.equal(docCall.result.isError, false);
+  const parsedDoc = JSON.parse(docCall.result.content[0].text);
+  assert.equal(parsedDoc.ok, true);
+  assert.equal(parsedDoc.offline, true);
+
+  const badArgsCall = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 32,
+    method: "tools/call",
+    params: {
+      name: "achlysia_doctor",
+      arguments: ["invalid-array"],
+    },
+  });
+  assert.equal(badArgsCall.error.code, -32602);
 
   const matchCall = await handleJsonRpcMessage({
     jsonrpc: "2.0",
