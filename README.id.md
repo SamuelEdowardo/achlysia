@@ -1,69 +1,137 @@
 # Achlysia
 
-**Think. Research. Challenge. Create.**
+Think. Research. Challenge. Create.
 
-> 🌐 **Bahasa:** [English](./README.md) | Bahasa Indonesia
+Bahasa: [English](./README.md) | Bahasa Indonesia
 
-Achlysia (`v1.0.3`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
+Achlysia (`v1.0.3`) adalah toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) untuk penelusuran literatur terverifikasi, ekstraksi PDF, pemikiran kritis, dan penyuntingan naskah akademik. Proyek ini dirilis di bawah lisensi MIT dalam empat format: skill `agentskills.io` (`SKILL.md`, `<= 5.000` karakter), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
 
-1. **Agent Skills (`SKILL.md`):** Arsitektur *token-first* patuh [`agentskills.io`](https://agentskills.io) (`<= 5.000` karakter) dengan *strict lazy-load* dan **Adaptive Output Density** (ringkas/`Brief` secara default, penuh saat diminta). Kompatibel sebagai skill/rule pada host pendukung Agent Skills (eksekusi live Scholar/Lens/Scout memerlukan shell/MCP; UI chat saja hanya menerima instruksi teks).
-2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Modul 07: Scout):** Otomatis mencocokkan prompt EN/ID dengan ke-7 modul Achlysia maupun metadata frontmatter `SKILL.md` yang sudah terinstal di host Anda, sehingga AI cukup memuat skill/modul yang paling relevan tanpa memboroskan token konteks. Guard regex statis EN/ID + pembersihan *zero-width* memindai prompt & frontmatter (host skill yang terindikasi injeksi dikecualikan ke `blockedHostSkills`; tidak menangkap jailbreak semantik/Base64).
-3. **MCP Server (`scripts/mcp_server.mjs`):** Server `stdio` JSON-RPC 2.0 mendukung **NDJSON** + **`Content-Length`**, **`readOnlyHint` annotations**, **8 tools** (termasuk `achlysia_match_skill` dan `achlysia_doctor`), **16 MCP resources**, dan **8 MCP prompts**.
-4. **Self-Contained Adapters (`adapters/`):** `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/achlysia.mdc`, `SYSTEM_PROMPT_COMPACT.md` (`<= 3.500` kar), dan `SYSTEM_PROMPT.md`.
+## Mulai Cepat
 
----
-
-## Yang Baru di v1.0.3
-
-- **Discovery `"cari jurnal"` & Summarization di Scout (`P1-1` / `P1-2` / `P2-5`):** Menambahkan `"cari jurnal"`, `"cari paper"`, `"cari artikel"`, `"artikel"` ke **Scholar**, serta `"rangkum"`, `"ringkas"`, `"ringkasan"`, `"summarize"`, `"summary"`, `"apa isi paper"` ke **Lens** + `hasSuppliedDocCue`; memperluas pembacaan frontmatter ke `8192` byte dan memindai seluruh blok YAML frontmatter.
-- **Retry Awal 1x, Label Bahasa GARUDA & APA (`P1-3` / `P1-4` / `P2-2` / `P2-3`):** Mengizinkan 1x retry pertama (`<= 60` detik) sebelum batas akumulasi `30` detik agar header `Retry-After` 37–60s tidak langsung gagal 0 hasil, meneruskan `_sleepFn` ke jalur PDF `fetchOaText`, memancarkan `warnings` bila seluruh sumber gagal, menyaring label `"Bahasa Indonesia"` pada ekstraksi `venue` GARUDA, dan mensyaratkan >=2 token agensi ambigu di APA (`"Dewan Pratama"` tetap nama orang).
-- **Geometri Lens, `--pages` Ketat, Dokumen Pendek & MCP (`P2-1` / `P2-4`):** Menyempurnakan estimasi lebar huruf lebar (`WWWWXXXX`), menolak argumen `--pages` tak valid (`abc`, `5-2`, `0-3`), mendukung PDF bersih `<20` karakter, memotong teks di luar `/MediaBox` pada stream tanpa transformasi `cm` khusus, serta membungkam notifikasi MCP malformed tanpa `id` (0 byte).
-
----
-
-## Tujuh Modul Spesialisasi
-
-1. **Forge:** Brainstorming arsitektur *first-principles*, analisis anggaran realistis, bobot kelayakan dinamis, dan *Decision Gate* (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
-2. **Scholar:** Penelusuran literatur global & Indonesia (**OpenAlex**, **Crossref**, **DOAJ** dengan sortir tahun menurun di sisi klien untuk `recent`, **GARUDA Kemdiktisaintek**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**, plus opsional **Google Scholar** via `SERPAPI_API_KEY`), dengan `--country ID`, `--brief`, deduplikasi & verifikasi DOI, *citation chaining*, `fetch` OA (`XML`/`HTML`/`--with-pdf`), serta ekspor BibTeX/RIS/APA.
-3. **Lens:** Pembacaan & perbandingan paper lintas disiplin dengan `--section` (`maxChars: 60000` default — cukup untuk paper 10 halaman JoGTC `46.680` karakter tanpa terpotong, meski paper lebih padat dapat melewati batas dan menandai `truncated: true`; gunakan `--section`/`--brief` untuk batch 3+ paper; tata letak PDF 2 kolom penuh tidak didukung secara rapi untuk urutan baca tanpa Poppler `pdftotext`), rujukan `[Sec/p./Table]`, penanda `[NOT REPORTED IN DOCUMENT]`, dan 6 dimensi *research gap*.
-4. **Argus:** Evaluasi pemikiran kritis dengan *Steelmanning*, pemisahan fakta vs asumsi, audit bias, *Pre-Mortem* 12 bulan, dan *Confidence Calibration* (`HIGH` / `MEDIUM` / `LOW`).
-5. **Enchant:** Audit diagnostik 5 sumbu dan penyempurnaan struktur draf/proposal tanpa mengarang bukti (`[NEEDS SOURCE / DATA]`).
-6. **Paraphrasing:** Parafrasa akademik berbasis transformasi sintaks (*anti-patchwriting*), kunci istilah teknis/kualifier/sitasi, dan naturalisasi (*anti-AI-tell*).
-7. **Scout:** Pencarian skill & modul otomatis (`scripts/skill_router.mjs` / `achlysia_match_skill`) dari 7 modul Achlysia & `SKILL.md` terinstal (membaca YAML frontmatter saja) untuk memangkas token konteks.
-
----
-
-## Cakupan Jurnal Indonesia & Google Scholar
-
-- **`garuda` ([GARUDA Kemdiktisaintek](https://garuda.kemdiktisaintek.go.id))**, **`doaj --country ID`**, **`openalex --country ID`**, dan **`crossref`** secara otomatis menjangkau ribuan artikel jurnal Indonesia terakreditasi (termasuk jurnal SINTA yang memakai DOI Crossref / indeks DOAJ / GARUDA).
-- **SINTA (`403 Forbidden`) & Google Scholar (reCAPTCHA):** Achlysia tidak pernah membobol WAF/CAPTCHA. `googlescholar` berjalan legal melalui kunci API opsional pengguna sendiri (`SERPAPI_API_KEY`); tanpa kunci tersebut atau saat diminta `sinta`, CLI melaporkan batasannya secara transparan dan mengarahkan ke tautan pencarian resmi serta sumber `garuda,doaj,openalex --country ID`.
-
----
-
-## Contoh Pemakaian & Pengujian
+### 1. Instal sebagai Agent Skill
 
 ```bash
-# Instalasi global ke seluruh AI coding agent
 npx skills add SamuelEdowardo/achlysia --all -g
+```
 
-# Diagnostik, cek sinkronisasi adapter, & jalankan tes (termasuk batas token v1.0)
-npm run doctor
+Kompatibel dengan host pendukung Agent Skills seperti Claude Code, Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, dan Roo Code. Eksekusi langsung Scholar, Lens, dan Scout memerlukan shell atau klien MCP; UI berbasis chat saja (Claude Projects, ChatGPT Projects, NotebookLM) hanya menggunakan instruksi teksnya.
+
+### 2. Verifikasi Lokal
+
+```bash
+npm run doctor -- --offline
 npm run adapters:check
 npm test
+```
 
-# Scout: cari modul/skill terhemat yang cocok dengan prompt
+Jalankan `npm run doctor` tanpa `--offline` untuk mengecek keterjangkauan endpoint langsung (OpenAlex, Crossref, DOAJ, dan GARUDA).
+
+### 3. Hubungkan Server MCP
+
+Tambahkan konfigurasi berikut ke klien MCP Anda (sesuai [`examples/mcp_config.example.json`](./examples/mcp_config.example.json)):
+
+```json
+{
+  "mcpServers": {
+    "achlysia": {
+      "command": "node",
+      "args": ["/ABS/PATH/TO/achlysia/scripts/mcp_server.mjs"],
+      "env": {
+        "ACHLYSIA_MAILTO": "optional-polite-pool@example.com"
+      }
+    }
+  }
+}
+```
+
+Server mendukung framing NDJSON maupun `Content-Length` dengan urutan header bebas, menegosiasikan `protocolVersion` (`2025-03-26`, `2024-11-05`), dan menerima `tools/call` baik sebelum maupun sesudah `initialize`. `achlysia_doctor` menggunakan default `offline: true` dan `format: "json"`.
+
+### 4. Pemakaian di UI Chat Saja
+
+Salin [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) (`<= 3.500` karakter) untuk kolom instruksi dengan batas karakter ketat, atau [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) (`<= 25.000` byte) jika Anda ingin memuat seluruh 7 modul sekaligus tanpa *lazy loading*.
+
+## Modul Spesialisasi
+
+| Modul | Fokus kerja | Referensi |
+|---|---|---|
+| Forge | Brainstorming arsitektur, realisme anggaran, skor kelayakan berbobot, dan gate keputusan (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`) | [`forge.md`](./references/modules/forge.md) |
+| Scholar | Penelusuran jurnal global dan Indonesia terverifikasi, deduplikasi serta verifikasi DOI, *citation chaining*, pengambilan teks OA, dan ekspor BibTeX/RIS/APA | [`scholar.md`](./references/modules/scholar.md) |
+| Lens | Ekstraksi PDF/XML/HTML per bagian (`--section`), batas teks penuh `maxChars: 60000`, rujukan halaman, penanda `[NOT REPORTED IN DOCUMENT]`, dan pemetaan *research gap* | [`lens.md`](./references/modules/lens.md) |
+| Argus | *Steelmanning*, pemisahan fakta vs. asumsi, audit kesesatan logika, matriks *pre-mortem* 12 bulan, dan kalibrasi keyakinan | [`argus.md`](./references/modules/argus.md) |
+| Enchant | Audit diagnostik 5 sumbu dan penguatan struktur draf atau proposal tanpa mengarang metrik maupun sitasi (`[NEEDS SOURCE / DATA]`) | [`enchant.md`](./references/modules/enchant.md) |
+| Paraphrasing | Parafrasa akademik berbasis perubahan sintaks (*anti-patchwriting*), penguncian istilah dan sitasi, serta naturalisasi gaya tulis | [`paraphrasing.md`](./references/modules/paraphrasing.md) |
+| Scout | Pemilihan modul otomatis dari ke-7 modul Achlysia serta metadata YAML frontmatter `SKILL.md` terinstal untuk menghemat token konteks | [`scout.md`](./references/modules/scout.md) |
+
+## Pemakaian CLI
+
+```bash
+# Pilih modul Achlysia atau skill host yang paling hemat token untuk sebuah prompt
 node scripts/skill_router.mjs match --prompt "cari jurnal sinta tentang deteksi hoaks format apa" --include-playbook --format markdown
 
-# Cari jurnal Indonesia (GARUDA + DOAJ ID + OpenAlex ID) mode hemat token (--brief)
+# Cari jurnal Indonesia mode hemat token (--brief) dan keluaran APA 7th
 node scripts/scholarly_search.mjs search --query "deteksi hoaks" --sources garuda,doaj,openalex --country ID --brief --limit 5 --format apa
 
-# Ambil bagian Metodologi dari paper Open Access atau PDF lokal (default maxChars: 60000 untuk teks penuh)
+# Ambil bagian Metodologi dari paper Open Access berbasis DOI
 node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --section methods --format markdown
+
+# Periksa metadata PDF lokal lalu ekstrak bagian tertentu
+node scripts/pdf_inspect.mjs "./paper.pdf"
 node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 ```
 
----
+## Cakupan Sumber Akademik
 
-## Lisensi
+| Flag sumber | Endpoint atau portal | Kemampuan utama | Akses |
+|---|---|---|---|
+| `openalex` | `api.openalex.org/works` | Publikasi global dan jurnal Indonesia OJS/SINTA (`--country ID`), sitasi, tautan PDF OA, cek retraksi | Gratis (`OPENALEX_API_KEY` dan `ACHLYSIA_MAILTO` opsional) |
+| `crossref` | `api.crossref.org/works` | Resolusi DOI otoritatif dan metadata penerbit | Gratis |
+| `doaj` | `doaj.org/api/search/articles` | Jurnal *open-access peer-reviewed* global dan Indonesia (`--country ID`) | Gratis |
+| `garuda` | `garuda.kemdiktisaintek.go.id` | Portal riset Kemdiktisaintek: judul, penulis, jurnal, DOI, abstrak, tautan PDF | Gratis (parser HTML) |
+| `arxiv`, `europepmc`, `pubmed`, `biorxiv` | REST/XML API resmi | Pracetak CS/ML, ilmu hayati, studi klinis, `fullTextXML` Europe PMC | Gratis |
+| `semanticscholar` | `api.semanticscholar.org/graph/v1` | Paper CS/AI, jumlah sitasi, tautan PDF OA | Gratis (`S2_API_KEY` opsional) |
+| `googlescholar` | `serpapi.com/search.json` | Google Scholar via SerpAPI resmi jika `SERPAPI_API_KEY` diisi, atau tautan pencarian manual | Opsional BYOK (`SERPAPI_API_KEY`) |
 
-Dirilis 100% open source di bawah [MIT License](./LICENSE).
+SINTA (`sinta.kemdiktisaintek.go.id`) memblokir klien HTTP otomatis dengan `403 Forbidden` dan tidak menyediakan API pencarian artikel terbuka. Achlysia tidak pernah membobol WAF atau CAPTCHA; gunakan `--sources garuda,doaj,openalex --country ID` untuk menjangkau jurnal Indonesia terindeks SINTA secara resmi.
+
+## Batasan dan Keamanan
+
+- **Guard injeksi (Scout):** `detectPromptInjectionInMetadata` memindai prompt pengguna dan maksimal `8192` byte frontmatter YAML `SKILL.md` menggunakan regex statis Bahasa Inggris/Indonesia dan pembersihan karakter *zero-width*. Skill host yang terindikasi injeksi dipindahkan ke `blockedHostSkills`, dan prompt terindikasi injeksi menahan aktivasi kecuali `--confirm-untrusted` diberikan. Regex statis belum menangkap jailbreak semantik/persona maupun obfuskasi shell Base64/spasi, dan pengamanan isi dokumen bergantung pada aturan Integrity Gate model.
+- **Ekstraksi PDF (Lens):** Default `maxChars: 60000` memuat penuh paper referensi 10 halaman JoGTC (`46.680` karakter) tanpa terpotong; paper yang lebih padat tetap terpotong dengan status `truncated: true`, sehingga sebaiknya gunakan `--section` atau `--brief` pada batch 3+ paper. Mode `pure-js` menyisipkan spasi antar kolom berdasarkan jarak koordinat `Tm` X, tetapi tata letak 2 kolom penuh tetap lebih rapi urutan bacanya memakai Poppler `pdftotext`. Permintaan section yang tidak ditemukan atau halaman di luar jangkauan berakhir dengan exit code `2`, peringatan `stderr`, serta status `section_not_found` atau `page_out_of_range` di mode JSON.
+- **Batas retry dan pengurutan (Scholar):** `fetchWithTimeout` dan `fetchPdfBuffer` mengizinkan 1x tunggu awal hingga `60` detik untuk header `Retry-After` besar sebelum menerapkan batas akumulasi `30` detik per sumber pada retry berikutnya, agar hasil parsial segera keluar tanpa menghentikan seluruh pencarian. Pada DOAJ, opsi `--sort recent` mengurutkan tahun menurun di sisi klien karena API DOAJ menolak `?sort=year:desc` dengan HTTP 400.
+- **Cakupan CI:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) menjalankan `adapters:check`, `npm test`, dan `doctor -- --offline` di Ubuntu dan Windows pada Node 20, 22, dan 24. Pemeriksaan lint terpisah, coverage threshold, dan probe jaringan langsung ke API eksternal tidak masuk matriks CI.
+
+## Variabel Lingkungan Opsional
+
+| Variabel | Fungsi |
+|---|---|
+| `ACHLYSIA_MAILTO` | Disertakan di `User-Agent` dan kueri polite pool OpenAlex |
+| `OPENALEX_API_KEY` | Kunci API OpenAlex opsional |
+| `S2_API_KEY` | Kunci API Semantic Scholar opsional (`SEMANTIC_SCHOLAR_API_KEY` juga didukung) |
+| `SERPAPI_API_KEY` | Mengaktifkan pencarian `googlescholar` lewat SerpAPI |
+| `ACHLYSIA_SKILL_DIRS` | Direktori akar skill tambahan (dipisah delimiter PATH OS) untuk `skill_router.mjs` |
+
+## Struktur Repositori
+
+```text
+achlysia/
+├── SKILL.md                          # Master orchestrator (<= 5.000 karakter, v1.0.3)
+├── package.json                      # Metadata, skrip npm, dan binary CLI
+├── scripts/
+│   ├── skill_router.mjs              # Router Scout untuk 7 modul & frontmatter SKILL.md host
+│   ├── scholarly_search.mjs          # Pencarian, verifikasi DOI, sitasi, fetch OA, APA/BibTeX/RIS, doctor
+│   ├── pdf_inspect.mjs               # Pemeriksa signature, enkripsi, dan estimasi halaman PDF
+│   ├── pdf_extract.mjs               # Ekstraktor Poppler pdftotext & zlib/CMap Node.js murni
+│   ├── mcp_server.mjs                # Server MCP stdio JSON-RPC 2.0 (8 tool, 16 resource, 8 prompt)
+│   └── build_adapters.mjs            # Generator adapter & pemeriksa sinkronisasi
+├── adapters/                         # AGENTS.md, CLAUDE.md, achlysia.mdc, SYSTEM_PROMPT*.md
+├── references/                       # Playbook modul & rubrik (on-demand lazy load)
+├── examples/                         # Contoh konfigurasi MCP & template alur kerja
+├── evals/
+│   └── trigger-and-integrity-evals.json
+├── tests/                            # Tes unit, mock HTTP, MCP, PDF, router, & batas token
+└── .github/workflows/ci.yml          # Matriks Ubuntu & Windows di Node 20, 22, dan 24
+```
+
+## Rilis dan Lisensi
+
+Catatan lengkap tiap rilis (`v1.0.0` hingga `v1.0.3`) tersedia di [Releases](https://github.com/SamuelEdowardo/achlysia/releases). Dirilis di bawah [MIT License](./LICENSE).

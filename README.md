@@ -1,113 +1,137 @@
 # Achlysia
 
-**Think. Research. Challenge. Create.**
+Think. Research. Challenge. Create.
 
-> 🌐 **Language:** English | [Bahasa Indonesia](./README.id.md)
-> **Version History:** Consolidated to `v1.0.0` on 2026-12-10, updated to `v1.0.1`/`v1.0.2`, and released as **`v1.0.3`** (tag synced directly to `HEAD`). `v1.0.3` fixes Scout `"cari jurnal/paper"` + summarization (`"rangkum"`/`"apa isi paper"`) routing + `8KB` frontmatter injection reads (`P1-1`/`P1-2`/`P2-5`), adds a 1-retry allowance (`<= 60s`) before applying the 30s per-source cap + uniform cap errors + all-failed `warnings` (`P1-3`/`P2-3`), filters GARUDA language labels (`"Bahasa Indonesia"`) + tightens APA corporate author heuristics (`P1-4`/`P2-2`), fixes Lens wide-letter `WWWWXXXX` kerning, strict `--pages`, short `<20`-char PDFs & pure-JS `MediaBox` clipping (`P2-1`), and silences malformed ID-less MCP notifications (`P2-4`).
+Language: English | [Bahasa Indonesia](./README.id.md)
 
-Achlysia (`v1.0.3`) is a **token-optimized, zero-dependency, MIT-licensed** AI intelligence and academic research system built for **all modern AI agents and MCP clients** via four integrated surfaces:
+Achlysia (`v1.0.3`) is a zero-dependency Node.js 18+ toolkit and agent skill pack for scholarly search, PDF extraction, critical red-teaming, and academic writing. It ships under the MIT license across four surfaces: an `agentskills.io` orchestrator (`SKILL.md`, `<= 5,000` chars), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone adapters (`adapters/`).
 
-1. **Agent Skills (`SKILL.md`):** Token-first [`agentskills.io`](https://agentskills.io) orchestrator (`<= 5,000` chars) with strict on-demand lazy loading and **Adaptive Output Density** (*Brief* by default, *Full* on request). Compatible as skills/rules across hosts supporting Agent Skills (e.g. Claude Code, OpenAI Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, Roo Code); note that **live Scholar/Lens/Scout execution requires a shell/MCP client**, whereas chat-only UIs (Claude Projects, ChatGPT Projects, NotebookLM) receive text instructions only.
-2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Module 07: Scout):** Automatically matches any EN/ID prompt against Achlysia's 7 modules and installed host `SKILL.md` frontmatter metadata (`name` + `description` only) to load **only** what fits that single task while cutting context overhead. Prompt-injection detection (`detectPromptInjectionInMetadata`) scans user prompts and host skill frontmatter using static EN/ID regexes + zero-width stripping: flagged host skills are excluded from `matches` (surfaced in `blockedHostSkills`) and flagged prompts block auto-activation unless `confirmUntrustedPrompt` (`--confirm-untrusted`) is passed. **Known limitations:** static regex does not catch semantic/persona jailbreaks or Base64/spaced shell obfuscation, and document-body injection is enforced at the model/Integrity-Gate layer rather than by the router.
-3. **MCP Server (`scripts/mcp_server.mjs`):** Zero-dependency `stdio` JSON-RPC 2.0 server supporting **NDJSON** and header-order-agnostic **`Content-Length`** framing, **stateless `tools/call` support** (works before or after `initialize`), **`readOnlyHint` annotations**, **8 tools** (including `achlysia_match_skill` and `achlysia_doctor` defaulting to `offline: true, format: "json"`), **16 MCP resources**, and **8 MCP prompts**.
-4. **Self-Contained Adapters (`adapters/`):** Auto-generated standalone instructions with zero broken relative links (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/achlysia.mdc`, `SYSTEM_PROMPT_COMPACT.md` `<= 3,500` chars, and `SYSTEM_PROMPT.md` `<= 25,000` bytes).
+## Quick Start
 
----
+### 1. Install as an Agent Skill
 
-## What's New in v1.0.3
+```bash
+npx skills add SamuelEdowardo/achlysia --all -g
+```
 
-- **Scout Discovery & Summarization Routing (`P1-1` / `P1-2` / `P2-5`):** Added `"cari jurnal"`, `"cari paper"`, `"cari artikel"`, `"artikel"` to **Scholar**, and `"rangkum"`, `"ringkas"`, `"ringkasan"`, `"summarize"`, `"summary"`, `"apa isi paper"` to **Lens** + `hasSuppliedDocCue`; expanded frontmatter scanning to `8192` bytes across the full YAML frontmatter block.
-- **Scholar Retry First-Attempt Allowance, GARUDA Language Filtering & APA (`P1-3` / `P1-4` / `P2-2` / `P2-3`):** Permitted 1 initial retry (within `60s`) for high `Retry-After` headers before enforcing the `30s` cumulative cap cleanly across HTTP, network, and `fetchOaText` PDF fallback paths, emitted explicit `warnings` when all sources fail, stripped `"Bahasa Indonesia"` / `"English"` prefixes from GARUDA `venue` extraction, and required >=2 ambiguous corporate tokens so personal names like `"Dewan Pratama"` stay personal names.
-- **Lens Geometry, `--pages` Validation & Short Docs (`P2-1`):** Tuned wide-character advance widths (`WWWWXXXX` no longer splits), rejected invalid `--pages` specs (`abc`, `5-2`, `0-3`) loudly, allowed high-ratio short clean PDFs `<20` chars, and clipped out-of-`MediaBox` text blocks when streams have no non-identity `cm` transform.
-- **MCP Malformed Notifications (`P2-4`):** Returned `null` (0 bytes) for malformed JSON-RPC objects lacking `id` while preserving `-32600` on malformed requests with `id`. Keep `SKILL.md` / `references/` untouched (`SYSTEM_PROMPT.md` remains well under its `25,000`-byte cap).
+Compatible with hosts that support Agent Skills, such as Claude Code, Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, and Roo Code. Live Scholar, Lens, and Scout execution requires a shell or MCP client; chat-only UIs (Claude Projects, ChatGPT Projects, NotebookLM) use the text instructions only.
 
----
+### 2. Verify Local Setup
 
-## Seven Specialized Modules
+```bash
+npm run doctor -- --offline
+npm run adapters:check
+npm test
+```
 
-1. **Forge:** First-principles architecture brainstorming, cost & operational realism, context-weighted feasibility scoring, and explicit Decision Gates (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
-2. **Scholar:** Deterministic discovery across global & Indonesian scholarly sources (**OpenAlex**, **Crossref**, **DOAJ** with client-side descending year sort for `recent`, **GARUDA Kemdiktisaintek**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**, plus optional BYOK **Google Scholar** via `SERPAPI_API_KEY`), with `--country ID`, `--brief` metadata mode, DOI deduplication & verification, citation chaining, OA full-text retrieval (`XML`/`HTML`/`--with-pdf`), and BibTeX/RIS/APA export.
-3. **Lens:** Multi-disciplinary paper analysis (AI/ML, Clinical/Experimental, Qualitative/Social, Systems Engineering, Literature Review) with section-aware slicing (`--section methods`, working on both default `pdftotext` and `--pure-js`; note multi-column PDF layouts are not supported cleanly for reading order without Poppler `pdftotext`), `maxChars: 60000` full-paper ceiling (covers the 10-page JoGTC paper at `46,680` chars without truncation, though denser papers exceeding `60,000` chars will truncate and set `truncated: true`; use `--section`/`--brief` on 3+ paper batches), page anchors, `[NOT REPORTED IN DOCUMENT]` flags, and 6 gap dimensions.
-4. **Argus:** Critical thinking and red-teaming via *Steelmanning*, Fact vs. Assumption separation, logical fallacy audits, 12-month *Pre-Mortem* risk matrices, and calibrated confidence (`HIGH` / `MEDIUM` / `LOW`).
-5. **Enchant:** 5-axis diagnostic refinement and structural clarity upgrades without fabricating metrics or citations (`[NEEDS SOURCE / DATA]`).
-6. **Paraphrasing:** Syntax-level academic paraphrasing (*anti-patchwriting*), terminology & qualifier locks, citation preservation, and anti-AI-tell naturalization.
-7. **Scout:** Autonomous skill & module matching (`scripts/skill_router.mjs` / `achlysia_match_skill`) scanning Achlysia modules and installed host `SKILL.md` frontmatter to maximize capability per token.
+Run `npm run doctor` without `--offline` to probe live reachability for OpenAlex, Crossref, DOAJ, and GARUDA.
 
----
+### 3. Connect the MCP Server
 
-## Global & Indonesian Journal Coverage
+Add Achlysia to your MCP client configuration (matching [`examples/mcp_config.example.json`](./examples/mcp_config.example.json)):
 
-| Source Flag | Endpoint / Portal | Key Capabilities | Access Mode |
+```json
+{
+  "mcpServers": {
+    "achlysia": {
+      "command": "node",
+      "args": ["/ABS/PATH/TO/achlysia/scripts/mcp_server.mjs"],
+      "env": {
+        "ACHLYSIA_MAILTO": "optional-polite-pool@example.com"
+      }
+    }
+  }
+}
+```
+
+The server supports both NDJSON and header-order-agnostic `Content-Length` framing, negotiates protocol versions (`2025-03-26`, `2024-11-05`), and allows stateless `tools/call` requests before or after `initialize`. `achlysia_doctor` defaults to `offline: true` and `format: "json"`.
+
+### 4. Use in Chat-Only Hosts
+
+Copy [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) (`<= 3,500` chars) into character-limited instruction boxes, or [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) (`<= 25,000` bytes) when you need all 7 modules in a single file without lazy loading.
+
+## Modules
+
+| Module | What it handles | Reference |
+|---|---|---|
+| Forge | First-principles architecture, cost realism, weighted feasibility scoring, and `GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO` gates | [`forge.md`](./references/modules/forge.md) |
+| Scholar | Verified global and Indonesian literature search, DOI deduplication and verification, citation chaining, OA text fetch, and BibTeX/RIS/APA export | [`scholar.md`](./references/modules/scholar.md) |
+| Lens | Section-aware PDF/XML/HTML extraction (`--section`), `maxChars: 60000` ceiling, page anchors, `[NOT REPORTED IN DOCUMENT]` markers, and gap mapping | [`lens.md`](./references/modules/lens.md) |
+| Argus | Steelmanning, fact vs. assumption separation, logical fallacy audits, 12-month pre-mortem matrices, and calibrated confidence levels | [`argus.md`](./references/modules/argus.md) |
+| Enchant | Five-axis diagnostic draft and proposal refinement without inventing metrics or citations (`[NEEDS SOURCE / DATA]`) | [`enchant.md`](./references/modules/enchant.md) |
+| Paraphrasing | Syntax-level academic paraphrasing, qualifier and citation locking, and AI-tell removal | [`paraphrasing.md`](./references/modules/paraphrasing.md) |
+| Scout | Prompt-to-module routing across all 7 modules and installed host `SKILL.md` frontmatter to minimize loaded context | [`scout.md`](./references/modules/scout.md) |
+
+## CLI Usage
+
+```bash
+# Route a prompt to the leanest Achlysia module and installed host skills
+node scripts/skill_router.mjs match --prompt "find Indonesian SINTA/DOAJ journals about NLP" --include-playbook --format markdown
+
+# Search Indonesian peer-reviewed journals concisely in APA 7th format
+node scripts/scholarly_search.mjs search --query "deteksi hoaks" --sources garuda,doaj,openalex --country ID --brief --limit 5 --format apa
+
+# Fetch Open-Access methodology text via DOI
+node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --section methods --format markdown
+
+# Inspect a local PDF before reading or extracting specific sections
+node scripts/pdf_inspect.mjs "./paper.pdf"
+node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
+```
+
+## Academic Sources
+
+| Source flag | Endpoint or portal | Capabilities | Access mode |
 |---|---|---|---|
-| `openalex` | `api.openalex.org/works` | Global & Indonesian OJS/SINTA papers (`--country ID`), citations, OA PDFs, retraction checks | Key-free (`OPENALEX_API_KEY` / `ACHLYSIA_MAILTO` optional) |
-| `crossref` | `api.crossref.org/works` | Authoritative DOI resolution & publisher metadata (global & SINTA/Arjuna DOI journals) | Key-free |
-| `doaj` | `doaj.org/api/search/articles` | Open-access peer-reviewed journals globally & Indonesia (`--country ID`) | Key-free |
-| `garuda` | `garuda.kemdiktisaintek.go.id` | Official Indonesian research portal (Garba Rujukan Digital): title, authors, venue, DOI, abstract, PDF link | Key-free (HTML parser) |
-| `arxiv` / `europepmc` / `pubmed` / `biorxiv` | Official REST/XML APIs | CS/ML, life sciences, clinical studies, preprints, Europe PMC `fullTextXML` | Key-free |
-| `semanticscholar` | `api.semanticscholar.org/graph/v1` | CS/AI papers, citation counts, OA PDF links (`S2_API_KEY` optional for dedicated quota) | Key-free / Optional key |
-| `googlescholar` | `serpapi.com/search.json` | Google Scholar search via official SerpAPI when `SERPAPI_API_KEY` is set; otherwise surfaces clean manual search URL without scraping CAPTCHAs | Optional BYOK (`SERPAPI_API_KEY`) |
+| `openalex` | `api.openalex.org/works` | Global and Indonesian OJS/SINTA works (`--country ID`), citations, OA PDFs, retractions | Key-free (`OPENALEX_API_KEY` and `ACHLYSIA_MAILTO` optional) |
+| `crossref` | `api.crossref.org/works` | Authoritative DOI resolution and publisher metadata | Key-free |
+| `doaj` | `doaj.org/api/search/articles` | Open-access peer-reviewed journals globally and Indonesia (`--country ID`) | Key-free |
+| `garuda` | `garuda.kemdiktisaintek.go.id` | Indonesian research portal: titles, authors, venues, DOIs, abstracts, PDF links | Key-free (HTML parser) |
+| `arxiv`, `europepmc`, `pubmed`, `biorxiv` | Official REST/XML APIs | CS/ML preprints, life sciences, clinical studies, Europe PMC `fullTextXML` | Key-free |
+| `semanticscholar` | `api.semanticscholar.org/graph/v1` | CS/AI papers, citation counts, OA PDF links | Key-free (`S2_API_KEY` optional) |
+| `googlescholar` | `serpapi.com/search.json` | Google Scholar via official SerpAPI when keyed, else manual search link | Optional BYOK (`SERPAPI_API_KEY`) |
 
-> **SINTA Note (`sinta.kemdiktisaintek.go.id`):** SINTA blocks automated non-browser HTTP requests (`403 Forbidden`) and lacks an open article-search API. Achlysia never bypasses WAFs or CAPTCHAs; instead, use `--sources garuda,doaj,openalex --country ID` to search SINTA-indexed Indonesian journals carrying Crossref DOIs and DOAJ/GARUDA records.
+SINTA (`sinta.kemdiktisaintek.go.id`) blocks automated HTTP clients with `403 Forbidden` and has no open article search API. Achlysia never bypasses WAFs or CAPTCHAs; use `--sources garuda,doaj,openalex --country ID` to search SINTA-indexed Indonesian journals automatically.
 
----
+## Known Limits and Security
+
+- **Prompt injection guard (Scout):** `detectPromptInjectionInMetadata` scans user prompts and up to `8192` bytes of host `SKILL.md` YAML frontmatter using static English/Indonesian regexes and zero-width stripping. Flagged host skills are moved to `blockedHostSkills` and flagged prompts block activation unless `--confirm-untrusted` is passed. Static regex does not catch semantic or persona jailbreaks or Base64/spaced shell obfuscation, and document-body injection relies on the model Integrity Gate rather than the router.
+- **PDF extraction (Lens):** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) without truncation; denser papers above `60,000` chars truncate and report `truncated: true`, so use `--section` or `--brief` for batches of 3+ papers. Pure-Node `pure-js` extraction inserts spaces across two-column `Tm` X-gaps, while Poppler `pdftotext` gives better reading order on multi-column layouts. Missing sections and out-of-range page requests exit `2` with explicit stderr warnings and `section_not_found` / `page_out_of_range` statuses in JSON mode.
+- **Retry caps and sorting (Scholar):** `fetchWithTimeout` and `fetchPdfBuffer` allow one initial wait up to `60s` for high `Retry-After` headers before applying a `30s` cumulative cap per source on subsequent retries, returning partial results and warnings instead of stalling indefinitely. DOAJ `--sort recent` sorts descending by year client-side because the DOAJ search API rejects `?sort=year:desc` with HTTP 400.
+- **CI scope:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs `adapters:check`, `npm test`, and `doctor -- --offline` on Ubuntu and Windows across Node 20, 22, and 24. Standalone linting, coverage thresholds, and live third-party network probes are excluded.
+
+## Optional Environment Variables
+
+| Variable | Effect |
+|---|---|
+| `ACHLYSIA_MAILTO` | Sent in `User-Agent` and OpenAlex polite pool queries |
+| `OPENALEX_API_KEY` | Optional OpenAlex API key |
+| `S2_API_KEY` | Optional Semantic Scholar API key (`SEMANTIC_SCHOLAR_API_KEY` also supported) |
+| `SERPAPI_API_KEY` | Enables `googlescholar` queries through SerpAPI |
+| `ACHLYSIA_SKILL_DIRS` | Extra delimited skill root directories for `skill_router.mjs` |
 
 ## Repository Structure
 
 ```text
 achlysia/
-├── SKILL.md                          # Token-optimized Master Orchestrator (<= 5,000 chars, v1.0.3)
-├── package.json                      # Metadata, npm scripts & zero-dep CLI bins
-├── .gitattributes                    # Consistent LF line endings across Windows/macOS/Linux
+├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.3)
+├── package.json                      # Metadata, npm scripts, and CLI entry points
 ├── scripts/
-│   ├── skill_router.mjs              # Scout router: ranks 7 modules + host SKILL.md frontmatter
-│   ├── scholarly_search.mjs          # CLI & library: 10+ sources, --country, --brief, fetch (--section/--with-pdf), APA/BibTeX/RIS, doctor
-│   ├── pdf_inspect.mjs               # PDF signature, encryption, page count & text likelihood inspector
-│   ├── pdf_extract.mjs               # Pure-Node zlib & Poppler extractor (+ hex, UTF-16BE, /ToUnicode CMap, --pages, --section)
-│   ├── mcp_server.mjs                # MCP Server (NDJSON & Content-Length framing, 8 annotated tools, 16 resources, 8 prompts)
-│   └── build_adapters.mjs            # Self-contained adapter generator & drift checker
-├── adapters/                         # AGENTS.md, CLAUDE.md, achlysia.mdc, SYSTEM_PROMPT_COMPACT.md, SYSTEM_PROMPT.md
-├── references/                       # Streamlined playbooks (strict lazy-load)
-├── examples/                         # Illustrative workflow templates (populated from live runs in practice)
+│   ├── skill_router.mjs              # Scout router for 7 modules and host SKILL.md metadata
+│   ├── scholarly_search.mjs          # Academic search, DOI verify, citations, fetch, APA/BibTeX/RIS, doctor
+│   ├── pdf_inspect.mjs               # PDF signature, encryption, and page count inspector
+│   ├── pdf_extract.mjs               # Poppler pdftotext + pure-Node zlib/CMap extractor
+│   ├── mcp_server.mjs                # Stdio JSON-RPC 2.0 server (8 tools, 16 resources, 8 prompts)
+│   └── build_adapters.mjs            # Adapter generator and --check validator
+├── adapters/                         # AGENTS.md, CLAUDE.md, achlysia.mdc, SYSTEM_PROMPT*.md
+├── references/                       # On-demand module playbooks and rubrics
+├── examples/                         # MCP example config and workflow templates
 ├── evals/
 │   └── trigger-and-integrity-evals.json
-├── tests/                            # Unit, mocked HTTP, MCP, PDF, router & token-budget tests
-├── .github/workflows/ci.yml          # GitHub Actions CI (Ubuntu & Windows, Node 20, 22, 24; unit/spec/adapter/offline doctor; excludes lint/coverage/live probes)
-├── README.md
-├── README.id.md
-└── LICENSE                           # MIT License (100% open source)
+├── tests/                            # Unit, mocked HTTP, MCP, PDF, router, and budget tests
+└── .github/workflows/ci.yml          # Ubuntu & Windows matrix on Node 20, 22, and 24
 ```
 
----
+## Releases and License
 
-## Installation & Quick CLI Usage
-
-```bash
-# Install globally across supported AI agents
-npx skills add SamuelEdowardo/achlysia --all -g
-
-# Run diagnostics, adapter sync check, and full test suite (incl. token-budget checks)
-npm run doctor
-npm run adapters:check
-npm test
-
-# Scout: match a prompt to the leanest Achlysia module + installed host skills
-node scripts/skill_router.mjs match --prompt "find Indonesian SINTA/DOAJ journals about NLP" --include-playbook --format markdown
-
-# Search Indonesian peer-reviewed journals (GARUDA + DOAJ ID + OpenAlex ID) concisely
-node scripts/scholarly_search.mjs search --query "deteksi hoaks" --sources garuda,doaj,openalex --country ID --brief --limit 5 --format apa
-
-# Retrieve Open-Access full text sliced to Methodology (maxChars: 60000 default for full text)
-node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --section methods --format markdown
-
-# Inspect and extract a specific section from a local PDF
-node scripts/pdf_inspect.mjs "./paper.pdf"
-node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
-```
-
-Optional environment variables: `ACHLYSIA_MAILTO`, `OPENALEX_API_KEY`, `S2_API_KEY`, `SERPAPI_API_KEY`, and `ACHLYSIA_SKILL_DIRS`.
-
----
-
-## License
-
-Released as 100% open-source software under the [MIT License](./LICENSE).
+See [Releases](https://github.com/SamuelEdowardo/achlysia/releases) for full version notes (`v1.0.0` consolidation through `v1.0.3`). Released under the [MIT License](./LICENSE).
