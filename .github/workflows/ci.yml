@@ -29,6 +29,17 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
 
+      - name: Install Poppler pdftotext (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/oschwartz10612/poppler-windows/releases/latest" -Headers @{ "User-Agent" = "achlysia-ci" }
+          $asset = $release.assets | Where-Object { $_.name -match '^Release-.*\.zip$' } | Select-Object -First 1
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$env:TEMP\poppler.zip"
+          Expand-Archive "$env:TEMP\poppler.zip" -DestinationPath "C:\poppler" -Force
+          $binDir = Get-ChildItem -Path "C:\poppler" -Recurse -Filter "pdftotext.exe" | Select-Object -First 1 -ExpandProperty DirectoryName
+          Add-Content -Path $env:GITHUB_PATH -Value $binDir
+
       - name: Verify generated adapters match SKILL.md and references
         run: npm run adapters:check
 
