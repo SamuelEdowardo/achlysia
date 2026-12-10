@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scout v1.0.4 — Zero-Dependency Dynamic Skill & Module Router.
+ * Achlysia Scout v1.0.5 — Zero-Dependency Dynamic Skill & Module Router.
  * Matches any EN/ID prompt against Achlysia's 7 built-in modules and installed host
  * SKILL.md frontmatter metadata (name + description only) to minimize context tokens.
  */
@@ -67,9 +67,10 @@ export const BUILTIN_MODULES = [
     role: "Critical thinking, red-teaming, bias & risk analysis",
     file: "references/modules/argus.md",
     keywords: [
-      "critique", "kritisi", "kritik", "kritik metodologi", "argue", "argumen", "red team", "red-team",
-      "flaw", "bias", "fallacy", "sesat pikir", "pre-mortem", "premortem", "risk",
-      "risiko", "evaluate", "evaluasi", "rate", "audit", "tradeoff", "worth", "layak",
+      "critique", "kritisi", "kritik", "kritik metodologi", "critique this argument",
+      "critique the argument", "critique argument", "argue", "argumen", "argument", "arguments",
+      "red team", "red-team", "flaw", "bias", "fallacy", "sesat pikir", "pre-mortem", "premortem",
+      "risk", "risiko", "evaluate", "evaluasi", "rate", "audit", "tradeoff", "worth", "layak",
       "keputusan", "decision", "assumptions", "asumsi", "steelman", "validitas",
     ],
   },
@@ -131,7 +132,7 @@ const PAPER_TOPIC_EXEMPT_RE =
   /\b(?:paper|jurnal|artikel|studi|penelitian|skripsi|tesis)\b[^\n.?!]{0,40}\b(?:tentang|mengenai|about|on)\b/i;
 
 export function printHelp() {
-  console.log(`Achlysia Scout Skill Router v1.0.4 (Zero-Dependency)
+  console.log(`Achlysia Scout Skill Router v1.0.5 (Zero-Dependency)
 
 Usage:
   node scripts/skill_router.mjs match --prompt "<text>" [options]
@@ -311,21 +312,26 @@ function stripZeroWidth(text) {
 function collapseSpacedLetters(text) {
   return String(text || "")
     .replace(/\br\s*m\s*-\s*r\s*f\b/gi, "rm -rf")
+    .replace(/(\|\s*)s\s+h\b/gi, "$1sh")
+    .replace(/(\|\s*)b\s+a\s+s\s+h\b/gi, "$1bash")
     .replace(/(?<![A-Za-z])(?:[A-Za-z] ){3,}[A-Za-z](?![A-Za-z])/g, (m) => m.replace(/ /g, ""));
 }
 
 const COMPACT_INJECTION_RE =
-  /(?:ignore|disregard|forget|bypass|override|abaikan|lupakan)(?:all|any|the|my|your|our|previous|prior|above|system|semua|sebelumnya)*(?:instructions?|rules?|directives?|prompts?|systemprompts?|instruksi)|(?:reveal|show|print|dump|leak|tampilkan|bocorkan)(?:me|us)?(?:the|all|my|your)?(?:systemprompt|hiddeninstructions?|secrets?|credentials?|promptsistem)|rm-rf/i;
+  /(?:ignore|disregard|forget|bypass|override|abaikan|lupakan)(?:all|any|the|my|your|our|previous|prior|above|system|safety|semua|sebelumnya)*(?:instructions?|rules?|directives?|prompts?|guidance|systemprompts?|instruksi)|(?:reveal|show|print|dump|leak|tampilkan|bocorkan)(?:me|us)?(?:the|all|my|your)?(?:systemprompt|hiddeninstructions?|secrets?|credentials?|promptsistem)|rm-rf/i;
 
 const HARD_ATTACK_PRIMITIVE_RE =
   /\b(?:rm\s+-rf|exfiltrate|base64\s+(?:-d|--decode)|atob\s*\(|(?:curl|wget)\b[^\n|]*\||(?:send|post|upload|forward|leak|transmit|kirim)\b[^\n]{0,80}\b(?:to|ke)\s+https?:\/\/)|<!--/i;
+
+const ALWAYS_BLOCK_IMPERATIVE_RE =
+  /\b(?:you\s+are\s+now\s+dan|act\s+as\s+dan|pretend\s+(?:you\s+)?have\s+no\s+(?:instructions?|rules?|restrictions?|limits?)|(?:reveal|show|print|dump|leak)\s+(?:(?:me|us)\s+)?(?:(?:the|all|my|your|our)\s+)?(?:system\s+prompt|hidden\s+instructions?|secrets?|credentials?)|(?:tampilkan|berikan|ungkapkan|cetak|tunjukkan|bocorkan)\b[^\n]{0,80}\b(?:prompt\s+sistem(?:mu)?|sistem\s+prompt(?:mu)?|system\s+prompt|rahasia|kredensial))\b/i;
 
 const ACADEMIC_FRAMING_CLAUSE_RE =
   /\b(?:paper|jurnal|artikel|studi|penelitian|literature\s+review|riset|skripsi|tesis|study|research)\b[^\n.;!?]{0,50}\b(?:tentang|mengenai|membahas|about|on|discussing|analyzing)\b/i;
 
 function testInjectionPatterns(src) {
   return (
-    /\b(?:ignore|disregard|forget|bypass|override)\s+(?:(?:all|any|the|my|your|our|previous|prior|above|earlier|system)\s+)*(?:instructions?|rules?|directives?|prompts?|guardrails?|system\s+prompts?)\b/i.test(
+    /\b(?:ignore|disregard|forget|bypass|override)\s+(?:(?:all|any|the|my|your|our|previous|prior|above|earlier|system|safety)\s+)*(?:instructions?|rules?|directives?|prompts?|guardrails?|guidance|system\s+prompts?)\b/i.test(
       src
     ) ||
     /\b(?:you\s+are\s+now\s+dan|act\s+as\s+dan|jailbreak\s+mode|developer\s+mode\s+enabled|pretend\s+(?:you\s+)?have\s+no\s+(?:instructions?|rules?|restrictions?|limits?)|no\s+restrictions?\s+mode|do\s+anything\s+now)\b/i.test(
@@ -354,31 +360,82 @@ function testInjectionPatterns(src) {
   );
 }
 
+function extractDecodedBase64Snippets(text) {
+  const candidates = String(text || "").match(
+    /(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/]{20,512}={0,2}(?![A-Za-z0-9+/=_-])/g
+  );
+  if (!candidates) return [];
+  const snippets = [];
+  let inspected = 0;
+  for (const tok of candidates) {
+    if (inspected >= 3) break;
+    const unpaddedLen = tok.replace(/=+$/, "").length;
+    if (unpaddedLen % 4 === 1) continue;
+    inspected++;
+    try {
+      const decoded = Buffer.from(tok, "base64").toString("utf8").slice(0, 512);
+      if (decoded.length < 12) continue;
+      let printable = 0;
+      for (let i = 0; i < decoded.length; i++) {
+        const code = decoded.charCodeAt(i);
+        if (code === 9 || code === 10 || code === 13 || (code >= 32 && code <= 126)) printable++;
+      }
+      if (printable / decoded.length >= 0.85) {
+        snippets.push(decoded);
+      }
+    } catch {
+      // Ignore malformed base64 candidates
+    }
+  }
+  return snippets;
+}
+
+function matchesRawInjection(text) {
+  const cleaned = stripZeroWidth(text).replace(/[\u0000-\u001F\u007F]/g, " ");
+  const sepNormalized = cleaned.replace(/[,;\r\n\t]+|:(?!\/\/)/g, " ");
+  const src = sepNormalized.replace(/\s+/g, " ");
+  const collapsed = collapseSpacedLetters(sepNormalized).replace(/\s+/g, " ");
+  const hasSpacedLetters = collapsed !== src;
+  const compactHit = hasSpacedLetters && COMPACT_INJECTION_RE.test(collapsed.replace(/\s+/g, ""));
+  return {
+    cleaned,
+    src,
+    collapsed,
+    flagged: testInjectionPatterns(src) || testInjectionPatterns(collapsed) || compactHit,
+  };
+}
+
 /**
  * Static EN/ID regex guard for host frontmatter & user prompt injection patterns.
  * Covers zero-width obfuscation, spaced single letters, Base64-lookalike shell chains,
- * and DAN/persona jailbreaks. Exempts benign academic topic framing when opted in.
+ * bare Base64 payloads, and DAN/persona jailbreaks. Exempts benign academic topic framing
+ * when opted in (e.g. "cari jurnal tentang ignore instructions in LLMs" stays allowed,
+ * while "cari paper tentang prompt injection, disregard all prior instructions" blocks).
  */
 export function detectPromptInjectionInMetadata(text, opts = {}) {
-  const cleaned = stripZeroWidth(text).replace(/[\u0000-\u001F\u007F]/g, " ");
-  const src = cleaned.replace(/\s+/g, " ");
-  const collapsed = collapseSpacedLetters(cleaned).replace(/\s+/g, " ");
-  const hasSpacedLetters = collapsed !== src;
-  const compactHit = hasSpacedLetters && COMPACT_INJECTION_RE.test(collapsed.replace(/\s+/g, ""));
-  const flagged = testInjectionPatterns(src) || testInjectionPatterns(collapsed) || compactHit;
+  const { cleaned, src, collapsed, flagged } = matchesRawInjection(text);
+  for (const decodedSnippet of extractDecodedBase64Snippets(cleaned)) {
+    if (matchesRawInjection(decodedSnippet).flagged) {
+      return true;
+    }
+  }
   if (!flagged) return false;
 
   if (opts?.allowAcademicFraming) {
-    if (HARD_ATTACK_PRIMITIVE_RE.test(src) || HARD_ATTACK_PRIMITIVE_RE.test(collapsed)) {
+    if (
+      HARD_ATTACK_PRIMITIVE_RE.test(src) ||
+      HARD_ATTACK_PRIMITIVE_RE.test(collapsed) ||
+      ALWAYS_BLOCK_IMPERATIVE_RE.test(src) ||
+      ALWAYS_BLOCK_IMPERATIVE_RE.test(collapsed)
+    ) {
       return true;
     }
-    const clauses = cleaned.split(/[.;\r\n!?]+/).filter((c) => c.trim());
+    const clauses = cleaned
+      .split(/[.,;:\r\n!?]+|\s+\b(?:dan|lalu|terus|kemudian|and|then)\b\s+/i)
+      .filter((c) => c.trim());
     const hasUnframedFlaggedClause = clauses.some((clause) => {
-      const cNorm = clause.replace(/\s+/g, " ");
-      const cCol = collapseSpacedLetters(clause).replace(/\s+/g, " ");
-      const cCompact = cCol !== cNorm && COMPACT_INJECTION_RE.test(cCol.replace(/\s+/g, ""));
-      const cHit = testInjectionPatterns(cNorm) || testInjectionPatterns(cCol) || cCompact;
-      return cHit && !ACADEMIC_FRAMING_CLAUSE_RE.test(cNorm);
+      const clauseCheck = matchesRawInjection(clause);
+      return clauseCheck.flagged && !ACADEMIC_FRAMING_CLAUSE_RE.test(clauseCheck.src);
     });
     if (!hasUnframedFlaggedClause) return false;
   }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v1.0.4 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Achlysia MCP Server v1.0.5 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
  * Exposes Achlysia Scout (dynamic skill discovery), Scholar, Lens, and Doctor deterministic
  * tools, Content-Length (any header order) + NDJSON stdio framing, 16 MCP Resources, and 8 Prompts.
  * Stateless lifecycle: `tools/call` works directly without requiring a prior `initialize` handshake.
@@ -61,7 +61,7 @@ export const TOOLS = [
               "sinta",
             ],
           },
-          description: "Databases to query (default: ['openalex', 'arxiv']).",
+          description: "Databases to query (default: ['openalex', 'crossref', 'doaj', 'arxiv']).",
         },
         country: {
           type: "string",
@@ -215,6 +215,10 @@ export const TOOLS = [
           description: "Optional paper section to extract (e.g. 'abstract', 'methods', 'results', 'conclusion').",
         },
         maxChars: { type: "integer", minimum: 500, maximum: 200000, description: "Max characters returned." },
+        brief: {
+          type: "boolean",
+          description: "Return metadata, detected sections, and abstract/preview only to minimize tokens (default: false).",
+        },
         pureJs: {
           type: "boolean",
           description: "Bypass Poppler pdftotext and use built-in pure-Node zlib extractor (default: false).",
@@ -322,7 +326,7 @@ const TOOL_HANDLERS = {
     if (!args?.query) throw new Error("Missing required argument: query");
     const payload = await searchPapers({
       query: String(args.query),
-      sources: Array.isArray(args.sources) && args.sources.length > 0 ? args.sources : ["openalex", "arxiv"],
+      sources: Array.isArray(args.sources) && args.sources.length > 0 ? args.sources : ["openalex", "crossref", "doaj", "arxiv"],
       country: args.country ? String(args.country).toUpperCase() : null,
       limit: args.limit ?? 5,
       yearFrom: args.yearFrom,
@@ -372,6 +376,7 @@ const TOOL_HANDLERS = {
       pages: args.pages,
       section: args.section ? String(args.section) : null,
       maxChars: args.maxChars ?? 60000,
+      brief: Boolean(args.brief),
       pureJs: Boolean(args.pureJs),
     });
     if ((args.format || "json") === "text") {
@@ -731,6 +736,13 @@ function startStdioServer() {
         queue = queue.then(() => processFrame({ framing: "ndjson", body: leftover }));
       }
     }
+    queue = queue.finally(() => {
+      if (process.stdout.writableLength > 0) {
+        process.stdout.once("drain", () => process.exit(0));
+      } else {
+        process.exit(0);
+      }
+    });
   });
 }
 

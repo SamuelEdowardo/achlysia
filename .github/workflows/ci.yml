@@ -33,10 +33,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/oschwartz10612/poppler-windows/releases/latest" -Headers @{ "User-Agent" = "achlysia-ci" }
-          $asset = $release.assets | Where-Object { $_.name -match '^Release-.*\.zip$' } | Select-Object -First 1
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$env:TEMP\poppler.zip"
-          Expand-Archive "$env:TEMP\poppler.zip" -DestinationPath "C:\poppler" -Force
+          $url = "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip"
+          $expectedSha256 = "7A6F256A0DDF7536182246A5733331BF4677CBCC34F4663774947AD34556C8D0"
+          $zipPath = "$env:TEMP\poppler-v26.09.0-0.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zipPath
+          $actualSha256 = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToUpperInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "Poppler archive SHA256 mismatch: expected $expectedSha256, got $actualSha256"
+          }
+          Expand-Archive $zipPath -DestinationPath "C:\poppler" -Force
           $binDir = Get-ChildItem -Path "C:\poppler" -Recurse -Filter "pdftotext.exe" | Select-Object -First 1 -ExpandProperty DirectoryName
           Add-Content -Path $env:GITHUB_PATH -Value $binDir
 

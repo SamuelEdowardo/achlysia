@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -439,4 +441,108 @@ test("Lens v1.0.4 clips per-fragment Tm/Td/T*/cm matrices, clamps --pages end wi
   assert.equal(cappedRes.totalChars, cappedRes.text.length);
   assert.equal(cappedRes.totalChars, 120);
   assert.ok(cappedRes.fullChars > 120);
+});
+
+function buildMultiPageSyntheticPdf(pageCount, charsPerPage) {
+  const objs = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+  ];
+  const pageIds = [];
+  let nextId = 3;
+  const line = "Synthetic academic benchmark line verifying default 60000 maxChars ceiling against 30000 truncation. ";
+  const repeats = Math.max(1, Math.ceil(charsPerPage / line.length));
+  for (let p = 0; p < pageCount; p++) {
+    const pageId = nextId++;
+    const streamId = nextId++;
+    pageIds.push(`${pageId} 0 R`);
+    objs.push(`${pageId} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${streamId} 0 R >> endobj`);
+    let body = "BT /F1 10 Tf 50 750 Td 12 TL ";
+    for (let r = 0; r < repeats; r++) {
+      const safe = `P${p + 1} ${line}`.replace(/[()\\]/g, "");
+      body += r === 0 ? `(${safe}) Tj\n` : `T* (${safe}) Tj\n`;
+    }
+    body += "ET";
+    const compressed = zlib.deflateSync(Buffer.from(body, "latin1"));
+    objs.push(
+      Buffer.concat([
+        Buffer.from(`${streamId} 0 obj << /Length ${compressed.length} /Filter /FlateDecode >> stream\n`, "latin1"),
+        compressed,
+        Buffer.from("\nendstream endobj", "latin1"),
+      ])
+    );
+  }
+  const pagesObj = `2 0 obj << /Type /Pages /Kids [${pageIds.join(" ")}] /Count ${pageCount} >> endobj`;
+  const parts = [Buffer.from("%PDF-1.4\n", "latin1"), Buffer.from(objs[0] + "\n", "latin1"), Buffer.from(pagesObj + "\n", "latin1")];
+  for (let i = 1; i < objs.length; i++) {
+    const o = objs[i];
+    parts.push(Buffer.isBuffer(o) ? o : Buffer.from(o, "latin1"), Buffer.from("\n", "latin1"));
+  }
+  parts.push(Buffer.from("%%EOF\n", "latin1"));
+  return Buffer.concat(parts);
+}
+
+test("Lens v1.0.5 supports --brief mode, proves >60k-char truncation vs 30k cap, and separates realistic two-column PDFs", () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const fixturePath = path.resolve(__dirname, "fixtures", "sample-10page-paper.pdf");
+
+  // 1. --brief CLI exits 0 (P1-2) and respects --section / --pages contracts
+  const parsedBrief = parseExtractArgs(["node", "pdf_extract.mjs", fixturePath, "--brief"]);
+  assert.equal(parsedBrief.brief, true);
+
+  const briefCli = spawnSync(
+    process.execPath,
+    [path.resolve("scripts/pdf_extract.mjs"), fixturePath, "--brief", "--format", "json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(briefCli.status, 0);
+  const briefJson = JSON.parse(briefCli.stdout);
+  assert.equal(briefJson.extractionStatus, "extracted_ok");
+  assert.equal(briefJson.brief, true);
+  assert.ok(briefJson.sectionsDetected.length > 0);
+  assert.ok(briefJson.totalChars > 0 && briefJson.totalChars <= 2500);
+
+  // 2. Generated >65,000-char & ~48,000-char multi-page PDFs distinguish 30k vs 60k caps (P2-a)
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "achlysia-60k-"));
+  try {
+    const largePdfPath = path.join(tmpDir, "large-70k.pdf");
+    fs.writeFileSync(largePdfPath, buildMultiPageSyntheticPdf(14, 5200));
+
+    const cap30k = extractPdfText(largePdfPath, { maxChars: 30000, pureJs: true });
+    const default60k = extractPdfText(largePdfPath, { pureJs: true });
+    assert.ok(cap30k.fullChars > 60000, `Expected synthetic fullChars > 60000, got ${cap30k.fullChars}`);
+    assert.equal(cap30k.totalChars, 30000);
+    assert.equal(cap30k.truncated, true);
+    assert.equal(default60k.totalChars, 60000);
+    assert.equal(default60k.truncated, true);
+
+    const mediumPdfPath = path.join(tmpDir, "medium-48k.pdf");
+    fs.writeFileSync(mediumPdfPath, buildMultiPageSyntheticPdf(10, 4800));
+    const med30k = extractPdfText(mediumPdfPath, { maxChars: 30000, pureJs: true });
+    const med60k = extractPdfText(mediumPdfPath, { pureJs: true });
+    assert.ok(med30k.fullChars > 40000 && med30k.fullChars < 60000);
+    assert.equal(med30k.truncated, true);
+    assert.equal(med60k.truncated, false);
+    assert.equal(med60k.totalChars, med60k.fullChars);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 3. Realistic two-column layout: full-width header + interleaved Tm columns + column-major blocks (P2-b)
+  const realisticStream = [
+    "BT /F1 14 Tf 1 0 0 1 72 760 Tm (Title: Multi-Column Systems Study) Tj ET",
+    "BT /F1 10 Tf 1 0 0 1 50 720 Tm (Left column intro text) Tj ET",
+    "BT /F1 10 Tf 1 0 0 1 320 720 Tm (Right column related work) Tj ET",
+    "BT /F1 10 Tf 1 0 0 1 50 704 Tm (Left column second row) Tj 1 0 0 1 320 704 Tm (Right column second row) Tj ET",
+    "BT /F1 10 Tf 50 670 Td 14 TL (Column A paragraph one.) Tj T* (Column A paragraph two.) Tj ET",
+    "BT /F1 10 Tf 320 670 Td 14 TL (Column B paragraph one.) Tj T* (Column B paragraph two.) Tj ET",
+  ].join("\n");
+  const realisticBuf = Buffer.from(
+    `%PDF-1.4\n1 0 obj << /Type /Page /MediaBox [0 0 612 792] /Contents 2 0 R >> endobj\n2 0 obj << /Length ${realisticStream.length} >> stream\n${realisticStream}\nendstream endobj\n%%EOF`,
+    "latin1"
+  );
+  const twoColRes = extractPdfTextFromBuffer(realisticBuf, { filePath: "realistic-twocol.pdf" });
+  assert.equal(twoColRes.extractionStatus, "extracted_ok");
+  assert.match(twoColRes.text, /Left column intro text Right column related work/);
+  assert.match(twoColRes.text, /Left column second row Right column second row/);
+  assert.match(twoColRes.text, /Column A paragraph two\.\nColumn B paragraph one\./);
 });

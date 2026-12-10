@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v1.0.4 — Tool-Agnostic PDF Inspector (Zero-Dependency).
+ * Achlysia Lens v1.0.5 — Tool-Agnostic PDF Inspector (Zero-Dependency).
  * Checks PDF header validity, encryption flags, approximate page count,
  * and whether selectable text/font streams exist before extraction/reading.
  */
@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Inspector v1.0.4
+  console.log(`Achlysia Lens PDF Inspector v1.0.5
 
 Usage:
   node scripts/pdf_inspect.mjs <file.pdf>

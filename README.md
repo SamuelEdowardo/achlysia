@@ -4,7 +4,7 @@ Think. Research. Challenge. Create.
 
 Language: English | [Bahasa Indonesia](./README.id.md)
 
-Achlysia (`v1.0.4`) is a zero-dependency Node.js 18+ toolkit and agent skill pack for scholarly search, PDF extraction, critical red-teaming, and academic writing. It ships under the MIT license across four surfaces: an `agentskills.io` orchestrator (`SKILL.md`, `<= 5,000` chars), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone adapters (`adapters/`).
+Achlysia (`v1.0.5`) is a zero-dependency Node.js 18+ toolkit and agent skill pack for scholarly search, PDF extraction, critical red-teaming, and academic writing. It ships under the MIT license across four surfaces: an `agentskills.io` orchestrator (`SKILL.md`, `<= 5,000` chars), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone adapters (`adapters/`).
 
 ## Quick Start
 
@@ -44,7 +44,7 @@ Add Achlysia to your MCP client configuration (matching [`examples/mcp_config.ex
 }
 ```
 
-The server supports both NDJSON and header-order-agnostic `Content-Length` framing, negotiates protocol versions (`2025-03-26`, `2024-11-05`), and allows stateless `tools/call` requests before or after `initialize`. `achlysia_doctor` defaults to `offline: true` and `format: "json"`.
+The server supports both NDJSON and header-order-agnostic `Content-Length` framing, exits cleanly on stdin EOF after draining responses, negotiates protocol versions (`2025-03-26`, `2024-11-05`), and allows stateless `tools/call` requests before or after `initialize`. `achlysia_doctor` defaults to `offline: true` and `format: "json"`.
 
 ### 4. Use in Chat-Only Hosts
 
@@ -95,10 +95,10 @@ SINTA (`sinta.kemdiktisaintek.go.id`) blocks automated HTTP clients with `403 Fo
 
 ## Known Limits and Security
 
-- **Prompt injection guard (Scout):** `detectPromptInjectionInMetadata` scans user prompts and host `SKILL.md` YAML frontmatter read in `4096`-byte chunks up to `65536` bytes using static English/Indonesian regexes, zero-width stripping, DAN/persona and Base64-lookalike checks, and spaced-token detection. Benign academic topic clauses (such as searching or analyzing papers about "ignore instructions") are exempted, while unclosed or oversized frontmatter emits explicit `securityWarnings`. Flagged host skills move to `blockedHostSkills` and flagged prompts pause activation unless `--confirm-untrusted` is passed; document-body injection still relies on the model Integrity Gate.
-- **PDF extraction (Lens):** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) without truncation; `totalChars` reports post-truncation length alongside `fullChars`, and denser papers above `60,000` chars set `truncated: true`, so use `--section` or `--brief` for batches of 3+ papers. Pure-Node `pure-js` extraction tracks `q`/`Q`/`cm` coordinate transforms and clips individual text fragments against `/MediaBox` while inserting spaces across two-column `Tm` X-gaps, though Poppler `pdftotext` gives better reading order on multi-column layouts. Missing sections exit `2` with stderr warnings and `section_not_found` in JSON mode, and `--pages` ranges extending past the last page clamp with a warning or return `page_out_of_range`.
-- **Retry caps, doctor, and sorting (Scholar):** `fetchWithTimeout` and `fetchPdfBuffer` allow one initial `Retry-After` wait up to `60s` while enforcing cumulative retry budgets (`60s` single-source, `30s` multi-source `searchPapers`), fast-bailing repeated `429` waits when another source already returned results. `doctor` requires Poppler `pdftotext` in `localOk`, and DOAJ `--sort recent` sorts descending by year client-side because the DOAJ search API rejects `?sort=year:desc` with HTTP 400.
-- **CI scope:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs `adapters:check`, `npm test`, and `doctor -- --offline` on Ubuntu and Windows across Node 20, 22, and 24. Standalone linting, coverage thresholds, and live third-party network probes are excluded.
+- **Prompt injection guard (Scout):** `detectPromptInjectionInMetadata` scans user prompts and host `SKILL.md` YAML frontmatter read in `4096`-byte chunks up to `65536` bytes using separator-independent static English/Indonesian regexes, zero-width stripping, bare Base64 payload decoding, DAN/persona checks, and spaced-token normalization (including `| s h`). Benign academic topic clauses (such as searching papers about "ignore instructions") are exempted unless combined with an imperative override or hard attack primitive. Flagged host skills move to `blockedHostSkills` and flagged prompts pause activation unless `--confirm-untrusted` is passed; paraphrased/novel jailbreaks and document bodies remain outside static regex scope (relying on the model Integrity Gate).
+- **PDF extraction (Lens):** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) without truncation, while `--brief` returns compact metadata, `sectionsDetected`, and abstract/preview only. `totalChars` reports post-truncation length alongside `fullChars`, and denser papers above `60,000` chars set `truncated: true`. Pure-Node `pure-js` extraction tracks `q`/`Q`/`cm` coordinate transforms and clips individual text fragments against `/MediaBox` while inserting spaces across two-column `Tm` X-gaps, though Poppler `pdftotext` gives better reading order on multi-column layouts. Missing sections exit `2` with stderr warnings and `section_not_found`, and `--pages` ranges past page count clamp with a warning or return `page_out_of_range`.
+- **Retry caps, defaults, and sorting (Scholar):** Default `search` queries `openalex`, `crossref`, `doaj`, and `arxiv` concurrently so non-OpenAlex sources fill results when OpenAlex returns `429 Retry-After: 60s`. `fetchWithTimeout`, `fetchOaText`, and `fetchPdfBuffer` allow one initial `Retry-After` wait up to `60s` while enforcing cumulative retry budgets (`60s` single-source, `30s` multi-source), fast-bailing repeated `429` waits when another source already returned results. `doctor` requires Poppler `pdftotext` in `localOk`, and DOAJ `--sort recent` sorts descending by year client-side because the DOAJ search API rejects `?sort=year:desc` with HTTP 400.
+- **CI scope:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs `adapters:check`, `npm test`, and `doctor -- --offline` on Ubuntu (`poppler-utils`) and Windows (SHA256-pinned Poppler `v26.09.0-0`) across Node 20, 22, and 24. Standalone linting, coverage thresholds, and live third-party network probes are excluded.
 
 ## Optional Environment Variables
 
@@ -114,7 +114,7 @@ SINTA (`sinta.kemdiktisaintek.go.id`) blocks automated HTTP clients with `403 Fo
 
 ```text
 achlysia/
-├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.4)
+├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.5)
 ├── package.json                      # Metadata, npm scripts, and CLI entry points
 ├── scripts/
 │   ├── skill_router.mjs              # Scout router for 7 modules and host SKILL.md metadata
@@ -134,4 +134,4 @@ achlysia/
 
 ## Releases and License
 
-See [Releases](https://github.com/SamuelEdowardo/achlysia/releases) for full version notes (`v1.0.0` consolidation through `v1.0.4`). Released under the [MIT License](./LICENSE).
+See [Releases](https://github.com/SamuelEdowardo/achlysia/releases) for full version notes (`v1.0.0` consolidation through `v1.0.5`). Released under the [MIT License](./LICENSE).

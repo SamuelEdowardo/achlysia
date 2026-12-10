@@ -1220,3 +1220,146 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
     globalThis.fetch = originalFetch;
   }
 });
+
+test("v1.0.5 Scholar fixes: default crossref/doaj fallback on OpenAlex 429 Retry-After 60s, fetchOaText non-PDF retry cap, and APA Dewan Perwakilan Rakyat", async () => {
+  // 1. Default search sources include openalex, crossref, doaj, arxiv
+  const defaultParsed = parseArgs(["node", "scholarly_search.mjs", "search", "--query", "deteksi hoaks"]);
+  assert.deepEqual(defaultParsed.opts.sources, ["openalex", "crossref", "doaj", "arxiv"]);
+
+  const originalFetch = globalThis.fetch;
+  try {
+    // 2. OpenAlex 429 Retry-After: 60 (>30s multi-source cap) + Crossref returns works -> prompt fallback
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      if (s.includes("api.openalex.org")) {
+        return new Response("Too Many Requests", { status: 429, headers: { "Retry-After": "60" } });
+      }
+      if (s.includes("api.crossref.org")) {
+        return new Response(
+          JSON.stringify({
+            message: {
+              items: [
+                {
+                  DOI: "10.1000/cr-fallback-1",
+                  title: ["Deteksi Hoaks Berbasis NLP Indonesia"],
+                  author: [{ given: "Sari", family: "Putri" }],
+                  "container-title": ["Jurnal Informatika"],
+                  type: "journal-article",
+                  published: { "date-parts": [[2024]] },
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (s.includes("doaj.org/api/search")) {
+        return new Response(JSON.stringify({ results: [] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (s.includes("export.arxiv.org")) {
+        return new Response("<feed xmlns='http://www.w3.org/2005/Atom'></feed>", {
+          status: 200,
+          headers: { "content-type": "application/atom+xml" },
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const t0 = Date.now();
+    const resFallback = await searchPapers({
+      query: "deteksi hoaks",
+      _sleepFn: async () => {},
+    });
+    assert.ok(Date.now() - t0 < 2000);
+    assert.deepEqual(resFallback.sourcesQueried, ["openalex", "crossref", "doaj", "arxiv"]);
+    assert.equal(resFallback.results.length, 1);
+    assert.equal(resFallback.results[0].source, "crossref");
+    assert.match(resFallback.warnings?.[0] || "", /openalex.*429.*Retry-After=60/i);
+
+    // 3. OpenAlex 429 Retry-After: 60 with all other sources empty -> 0 results WITH explicit Retry-After warning
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      if (s.includes("api.openalex.org")) {
+        return new Response("Too Many Requests", { status: 429, headers: { "Retry-After": "60" } });
+      }
+      if (s.includes("export.arxiv.org")) {
+        return new Response("<feed xmlns='http://www.w3.org/2005/Atom'></feed>", {
+          status: 200,
+          headers: { "content-type": "application/atom+xml" },
+        });
+      }
+      return new Response(JSON.stringify({ results: [], message: { items: [] } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+    const emptyWithWarn = await searchPapers({ query: "deteksi hoaks", _sleepFn: async () => {} });
+    assert.equal(emptyWithWarn.results.length, 0);
+    assert.match(emptyWithWarn.warnings?.[0] || "", /All queried sources failed:.*openalex.*Retry-After=60/i);
+
+    // 4. fetchOaText threads _sleepFn & retry cap through non-PDF OpenAlex + Europe PMC paths
+    const oaSleeps = [];
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      if (s.includes("api.openalex.org/works/")) {
+        return new Response("Too Many Requests", { status: 429, headers: { "Retry-After": "37" } });
+      }
+      if (s.includes("europepmc/webservices/rest/search")) {
+        return new Response(
+          JSON.stringify({
+            resultList: {
+              result: [{ title: "Fallback EPMC", pmcid: "PMC123456", pubYear: "2024", authorString: "Adi B" }],
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (s.includes("PMC123456/fullTextXML")) {
+        return new Response(
+          "<article><body><sec><title>Methods</title><p>Non-PDF fullTextXML retrieval completed cleanly without 37s stall.</p></sec></body></article>",
+          { status: 200, headers: { "content-type": "application/xml" } }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+    const oaNonPdf = await fetchOaText({
+      doi: "10.1000/epmc-fallback",
+      _sleepFn: async (ms) => oaSleeps.push(ms),
+    });
+    assert.equal(oaNonPdf.scope, "FULL_TEXT_XML");
+    assert.equal(oaSleeps.length, 0);
+
+    // 5. APA corporate classification for Indonesian institutions vs person names containing "Dewan"
+    const apaDpr = toApa([
+      {
+        title: "Laporan Tahunan Parlemen",
+        authors: ["Dewan Perwakilan Rakyat"],
+        year: 2024,
+        venue: "Publikasi Negara",
+        doi: "10.1000/dpr",
+        verificationStatus: "VERIFIED_API",
+      },
+      {
+        title: "Sensus Nasional",
+        authors: ["Badan Pusat Statistik"],
+        year: 2024,
+        venue: "Statistik Indonesia",
+        doi: "10.1000/bps",
+        verificationStatus: "VERIFIED_API",
+      },
+      {
+        title: "Kajian Bahasa",
+        authors: ["Dewan Pratama"],
+        year: 2024,
+        venue: "Jurnal Linguistik",
+        doi: "10.1000/dp",
+        verificationStatus: "VERIFIED_API",
+      },
+    ]);
+    assert.match(apaDpr, /^Dewan Perwakilan Rakyat \(2024\)\./m);
+    assert.match(apaDpr, /^Badan Pusat Statistik \(2024\)\./m);
+    assert.match(apaDpr, /^Pratama, D\. \(2024\)\./m);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

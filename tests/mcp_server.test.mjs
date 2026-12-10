@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -22,7 +22,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "1.0.4");
+  assert.equal(init.result.serverInfo.version, "1.0.5");
   assert.equal(init.result.protocolVersion, "2025-03-26");
   assert.ok(init.result.capabilities.resources);
 
@@ -413,4 +413,40 @@ test("MCP tools/call executes PDF inspection/extraction and handles errors clean
   assert.equal(await handleJsonRpcMessage({ jsonrpc: "1.0", method: "notifications/initialized" }), null);
   const badReqWithId = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 46, method: 123 });
   assert.equal(badReqWithId.error.code, -32600);
+});
+
+test("MCP stdio child exits cleanly on stdin EOF without hanging", async () => {
+  const child = spawn(process.execPath, [path.resolve("scripts/mcp_server.mjs")], {
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let stdout = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk) => {
+    stdout += chunk;
+  });
+
+  const payload = [
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } }),
+    JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    "{malformed json",
+  ].join("\n") + "\n";
+  child.stdin.end(payload);
+
+  const exitCode = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGTERM");
+      reject(new Error("MCP server hung on stdin EOF (>3000ms)"));
+    }, 3000);
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+  });
+
+  assert.equal(exitCode, 0);
+  const lines = stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].id, 1);
+  assert.equal(lines[0].result.serverInfo.version, "1.0.5");
+  assert.equal(lines[1].error.code, -32700);
 });

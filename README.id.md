@@ -4,7 +4,7 @@ Think. Research. Challenge. Create.
 
 Bahasa: [English](./README.md) | Bahasa Indonesia
 
-Achlysia (`v1.0.4`) adalah toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) untuk penelusuran literatur terverifikasi, ekstraksi PDF, pemikiran kritis, dan penyuntingan naskah akademik. Proyek ini dirilis di bawah lisensi MIT dalam empat format: skill `agentskills.io` (`SKILL.md`, `<= 5.000` karakter), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
+Achlysia (`v1.0.5`) adalah toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) untuk penelusuran literatur terverifikasi, ekstraksi PDF, pemikiran kritis, dan penyuntingan naskah akademik. Proyek ini dirilis di bawah lisensi MIT dalam empat format: skill `agentskills.io` (`SKILL.md`, `<= 5.000` karakter), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
 
 ## Mulai Cepat
 
@@ -44,7 +44,7 @@ Tambahkan konfigurasi berikut ke klien MCP Anda (sesuai [`examples/mcp_config.ex
 }
 ```
 
-Server mendukung framing NDJSON maupun `Content-Length` dengan urutan header bebas, menegosiasikan `protocolVersion` (`2025-03-26`, `2024-11-05`), dan menerima `tools/call` baik sebelum maupun sesudah `initialize`. `achlysia_doctor` menggunakan default `offline: true` dan `format: "json"`.
+Server mendukung framing NDJSON maupun `Content-Length` dengan urutan header bebas, otomatis keluar bersih saat stdin EOF setelah respons selesai dikirim, menegosiasikan `protocolVersion` (`2025-03-26`, `2024-11-05`), dan menerima `tools/call` baik sebelum maupun sesudah `initialize`. `achlysia_doctor` menggunakan default `offline: true` dan `format: "json"`.
 
 ### 4. Pemakaian di UI Chat Saja
 
@@ -95,10 +95,10 @@ SINTA (`sinta.kemdiktisaintek.go.id`) memblokir klien HTTP otomatis dengan `403 
 
 ## Batasan dan Keamanan
 
-- **Guard injeksi (Scout):** `detectPromptInjectionInMetadata` memindai prompt pengguna serta frontmatter YAML `SKILL.md` host yang dibaca bertahap per `4096` byte hingga `65536` byte memakai regex statis EN/ID, penghapusan karakter *zero-width*, deteksi jailbreak persona/DAN, pola `| base64 -d`, dan huruf berspasi. Klausa topik akademik yang sah (misalnya mencari atau menganalisis paper tentang "ignore instructions") dikecualikan, sedangkan frontmatter tak tertutup atau terlalu besar memunculkan `securityWarnings`. Skill host berisiko dipindahkan ke `blockedHostSkills` dan prompt terindikasi injeksi menahan aktivasi kecuali `--confirm-untrusted` diberikan; pengamanan isi dokumen bergantung pada aturan Integrity Gate model.
-- **Ekstraksi PDF (Lens):** Default `maxChars: 60000` memuat penuh paper referensi 10 halaman JoGTC (`46.680` karakter) tanpa terpotong; `totalChars` mencatat panjang teks setelah pemotongan bersama `fullChars`, dan paper lebih padat menetapkan `truncated: true` (gunakan `--section` atau `--brief` pada batch 3+ paper). Mode `pure-js` melacak transformasi koordinat `q`/`Q`/`cm` dan memangkas fragmen teks di luar `/MediaBox` sekaligus menyisipkan spasi pada jarak `Tm` X antar kolom, walau Poppler `pdftotext` tetap lebih rapi pada tata letak 2 kolom. Bagian yang tidak ditemukan keluar dengan kode `2` (`section_not_found`), dan rentang `--pages` yang melewati halaman akhir dipotong ke batas halaman dengan peringatan atau status `page_out_of_range`.
-- **Batas retry, doctor, dan pengurutan (Scholar):** `fetchWithTimeout` dan `fetchPdfBuffer` mengizinkan 1x tunggu awal `Retry-After` hingga `60` detik sambil menghitung anggaran retry kumulatif (`60` detik sumber tunggal, `30` detik multi-sumber di `searchPapers`), lalu menghentikan tunggu `429` berulang lebih cepat bila sumber lain sudah memberi hasil. `doctor` mewajibkan Poppler `pdftotext` di dalam `localOk`, dan opsi DOAJ `--sort recent` mengurutkan tahun menurun di sisi klien karena API DOAJ menolak `?sort=year:desc` dengan HTTP 400.
-- **Cakupan CI:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) menjalankan `adapters:check`, `npm test`, dan `doctor -- --offline` di Ubuntu dan Windows pada Node 20, 22, dan 24. Pemeriksaan lint terpisah, coverage threshold, dan probe jaringan langsung ke API eksternal tidak masuk matriks CI.
+- **Guard injeksi (Scout):** `detectPromptInjectionInMetadata` memindai prompt pengguna serta frontmatter YAML `SKILL.md` host yang dibaca bertahap per `4096` byte hingga `65536` byte memakai regex statis EN/ID tahan pemisah (koma/titik koma/kata sambung), pembersihan karakter *zero-width*, dekode token Base64 mentah, deteksi jailbreak persona/DAN, dan normalisasi huruf berspasi (termasuk `| s h`). Klausa topik akademik yang sah (misalnya mencari paper tentang "ignore instructions") dikecualikan selama tidak digabung perintah imperatif atau primitif serangan; jailbreak parafrase baru dan isi dokumen tetap berada di luar cakupan regex statis (bergantung pada Integrity Gate model).
+- **Ekstraksi PDF (Lens):** Default `maxChars: 60000` memuat penuh paper referensi 10 halaman JoGTC (`46.680` karakter) tanpa terpotong, sementara `--brief` hanya mengembalikan metadata ringkas, daftar `sectionsDetected`, dan abstrak/cuplikan awal. `totalChars` mencatat panjang teks setelah pemotongan bersama `fullChars`. Mode `pure-js` melacak transformasi koordinat `q`/`Q`/`cm` dan memangkas fragmen teks di luar `/MediaBox` sekaligus menyisipkan spasi pada jarak `Tm` X antar kolom, walau Poppler `pdftotext` tetap lebih rapi pada tata letak 2 kolom. Bagian yang tidak ditemukan keluar dengan kode `2` (`section_not_found`), dan rentang `--pages` yang melewati batas halaman dipotong dengan peringatan atau status `page_out_of_range`.
+- **Batas retry, default, dan pengurutan (Scholar):** `search` default menanyakan `openalex`, `crossref`, `doaj`, dan `arxiv` paralel sehingga sumber lain tetap memberi hasil saat OpenAlex merespons `429 Retry-After: 60s`. `fetchWithTimeout`, `fetchOaText`, dan `fetchPdfBuffer` mengizinkan 1x tunggu awal `Retry-After` hingga `60` detik dengan batas akumulasi (`60` detik sumber tunggal, `30` detik multi-sumber), lalu *fast-bail* bila sumber lain sudah memberi hasil. `doctor` mewajibkan Poppler `pdftotext` di `localOk`, dan DOAJ `--sort recent` diurutkan di sisi klien karena API DOAJ menolak `?sort=year:desc` dengan HTTP 400.
+- **Cakupan CI:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) menjalankan `adapters:check`, `npm test`, dan `doctor -- --offline` di Ubuntu (`poppler-utils`) dan Windows (Poppler `v26.09.0-0` terverifikasi SHA256) pada Node 20, 22, dan 24. Pemeriksaan lint terpisah, coverage threshold, dan probe jaringan langsung ke API eksternal tidak masuk matriks CI.
 
 ## Variabel Lingkungan Opsional
 
@@ -114,7 +114,7 @@ SINTA (`sinta.kemdiktisaintek.go.id`) memblokir klien HTTP otomatis dengan `403 
 
 ```text
 achlysia/
-├── SKILL.md                          # Master orchestrator (<= 5.000 karakter, v1.0.4)
+├── SKILL.md                          # Master orchestrator (<= 5.000 karakter, v1.0.5)
 ├── package.json                      # Metadata, skrip npm, dan binary CLI
 ├── scripts/
 │   ├── skill_router.mjs              # Router Scout untuk 7 modul & frontmatter SKILL.md host
@@ -134,4 +134,4 @@ achlysia/
 
 ## Rilis dan Lisensi
 
-Catatan lengkap tiap rilis (`v1.0.0` hingga `v1.0.4`) tersedia di [Releases](https://github.com/SamuelEdowardo/achlysia/releases). Dirilis di bawah [MIT License](./LICENSE).
+Catatan lengkap tiap rilis (`v1.0.0` hingga `v1.0.5`) tersedia di [Releases](https://github.com/SamuelEdowardo/achlysia/releases). Dirilis di bawah [MIT License](./LICENSE).

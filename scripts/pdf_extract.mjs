@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v1.0.4 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v1.0.5 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v1.0.4
+  console.log(`Achlysia Lens PDF Text Extractor v1.0.5
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
@@ -27,6 +27,7 @@ Options:
   --pages <start-end>   Page/stream range (e.g. 1-5 or 2)
   --section <name>      Extract a matching section (e.g. abstract, methods, results, conclusion)
   --max-chars <n>       Maximum characters to return (default: 60000)
+  --brief               Return metadata, detected sections, and abstract/preview only (saves tokens)
   --format <fmt>        json | text (default: json)
   --pure-js             Skip external pdftotext and use built-in Node zlib fallback
 `);
@@ -41,6 +42,7 @@ export function parseExtractArgs(argv) {
     filePath: null,
     section: null,
     maxChars: 60000,
+    brief: false,
     format: "json",
     pureJs: false,
   };
@@ -52,6 +54,8 @@ export function parseExtractArgs(argv) {
       opts.section = args[++i];
     } else if (a === "--max-chars") {
       opts.maxChars = Math.max(500, Math.min(200000, Number.parseInt(args[++i], 10) || 60000));
+    } else if (a === "--brief") {
+      opts.brief = true;
     } else if (a === "--format") {
       opts.format = (args[++i] || "json").toLowerCase();
     } else if (a === "--pure-js") {
@@ -676,20 +680,49 @@ function buildPageOutOfRangePayload(info, backend, extraMeta, opts, maxCount) {
 
 function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
   const maxChars = opts.maxChars ?? 60000;
+  const brief = Boolean(opts.brief);
   const readability = scoreTextReadability(rawText);
   const readable =
     (readability.meaningfulChars >= 20 && readability.ratio >= 0.7) ||
     (readability.meaningfulChars >= 5 && readability.ratio >= 0.85);
-  const sliced = readable
-    ? sliceTextBySection(rawText, opts.section, maxChars)
-    : {
-        sectionsDetected: [],
-        sectionRequested: opts.section || null,
-        sectionMatched: null,
-        totalChars: 0,
-        truncated: false,
-        text: "",
-      };
+  let sliced;
+  let briefScope = null;
+  if (!readable) {
+    sliced = {
+      sectionsDetected: [],
+      sectionRequested: opts.section || null,
+      sectionMatched: null,
+      totalChars: 0,
+      truncated: false,
+      text: "",
+    };
+  } else if (brief) {
+    if (opts.section) {
+      sliced = sliceTextBySection(rawText, opts.section, Math.min(maxChars, 2500));
+      briefScope = sliced.sectionMatched ? "section" : null;
+    } else {
+      const abs = sliceTextBySection(rawText, "abstract", Math.min(maxChars, 2500));
+      if (abs.sectionMatched) {
+        sliced = abs;
+        briefScope = "abstract";
+      } else {
+        const previewLimit = Math.min(maxChars, 1500);
+        const previewText = rawText.slice(0, previewLimit).trim();
+        sliced = {
+          sectionsDetected: abs.sectionsDetected,
+          sectionRequested: null,
+          sectionMatched: null,
+          totalChars: previewText.length,
+          fullChars: rawText.length,
+          truncated: rawText.length > previewLimit,
+          text: previewText,
+        };
+        briefScope = "preview";
+      }
+    }
+  } else {
+    sliced = sliceTextBySection(rawText, opts.section, maxChars);
+  }
   const extractionStatus = !readable
     ? "needs_host_pdf_reader_or_ocr"
     : opts.section && !sliced.sectionMatched
@@ -700,6 +733,7 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
     ...info,
     backend,
     ...extraMeta,
+    ...(brief ? { brief: true, ...(briefScope ? { briefScope } : {}) } : {}),
     pagesRequested: opts.pages || null,
     sectionsDetected: sliced.sectionsDetected,
     sectionRequested: sliced.sectionRequested,
