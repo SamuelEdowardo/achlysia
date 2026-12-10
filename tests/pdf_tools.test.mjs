@@ -271,6 +271,11 @@ test("10-page binary PDF fixture supports default/pureJs section slicing, inline
   assert.match(methodsRes.text, /Random Forest Classifier/);
   assert.doesNotMatch(methodsRes.text, /Multiple Sclerosis adalah penyakit autoimun/);
 
+  const methodsPureJs = extractPdfText(fixturePath, { section: "methods", pureJs: true });
+  assert.equal(methodsPureJs.extractionStatus, "extracted_ok");
+  assert.equal(methodsPureJs.sectionMatched, "2. METODOLOGI PENELITIAN");
+  assert.match(methodsPureJs.text, /Random Forest Classifier/);
+
   for (const reqSec of ["2. METODOLOGI PENELITIAN", "3. HASIL DAN PEMBAHASAN", "4. KESIMPULAN"]) {
     assert.ok(methodsRes.sectionsDetected.includes(reqSec), `Missing section ${reqSec}`);
   }
@@ -281,13 +286,12 @@ test("10-page binary PDF fixture supports default/pureJs section slicing, inline
   assert.equal(missingRes.text, "");
   assert.match(missingRes.sectionWarning, /was not found/);
 
-  // Simulated pdftotext -layout indented output must still detect headings after normalizeLayoutText
+  // Simulated pdftotext -layout indented output + \f form-feed must still detect headings after normalizeLayoutText
   const layoutRaw = [
     "                                           Penerapan Machine Learning",
     "   Abstrak\u2212Penelitian ini menguji metode Random Forest.",
     "                                                       1. PENDAHULUAN",
-    "   Paragraf pendahuluan.",
-    "                                               2. METODOLOGI PENELITIAN",
+    "   Paragraf pendahuluan.\f                                               2. METODOLOGI PENELITIAN",
     "   Dataset terdiri dari 273 sampel pasien.",
   ].join("\n");
   const normalized = normalizeLayoutText(layoutRaw);

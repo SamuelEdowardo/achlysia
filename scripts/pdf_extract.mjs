@@ -413,7 +413,7 @@ const MARKDOWN_HEADING_RE = /^[ \t]*##+[ \t]+([^\n]{2,90})$/gm;
 
 export function normalizeLayoutText(rawText) {
   return String(rawText || "")
-    .split(/\r?\n/)
+    .split(/\r?\n|\f/)
     .map((line) => line.replace(/[ \t]+/g, " ").trim())
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
