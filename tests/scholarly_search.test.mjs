@@ -392,16 +392,29 @@ test("toBibtex deduplicates colliding keys, toRis and toMarkdown work cleanly", 
   const mixedAuthorsApa = toApa([
     {
       title: "Apakah Evaluasi Hoaks Akurat?",
-      authors: ["Santoso, Budi", "Turing AM", "van Dijk AB", "Dewi Sartika"],
+      authors: ["Santoso, Budi", "Turing AM", "van Dijk AB", "Ludwig van Beethoven", "Dewi Sartika"],
       year: 2025,
       venue: "Jurnal NLP",
       doi: "10.1234/nlp.2025",
       verificationStatus: "VERIFIED_API",
     },
+    {
+      title: "Faster Retries Now!",
+      authors: ["de Vries, Jan"],
+      year: 2024,
+      venue: "Systems Letters",
+      doi: "10.1234/sys.2024",
+      verificationStatus: "VERIFIED_API",
+    },
   ]);
+  const [apaQ, apaBang] = mixedAuthorsApa.split("\n\n");
   assert.equal(
-    mixedAuthorsApa,
-    "Santoso, B., Turing, A. M., van Dijk, A. B., & Sartika, D. (2025). Apakah Evaluasi Hoaks Akurat? *Jurnal NLP*. https://doi.org/10.1234/nlp.2025 [VERIFIED_API]"
+    apaQ,
+    "Santoso, B., Turing, A. M., van Dijk, A. B., van Beethoven, L., & Sartika, D. (2025). Apakah Evaluasi Hoaks Akurat? *Jurnal NLP*. https://doi.org/10.1234/nlp.2025 [VERIFIED_API]"
+  );
+  assert.equal(
+    apaBang,
+    "de Vries, J. (2024). Faster Retries Now! *Systems Letters*. https://doi.org/10.1234/sys.2024 [VERIFIED_API]"
   );
 });
 
@@ -439,6 +452,7 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
   delete process.env.SERPAPI_API_KEY;
   let retryCalls = 0;
   let transientNetCalls = 0;
+  let nonRetryable404Calls = 0;
   let capturedS2Key = null;
   let capturedDoajUrl = null;
   let capturedDoajSortUrl = null;
@@ -558,6 +572,10 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
         status: 200,
         headers: { "content-type": "application/pdf" },
       });
+    }
+    if (u.includes("mock-no-retry-404")) {
+      nonRetryable404Calls++;
+      return new Response("Not Found", { status: 404, statusText: "Not Found" });
     }
     if (u.includes("mock-retry-429")) {
       retryCalls++;
@@ -717,20 +735,19 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     assert.equal(netRetried.recovered, true);
     assert.equal(transientNetCalls, 2);
 
+    await assert.rejects(
+      () => fetchWithTimeout("https://example.test/mock-no-retry-404?api_key=SECRET_KEY", "application/json", true, 5000, 2),
+      /HTTP 404/
+    );
+    assert.equal(nonRetryable404Calls, 1, "HTTP 404 must not be retried");
+
     const peerUpgraded = await verifyDoi("10.1000/preprint-peer");
     assert.equal(peerUpgraded.verified, true);
     assert.equal(peerUpgraded.verificationStatus, "VERIFIED_API");
-    const peerUpgradedApa = toApa(
-      peerUpgraded.verified
-        ? [
-            {
-              ...peerUpgraded.crossref,
-              oaPdfUrl: peerUpgraded.openalex?.oaPdfUrl,
-              verificationStatus: peerUpgraded.verificationStatus,
-            },
-          ]
-        : []
-    );
+    assert.equal(peerUpgraded.merged?.oaPdfUrl, "https://example.org/preprint-peer.pdf");
+    assert.equal(peerUpgraded.merged?.venue, "Journal of Verified Science");
+    assert.equal(parseArgs(["node", "x", "fetch", "--doi", "10.1000/demo"]).opts.maxChars, 60000);
+    const peerUpgradedApa = toApa(peerUpgraded.merged ? [peerUpgraded.merged] : []);
     assert.match(peerUpgradedApa, /Lovelace, A\./);
     assert.match(toMarkdown(peerUpgraded), /https:\/\/example\.org\/preprint-peer\.pdf/);
 

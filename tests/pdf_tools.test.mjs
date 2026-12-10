@@ -4,6 +4,7 @@ import zlib from "node:zlib";
 import {
   detectTextSections,
   extractPdfTextFromBuffer,
+  parseExtractArgs,
   parseToUnicodeCmap,
   scoreTextReadability,
   sliceTextBySection,
@@ -204,6 +205,33 @@ test("detectTextSections and sliceTextBySection extract targeted paper sections 
   const concSlice = sliceTextBySection(compoundPaper, "conclusion", 1000);
   assert.match(concSlice.sectionMatched, /Kesimpulan dan Saran/i);
   assert.match(concSlice.text, /lintas domain/);
+
+  // Reconstruct Word-style split headings sharing the same Tm Y-coordinate (2. + METOD + OLOGI PENELITIAN)
+  const tmSplitPdf = Buffer.from(
+    "%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n" +
+      "BT 1 0 0 1 100 720 Tm (1. Pendahuluan) Tj ET\n" +
+      "BT 1 0 0 1 100 700 Tm (Latar belakang singkat penelitian ini.) Tj ET\n" +
+      "BT 1 0 0 1 100 660 Tm (2.) Tj ET\n" +
+      "BT 1 0 0 1 120 660 Tm (METOD) Tj ET\n" +
+      "BT 1 0 0 1 160 660 Tm (OLOGI PENELITIAN) Tj ET\n" +
+      "BT 1 0 0 1 100 640 Tm (Algoritma Random Forest dipakai pada 273 pasien klinis.) Tj ET\n%%EOF",
+    "latin1"
+  );
+  const tmMethods = extractPdfTextFromBuffer(tmSplitPdf, { filePath: "tm.pdf", section: "methods" });
+  assert.equal(tmMethods.extractionStatus, "extracted_ok");
+  assert.match(tmMethods.sectionMatched, /^2\. METODOLOGI PENELITIAN$/);
+  assert.match(tmMethods.text, /Random Forest/);
+  assert.doesNotMatch(tmMethods.text, /Latar belakang singkat/);
+
+  // maxChars default is 60000 so ~47,000-char papers extract fully without truncation
+  assert.equal(parseExtractArgs(["node", "pdf_extract.mjs", "paper.pdf"]).maxChars, 60000);
+  const longText = "Kata ".repeat(9400); // 47,000 chars (JoGTC paper length)
+  const fullDefault = sliceTextBySection(longText, null);
+  assert.equal(fullDefault.truncated, false);
+  assert.equal(fullDefault.totalChars, longText.trim().length);
+  const explicitCap = sliceTextBySection(longText, null, 1000);
+  assert.equal(explicitCap.truncated, true);
+  assert.equal(explicitCap.totalChars, longText.trim().length);
 });
 
 test("extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly", () => {

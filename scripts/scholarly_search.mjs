@@ -64,7 +64,7 @@ Fetch Options:
   --arxiv <id>            arXiv identifier (e.g. 2305.06983)
   --section <name>        Extract matching section only (e.g. abstract, methods, results, conclusion)
   --with-pdf              Download & extract OA PDF fallback if XML/HTML is unavailable
-  --max-chars <n>         Max extracted characters, 500-200000 (default: 30000)
+  --max-chars <n>         Max extracted characters, 500-200000 (default: 60000)
   --timeout <ms>          Request timeout in ms (default: 15000)
   --format <fmt>          json | text | markdown (default: json)
 
@@ -99,7 +99,7 @@ export function parseArgs(argv) {
     direction: "both",
     withPdf: false,
     offline: false,
-    maxChars: 30000,
+    maxChars: 60000,
     timeoutMs: DEFAULT_TIMEOUT_MS,
     format: "json",
   };
@@ -143,7 +143,7 @@ export function parseArgs(argv) {
         i++;
         break;
       case "--max-chars":
-        opts.maxChars = Math.max(500, Math.min(200000, Number.parseInt(next, 10) || 30000));
+        opts.maxChars = Math.max(500, Math.min(200000, Number.parseInt(next, 10) || 60000));
         i++;
         break;
       case "--year-from":
@@ -222,13 +222,29 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function sanitizeUrlForLog(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return String(rawUrl || "").split("?")[0];
+  }
+}
+
+function logRetryAttempt(attempt, maxRetries, reason, url, delayMs) {
+  process.stderr.write(
+    `[achlysia] retry ${attempt + 1}/${maxRetries} (${reason}) ${sanitizeUrlForLog(url)} in ${delayMs}ms\n`
+  );
+}
+
 function computeRetryDelayMs(res, attempt) {
-  const rawAfter = res.headers?.get?.("retry-after");
+  const rawAfter = res?.headers?.get?.("retry-after");
   const parsedSec = rawAfter ? Number.parseFloat(rawAfter) : Number.NaN;
-  if (Number.isFinite(parsedSec) && parsedSec > 0) {
+  if (Number.isFinite(parsedSec) && parsedSec >= 0) {
     return Math.min(3000, Math.round(parsedSec * 1000));
   }
-  return Math.min(2000, 350 * 2 ** attempt);
+  const jitter = Math.floor(Math.random() * 150);
+  return Math.min(2500, 350 * 2 ** attempt + jitter);
 }
 
 function isRetryableNetworkError(err) {
@@ -262,8 +278,10 @@ export async function fetchWithTimeout(
         signal: controller.signal,
       });
       if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
+        const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
-        await sleep(computeRetryDelayMs(res, attempt));
+        logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
+        await sleep(delayMs);
         continue;
       }
       if (!res.ok) {
@@ -273,7 +291,9 @@ export async function fetchWithTimeout(
     } catch (err) {
       lastError = err;
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
-        await sleep(350 * 2 ** attempt);
+        const delayMs = computeRetryDelayMs(null, attempt);
+        logRetryAttempt(attempt, maxRetries, err?.name === "AbortError" ? "timeout" : "network", url, delayMs);
+        await sleep(delayMs);
         continue;
       }
       throw err;
@@ -296,7 +316,7 @@ async function fetchPdfBuffer(
   url,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxBytes = MAX_OA_PDF_BYTES,
-  maxRetries = 1
+  maxRetries = 2
 ) {
   const parsedUrl = new URL(url);
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
@@ -315,8 +335,10 @@ async function fetchPdfBuffer(
         signal: controller.signal,
       });
       if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
+        const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
-        await sleep(computeRetryDelayMs(res, attempt));
+        logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
+        await sleep(delayMs);
         continue;
       }
       if (!res.ok) {
@@ -339,7 +361,9 @@ async function fetchPdfBuffer(
     } catch (err) {
       lastError = err;
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
-        await sleep(350 * 2 ** attempt);
+        const delayMs = computeRetryDelayMs(null, attempt);
+        logRetryAttempt(attempt, maxRetries, err?.name === "AbortError" ? "timeout" : "network", url, delayMs);
+        await sleep(delayMs);
         continue;
       }
       throw err;
@@ -875,7 +899,7 @@ async function searchDoaj(opts) {
     if (opts.yearTo && item.year && item.year > opts.yearTo) return false;
     return true;
   });
-  if (opts.sort === "recent") {
+  if (opts.sort === "recent" || opts.yearFrom || opts.yearTo) {
     filtered.sort((a, b) => (b.year || 0) - (a.year || 0));
   }
   return filtered.slice(0, opts.limit);
@@ -1131,12 +1155,16 @@ export async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
     : hasPeerReviewed
       ? "VERIFIED_API"
       : "VERIFIED_PREPRINT";
+  const mergeCandidates = [checks.crossref, checks.openalex].filter(Boolean);
+  const mergedBase = mergeCandidates.length > 0 ? deduplicateResults(mergeCandidates)[0] : null;
+  const merged = mergedBase ? { ...mergedBase, isRetracted, verificationStatus } : null;
 
   return {
     doi,
     verified,
     isRetracted,
     verificationStatus,
+    merged,
     crossref: checks.crossref,
     openalex: checks.openalex,
     errors: checks.errors,
@@ -1275,6 +1303,7 @@ function buildOaTextResponse({ doi, pmcid, arxivId, title, oaPdfUrl, scope, rawT
     sectionsDetected: sliced.sectionsDetected,
     sectionRequested: sliced.sectionRequested,
     sectionMatched: sliced.sectionMatched,
+    totalChars: sliced.totalChars,
     truncated: sliced.truncated,
     text: sliced.text,
   };
@@ -1287,12 +1316,12 @@ function buildOaTextResponse({ doi, pmcid, arxivId, title, oaPdfUrl, scope, rawT
 export async function fetchOaText(rawOpts) {
   const opts = {
     section: null,
-    maxChars: 30000,
+    maxChars: 60000,
     withPdf: false,
     timeoutMs: DEFAULT_TIMEOUT_MS,
     ...rawOpts,
   };
-  const maxChars = Math.max(500, Math.min(200000, Number(opts.maxChars) || 30000));
+  const maxChars = Math.max(500, Math.min(200000, Number(opts.maxChars) || 60000));
   const timeoutMs = Math.max(1000, Math.min(60000, Number(opts.timeoutMs) || DEFAULT_TIMEOUT_MS));
 
   let doi = normalizeDoi(opts.doi);
@@ -1419,6 +1448,7 @@ export async function fetchOaText(rawOpts) {
           sectionsDetected: extracted.sectionsDetected,
           sectionRequested: extracted.sectionRequested,
           sectionMatched: extracted.sectionMatched,
+          totalChars: extracted.totalChars,
           truncated: extracted.truncated,
           text: extracted.text,
         };
@@ -1437,6 +1467,7 @@ export async function fetchOaText(rawOpts) {
     title: metadata?.title || null,
     oaPdfUrl: candidatePdfUrl,
     scope: fallbackText ? "ABSTRACT_ONLY" : "UNAVAILABLE",
+    totalChars: fallbackText.length,
     truncated: fallbackText.length > maxChars,
     ...(pdfFallbackNote ? { pdfFallbackNote } : {}),
     text: fallbackText.slice(0, maxChars),
@@ -1594,7 +1625,8 @@ function collectExportItems(payload) {
   if (Array.isArray(payload.results)) return payload.results;
   if ("seed" in payload) return [payload.seed, ...(payload.citedBy || []), ...(payload.references || [])];
   if ("doi" in payload && "verified" in payload) {
-    const parts = [payload.openalex, payload.crossref].filter(Boolean);
+    if (payload.merged) return [payload.merged];
+    const parts = [payload.crossref, payload.openalex].filter(Boolean);
     const merged = parts.length > 0 ? deduplicateResults(parts)[0] : null;
     return merged ? [{ ...merged, verificationStatus: payload.verificationStatus }] : [];
   }
@@ -1673,8 +1705,8 @@ export function toMarkdown(payload) {
   }
 
   if ("doi" in payload && "verified" in payload) {
-    const parts = [payload.openalex, payload.crossref].filter(Boolean);
-    const primary = (parts.length > 0 ? deduplicateResults(parts)[0] : null) || {};
+    const parts = [payload.crossref, payload.openalex].filter(Boolean);
+    const primary = payload.merged || (parts.length > 0 ? deduplicateResults(parts)[0] : null) || {};
     return [
       `### DOI Verification: \`${payload.doi}\``,
       `- **Status:** ${payload.verificationStatus}${payload.isRetracted ? " (RETRACTED WARNING)" : ""}`,

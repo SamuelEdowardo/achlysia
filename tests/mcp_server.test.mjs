@@ -90,6 +90,41 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
   });
   assert.equal(badArgsCall.error.code, -32602);
 
+  const missingReqCall = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 33,
+    method: "tools/call",
+    params: {
+      name: "achlysia_search_papers",
+      arguments: { limit: 3 },
+    },
+  });
+  assert.equal(missingReqCall.error.code, -32602);
+  assert.match(missingReqCall.error.message, /missing required argument 'query'/);
+
+  const outOfRangeMaxChars = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 34,
+    method: "tools/call",
+    params: {
+      name: "achlysia_extract_pdf",
+      arguments: { filePath: "paper.pdf", maxChars: 10 },
+    },
+  });
+  assert.equal(outOfRangeMaxChars.error.code, -32602);
+  assert.match(outOfRangeMaxChars.error.message, /maxChars/);
+
+  const wrongTypeCall = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 35,
+    method: "tools/call",
+    params: {
+      name: "achlysia_doctor",
+      arguments: { offline: "yes" },
+    },
+  });
+  assert.equal(wrongTypeCall.error.code, -32602);
+
   const matchCall = await handleJsonRpcMessage({
     jsonrpc: "2.0",
     id: 30,

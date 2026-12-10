@@ -26,7 +26,7 @@ Usage:
 Options:
   --pages <start-end>   Page/stream range (e.g. 1-5 or 2)
   --section <name>      Extract a matching section (e.g. abstract, methods, results, conclusion)
-  --max-chars <n>       Maximum characters to return (default: 30000)
+  --max-chars <n>       Maximum characters to return (default: 60000)
   --format <fmt>        json | text (default: json)
   --pure-js             Skip external pdftotext and use built-in Node zlib fallback
 `);
@@ -40,7 +40,7 @@ export function parseExtractArgs(argv) {
   const opts = {
     filePath: null,
     section: null,
-    maxChars: 30000,
+    maxChars: 60000,
     format: "json",
     pureJs: false,
   };
@@ -51,7 +51,7 @@ export function parseExtractArgs(argv) {
     } else if (a === "--section") {
       opts.section = args[++i];
     } else if (a === "--max-chars") {
-      opts.maxChars = Math.max(500, Math.min(200000, Number.parseInt(args[++i], 10) || 30000));
+      opts.maxChars = Math.max(500, Math.min(200000, Number.parseInt(args[++i], 10) || 60000));
     } else if (a === "--format") {
       opts.format = (args[++i] || "json").toLowerCase();
     } else if (a === "--pure-js") {
@@ -388,7 +388,7 @@ const SECTION_ALIASES = {
 };
 
 const KNOWN_HEADING_RE =
-  /^(?:##+\s*)?(?:(?:[1-9]\d*(?:\.\d+){0,2}|[IVX]+)\s*\.?\s+)?(Abstract|Abstrak|Introduction|Pendahuluan|Background(?:\s+and\s+Related\s+Work)?|Latar\s+Belakang|Related\s+Work|Literature\s+Review|Tinjauan\s+Pustaka|Kajian\s+Pustaka|Methodology|Methods|Metode(?:\s+Penelitian)?|Metodologi|Materials\s+and\s+Methods|Experimental\s+Setup|Experiments|Evaluation|Results(?:\s+and\s+Discussion)?|Findings|Hasil(?:\s+dan\s+Pembahasan)?|Discussion(?:\s+and\s+Conclusions?)?|Pembahasan|Limitations|Conclusions?(?:\s+and\s+Future\s+Work)?|Simpulan(?:\s+dan\s+Saran)?|Kesimpulan(?:\s+dan\s+Saran)?|References|Bibliography|Daftar\s+Pustaka|Appendix)\b(?:\s*[:.\-]\s*|\s*$)/gim;
+  /^(?:##+\s*)?(?:(?:[1-9]\d*(?:\.\d+){0,2}|[IVX]+)\s*\.?\s+)?(Abstract|Abstrak|Introduction|Pendahuluan|Background(?:\s+and\s+Related\s+Work)?|Latar\s+Belakang|Related\s+Work|Literature\s+Review|Tinjauan\s+Pustaka|Kajian\s+Pustaka|Methodology(?:\s+Penelitian)?|Methods|Metode(?:\s+Penelitian)?|Metodologi(?:\s+Penelitian)?|Materials\s+and\s+Methods|Experimental\s+Setup|Experiments|Evaluation|Results(?:\s+and\s+Discussion)?|Findings|Hasil(?:\s+dan\s+Pembahasan)?|Discussion(?:\s+and\s+Conclusions?)?|Pembahasan|Limitations|Conclusions?(?:\s+and\s+Future\s+Work)?|Simpulan(?:\s+dan\s+Saran)?|Kesimpulan(?:\s+dan\s+Saran)?|References|Bibliography|Daftar\s+Pustaka|Appendix)\b(?:\s*[:.\-]\s*|\s*$)/gim;
 
 const MARKDOWN_HEADING_RE = /^##+\s+([^\n]{2,90})$/gm;
 
@@ -431,7 +431,7 @@ export function detectTextSections(rawText) {
 /**
  * Extract only the requested section (if matched), plus available heading outline.
  */
-export function sliceTextBySection(fullText, sectionQuery, maxChars = 30000) {
+export function sliceTextBySection(fullText, sectionQuery, maxChars = 60000) {
   const src = String(fullText || "").trim();
   const sections = detectTextSections(src);
   const headings = sections.map((s) => s.heading);
@@ -441,6 +441,7 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 30000) {
       sectionsDetected: headings,
       sectionRequested: null,
       sectionMatched: null,
+      totalChars: src.length,
       truncated: src.length > maxChars,
       text: src.slice(0, maxChars),
     };
@@ -462,6 +463,7 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 30000) {
       sectionsDetected: headings,
       sectionRequested: sectionQuery,
       sectionMatched: null,
+      totalChars: src.length,
       truncated: src.length > maxChars,
       text: src.slice(0, maxChars),
     };
@@ -473,13 +475,14 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 30000) {
     sectionsDetected: headings,
     sectionRequested: sectionQuery,
     sectionMatched: target.heading,
+    totalChars: sliced.length,
     truncated: sliced.length > maxChars,
     text: sliced.slice(0, maxChars),
   };
 }
 
 function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
-  const maxChars = opts.maxChars ?? 30000;
+  const maxChars = opts.maxChars ?? 60000;
   const readability = scoreTextReadability(rawText);
   const readable = readability.meaningfulChars >= 20 && readability.ratio >= 0.7;
   const sliced = readable
@@ -488,6 +491,7 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
         sectionsDetected: [],
         sectionRequested: opts.section || null,
         sectionMatched: null,
+        totalChars: 0,
         truncated: false,
         text: "",
       };
@@ -502,12 +506,13 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
     sectionMatched: sliced.sectionMatched,
     extractionStatus: readable ? "extracted_ok" : "needs_host_pdf_reader_or_ocr",
     readability,
+    totalChars: sliced.totalChars,
     truncated: sliced.truncated,
     text: sliced.text,
   };
 }
 
-function sliceStreamDictWindow(raw, startOffset) {
+export function sliceStreamDictWindow(raw, startOffset) {
   const prevEndStream = raw.lastIndexOf("endstream", startOffset);
   const prevEndObj = raw.lastIndexOf("endobj", startOffset);
   const floor = Math.max(
@@ -517,6 +522,36 @@ function sliceStreamDictWindow(raw, startOffset) {
     prevEndObj !== -1 ? prevEndObj + 6 : 0
   );
   return raw.slice(floor, startOffset);
+}
+
+function joinTextObjectsByBaseline(blocks, cmapCtx) {
+  let out = "";
+  let prevY = null;
+  for (const block of blocks) {
+    const text = extractLiteralsFromTextObject(block, cmapCtx);
+    const tmMatches = [
+      ...block.matchAll(
+        /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm\b/g
+      ),
+    ];
+    const currY =
+      tmMatches.length > 0 ? Number.parseFloat(tmMatches[tmMatches.length - 1][6]) : null;
+    if (!out) {
+      out = text;
+    } else if (prevY !== null && currY !== null && Math.abs(currY - prevY) <= 3) {
+      const needsGap =
+        out.length > 0 &&
+        !/[\s\-(]$/.test(out) &&
+        !/^[\s.,:;?!)\]]/.test(text) &&
+        /(?:^|\s)\d+\.$/.test(out.trim()) &&
+        /^[A-Za-z]/.test(text);
+      out += (needsGap ? " " : "") + text;
+    } else {
+      out += "\n" + text;
+    }
+    if (currY !== null) prevY = currY;
+  }
+  return out;
 }
 
 export function extractPdfTextFromBuffer(buf, opts = {}) {
@@ -603,7 +638,7 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
     }
   }
   if (directBlocks.length > 0) {
-    pageSegments.push(directBlocks.map((b) => extractLiteralsFromTextObject(b, cmapCtx)).join("\n"));
+    pageSegments.push(joinTextObjectsByBaseline(directBlocks, cmapCtx));
   }
 
   // 3. Extract BT...ET blocks from decompressed text streams
@@ -613,7 +648,7 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
       streamBlocks.push(bt[1]);
     }
     if (streamBlocks.length > 0) {
-      pageSegments.push(streamBlocks.map((b) => extractLiteralsFromTextObject(b, cmapCtx)).join("\n"));
+      pageSegments.push(joinTextObjectsByBaseline(streamBlocks, cmapCtx));
     }
   }
 
@@ -624,7 +659,9 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
 
   const rawText = selectedSegments
     .join("\n\n")
-    .replace(/[ \t]+/g, " ")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 

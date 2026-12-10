@@ -13,11 +13,20 @@ Achlysia (`v1.0.0`) adalah sistem intelijen riset dan pemikiran kritis **hemat-t
 
 ---
 
+## Yang Baru di v1.0.0
+
+- **Keandalan & Filter Scholar:** Menambahkan retry error jaringan/timeout transien di `fetchWithTimeout` dan `fetchPdfBuffer`, filter rentang tahun native DOAJ (`bibjson.year:[from TO to]`) dengan `sort=recent`, penggabungan metadata & peningkatan status *peer-reviewed* deterministik pada `verifyDoi`, serta normalisasi APA 7th (`"Last, First"`, gaya PubMed `"Surname AB"`, partikel marga huruf kecil, dan judul berakhiran `?`/`!`).
+- **Penjaga Injeksi & Presisi Routing Scout:** Menambahkan sanitasi metadata frontmatter & deteksi injeksi (`detectPromptInjectionInMetadata`) beserta peringatan markdown + penurunan peringkat (*down-ranking*), pencocokan kata utuh (*whole-word*), serta perluasan eksklusi tugas rutin UI/CSS EN & ID.
+- **Akurasi Stream & Bagian PDF Lens:** Melewati stream gambar raster `/Subtype /Image` FlateDecode, mengisolasi header dictionary per objek (`sliceStreamDictWindow`), dan mendeteksi heading akademik majemuk EN/ID (`Results and Discussion`, `Background and Related Work`, `Kesimpulan dan Saran`). Default `maxChars` kini `60000` (sebelumnya `30000`) sehingga paper penuh 8+ halaman muat tanpa terpotong.
+- **Peningkatan Server MCP:** Menambahkan tool *read-only* ke-8 `achlysia_doctor` dan validasi argumen JSON-RPC `tools/call` yang ketat.
+
+---
+
 ## Tujuh Modul Spesialisasi
 
 1. **Forge:** Brainstorming arsitektur *first-principles*, analisis anggaran realistis, bobot kelayakan dinamis, dan *Decision Gate* (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
 2. **Scholar:** Penelusuran literatur global & Indonesia (**OpenAlex**, **Crossref**, **DOAJ**, **GARUDA Kemdiktisaintek**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**, plus opsional **Google Scholar** via `SERPAPI_API_KEY`), dengan `--country ID`, `--brief`, deduplikasi & verifikasi DOI, *citation chaining*, `fetch` OA (`XML`/`HTML`/`--with-pdf`), serta ekspor BibTeX/RIS/APA.
-3. **Lens:** Pembacaan & perbandingan paper lintas disiplin dengan `--section` (tetap menjaga `maxChars: 30000` aman), rujukan `[Sec/p./Table]`, penanda `[NOT REPORTED IN DOCUMENT]`, dan 6 dimensi *research gap*.
+3. **Lens:** Pembacaan & perbandingan paper lintas disiplin dengan `--section` (`maxChars: 60000` default untuk teks penuh), rujukan `[Sec/p./Table]`, penanda `[NOT REPORTED IN DOCUMENT]`, dan 6 dimensi *research gap*.
 4. **Argus:** Evaluasi pemikiran kritis dengan *Steelmanning*, pemisahan fakta vs asumsi, audit bias, *Pre-Mortem* 12 bulan, dan *Confidence Calibration* (`HIGH` / `MEDIUM` / `LOW`).
 5. **Enchant:** Audit diagnostik 5 sumbu dan penyempurnaan struktur draf/proposal tanpa mengarang bukti (`[NEEDS SOURCE / DATA]`).
 6. **Paraphrasing:** Parafrasa akademik berbasis transformasi sintaks (*anti-patchwriting*), kunci istilah teknis/kualifier/sitasi, dan naturalisasi (*anti-AI-tell*).
@@ -49,7 +58,7 @@ node scripts/skill_router.mjs match --prompt "cari jurnal sinta tentang deteksi 
 # Cari jurnal Indonesia (GARUDA + DOAJ ID + OpenAlex ID) mode hemat token (--brief)
 node scripts/scholarly_search.mjs search --query "deteksi hoaks" --sources garuda,doaj,openalex --country ID --brief --limit 5 --format apa
 
-# Ambil bagian Metodologi dari paper Open Access atau PDF lokal (default maxChars: 30000 tetap utuh)
+# Ambil bagian Metodologi dari paper Open Access atau PDF lokal (default maxChars: 60000 untuk teks penuh)
 node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --section methods --format markdown
 node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 ```

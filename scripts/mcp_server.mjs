@@ -263,7 +263,7 @@ export const TOOLS = [
       properties: {
         offline: {
           type: "boolean",
-          description: "Skip live HTTPS reachability probes for instant local check (default: true).",
+          description: "Skip live HTTPS reachability probes for instant local check (default: false).",
         },
         timeoutMs: {
           type: "integer",
@@ -274,7 +274,7 @@ export const TOOLS = [
         format: {
           type: "string",
           enum: ["json", "markdown"],
-          description: "Output formatting (default: markdown).",
+          description: "Output formatting (default: json).",
         },
       },
     },
@@ -352,7 +352,7 @@ const TOOL_HANDLERS = {
       arxivId: args.arxivId,
       section: args.section ? String(args.section) : null,
       withPdf: Boolean(args.withPdf),
-      maxChars: args.maxChars ?? 30000,
+      maxChars: args.maxChars ?? 60000,
     });
     return formatPayload(result, args.format || "markdown");
   },
@@ -365,7 +365,7 @@ const TOOL_HANDLERS = {
     const res = extractPdfText(String(args.filePath), {
       pages: args.pages,
       section: args.section ? String(args.section) : null,
-      maxChars: args.maxChars ?? 30000,
+      maxChars: args.maxChars ?? 60000,
     });
     if ((args.format || "json") === "text") {
       return res.extractionStatus === "extracted_ok"
@@ -389,12 +389,72 @@ const TOOL_HANDLERS = {
   },
   async achlysia_doctor(args) {
     const out = await runDoctor({
-      offline: args?.offline !== false,
+      offline: Boolean(args?.offline),
       timeoutMs: args?.timeoutMs,
     });
-    return formatPayload(out, args?.format || "markdown");
+    return formatPayload(out, args?.format || "json");
   },
 };
+
+function validateToolArguments(toolSpec, args) {
+  if (args === undefined) return { args: {} };
+  if (typeof args !== "object" || args === null || Array.isArray(args)) {
+    return { error: "Invalid params: arguments must be an object" };
+  }
+  const schema = toolSpec?.inputSchema || {};
+  const props = schema.properties || {};
+  for (const req of schema.required || []) {
+    const val = args[req];
+    if (
+      val === undefined ||
+      val === null ||
+      (props[req]?.type === "string" && typeof val === "string" && val.trim() === "")
+    ) {
+      return { error: `Invalid params: missing required argument '${req}'` };
+    }
+  }
+  for (const [key, val] of Object.entries(args)) {
+    if (val === undefined || val === null) continue;
+    const prop = props[key];
+    if (!prop) continue;
+    if (prop.type === "string" && typeof val !== "string") {
+      return { error: `Invalid params: '${key}' must be a string` };
+    }
+    if (prop.type === "boolean" && typeof val !== "boolean") {
+      return { error: `Invalid params: '${key}' must be a boolean` };
+    }
+    if (prop.type === "integer") {
+      if (typeof val !== "number" || !Number.isInteger(val)) {
+        return { error: `Invalid params: '${key}' must be an integer` };
+      }
+      if (prop.minimum !== undefined && val < prop.minimum) {
+        return { error: `Invalid params: '${key}' (${val}) must be >= ${prop.minimum}` };
+      }
+      if (prop.maximum !== undefined && val > prop.maximum) {
+        return { error: `Invalid params: '${key}' (${val}) must be <= ${prop.maximum}` };
+      }
+    }
+    if (prop.type === "array") {
+      if (!Array.isArray(val)) {
+        return { error: `Invalid params: '${key}' must be an array` };
+      }
+      if (prop.items?.enum) {
+        for (const item of val) {
+          if (!prop.items.enum.includes(item)) {
+            return { error: `Invalid params: '${key}' contains unsupported value '${item}'` };
+          }
+        }
+      }
+    }
+    if (prop.enum && !prop.enum.includes(val)) {
+      return { error: `Invalid params: '${key}' must be one of: ${prop.enum.join(", ")}` };
+    }
+  }
+  if (toolSpec.name === "achlysia_fetch_oa_text" && !args.doi && !args.pmcid && !args.arxivId) {
+    return { error: "Invalid params: provide at least one of doi, pmcid, or arxivId" };
+  }
+  return { args };
+}
 
 function makeResponse(id, result) {
   return { jsonrpc: "2.0", id, result };
@@ -435,21 +495,16 @@ export async function handleJsonRpcMessage(msg) {
       case "tools/call": {
         const toolName = params?.name;
         const handler = TOOL_HANDLERS[toolName];
-        if (!handler) {
+        const toolSpec = TOOLS.find((t) => t.name === toolName);
+        if (!handler || !toolSpec) {
           return isNotification ? null : makeError(id, -32602, `Unknown tool: ${toolName}`);
         }
-        if (
-          params?.arguments !== undefined &&
-          (typeof params.arguments !== "object" ||
-            params.arguments === null ||
-            Array.isArray(params.arguments))
-        ) {
-          return isNotification
-            ? null
-            : makeError(id, -32602, "Invalid params: arguments must be an object");
+        const validation = validateToolArguments(toolSpec, params?.arguments);
+        if (validation.error) {
+          return isNotification ? null : makeError(id, -32602, validation.error);
         }
         try {
-          const text = await handler(params?.arguments || {});
+          const text = await handler(validation.args);
           return makeResponse(id, { content: [{ type: "text", text }], isError: false });
         } catch (toolErr) {
           return makeResponse(id, {

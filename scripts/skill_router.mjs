@@ -45,8 +45,9 @@ export const BUILTIN_MODULES = [
     file: "references/modules/lens.md",
     keywords: [
       "pdf", "analisis paper", "analisis pdf", "analisis jurnal", "analisis abstrak",
-      "analisis dokumen", "analisis literatur", "analisis file", "analyze paper", "analyze pdf",
-      "analyze study", "bedah", "review", "methodology", "metodologi",
+      "analisis dokumen", "analisis literatur", "analisis file", "analisis ui", "ui paper",
+      "analyze paper", "analyze pdf", "analyze study", "bedah", "review",
+      "methodology", "metodologi", "metodologinya", "pembahasan", "pembahasannya",
       "metode", "method", "results", "hasil", "research gap", "celah penelitian",
       "novelty", "matrix", "matriks", "compare", "bandingkan", "abstract", "abstrak",
       "extract", "ekstrak", "dataset", "prisma", "experiment", "uji coba",
@@ -82,8 +83,10 @@ export const BUILTIN_MODULES = [
     role: "Syntax-level academic paraphrasing, citation lock & de-AI",
     file: "references/modules/paraphrasing.md",
     keywords: [
-      "paraphrase", "parafrasa", "parafrasakan", "reword", "rewrite", "tulis ulang",
-      "naturalize", "naturalisasi", "de-ai", "anti-ai", "humanize", "turnitin",
+      "paraphrase", "parafrase", "parafrasekan", "memparafrase", "memparafrasekan",
+      "parafrasa", "parafrasakan", "reword", "rewrite", "tulis ulang",
+      "naturalize", "naturalisasi", "de-ai", "anti-ai", "terdeteksi ai", "deteksi ai",
+      "jaga sitasi", "pertahankan sitasi", "humanize", "turnitin",
       "plagiarism", "plagiarisme", "patchwriting", "kalimat akademik", "kutipan",
     ],
   },
@@ -101,7 +104,7 @@ export const BUILTIN_MODULES = [
 ];
 
 const DEBUG_ROUTINE_RE =
-  /\b(typeerror|syntaxerror|referenceerror|syntax error|cannot read properties|undefined is not|stack trace|npm run build|eslint|prettier|style\.css|css padding|button color|navbar|warna tombol|padding mobile|font size|tailwind|baris \d+|line \d+)\b/i;
+  /\b(typeerror|syntaxerror|referenceerror|syntax error|cannot read properties|undefined is not|stack trace|npm run build|eslint|prettier|fix css|css bug|bug css|fix bug|styling|layout|perbaiki tampilan|edit warna|ubah warna|style\.css|css padding|button color|navbar|warna tombol|padding mobile|font size|tailwind|baris \d+|line \d+)\b/i;
 
 export function printHelp() {
   console.log(`Achlysia Scout Skill Router v1.0.0 (Zero-Dependency)
@@ -375,15 +378,21 @@ function scoreHostSkill(skill, lowerPrompt, tokens) {
     }
   }
 
+  const isSuspicious = Boolean(skill.promptInjectionWarning);
+  const adjustedRaw = isSuspicious ? Number((rawScore * 0.25).toFixed(2)) : rawScore;
+  const adjustedScore = isSuspicious
+    ? Number(Math.min(0.15, adjustedRaw / 6).toFixed(2))
+    : Number(Math.min(1, adjustedRaw / 6).toFixed(2));
+
   return {
     id: skill.id,
     name: skill.name,
     role: skill.description.slice(0, 180),
     source: skill.source,
     path: skill.path,
-    promptInjectionWarning: Boolean(skill.promptInjectionWarning),
-    score: Number(Math.min(1, rawScore / 6).toFixed(2)),
-    rawScore,
+    promptInjectionWarning: isSuspicious,
+    score: adjustedScore,
+    rawScore: adjustedRaw,
     matchedKeywords: [...new Set(matchedKeywords)].slice(0, 6),
   };
 }
@@ -410,6 +419,30 @@ function applyWorkflowSynergy(moduleMap, lowerPrompt) {
       matchedKeywords: [...new Set([...prev.matchedKeywords, cue])].slice(0, 6),
     });
   };
+
+  // Disambiguate: when prompt targets an already-supplied document without search cues,
+  // de-emphasize Scholar so Lens / Argus / Paraphrasing rank cleanly at the top.
+  const hasSuppliedDocCue =
+    /\b(jurnal ini|paper ini|abstrak paper ini|artikel ini|file pdf|analisis jurnal|analisis paper|parafras[ae])\b/i.test(
+      lowerPrompt
+    );
+  const hasSearchCue =
+    /\b(cari|carikan|find|search|sinta|garuda|doaj|openalex|crossref|arxiv|pubmed|verifikasi doi|bibtex|ris)\b/i.test(
+      lowerPrompt
+    );
+  if (hasSuppliedDocCue && !hasSearchCue && moduleMap.has("scholar")) {
+    const sch = moduleMap.get("scholar");
+    const reduced = Math.max(0, sch.rawScore - 2);
+    if (reduced <= 0) {
+      moduleMap.delete("scholar");
+    } else {
+      moduleMap.set("scholar", {
+        ...sch,
+        rawScore: reduced,
+        score: Number(Math.min(1, reduced / 6).toFixed(2)),
+      });
+    }
+  }
 
   const forgeScore = moduleMap.get("forge")?.rawScore || 0;
   if (forgeScore >= 2 && /\b(kelayakan|feasibility|risiko|risk|tradeoff|audit|biaya)\b/i.test(lowerPrompt)) {
@@ -459,7 +492,11 @@ export function matchPromptToSkills(rawOpts) {
   });
   const hostMatches = hostSkills
     .map((s) => scoreHostSkill(s, lowerPrompt, tokens))
-    .filter((s) => s.rawScore >= 2);
+    .filter((s) => s.rawScore >= 2 || (s.promptInjectionWarning && s.matchedKeywords.length > 0));
+
+  const securityWarnings = hostSkills
+    .filter((s) => s.promptInjectionWarning)
+    .map((s) => `Untrusted injection pattern detected in host skill '${s.name}' (${s.path}) — down-ranked.`);
 
   const ranked = [...moduleMatches, ...hostMatches]
     .sort((a, b) => b.rawScore - a.rawScore || b.score - a.score)
@@ -496,9 +533,10 @@ export function matchPromptToSkills(rawOpts) {
 
   return {
     prompt,
-    inScope: !isRoutineCoding || hostMatches.length > 0,
+    inScope: (!isRoutineCoding && moduleMatches.length > 0) || hostMatches.length > 0,
     shouldActivateAchlysia,
     hostSkillsScanned: hostSkills.length,
+    securityWarnings,
     matches: ranked,
     registrySearchHint,
     ...(attachedPlaybook ? { attachedPlaybook } : {}),
@@ -542,6 +580,9 @@ export function formatRouterMarkdown(payload) {
     `- **Activate Achlysia:** ${payload.shouldActivateAchlysia ? "YES" : "NO (routine task or external skill preferred)"}`,
     `- **Host Skills Scanned (Frontmatter Only):** ${payload.hostSkillsScanned}`,
   ];
+  if (Array.isArray(payload.securityWarnings) && payload.securityWarnings.length > 0) {
+    lines.push("", `> **Security Warning:** ${payload.securityWarnings.join(" ")}`);
+  }
   if (payload.matches.length > 0) {
     lines.push("", "| Match | Type | Score | Matched Keywords | Path |", "|---|---|---:|---|---|");
     for (const m of payload.matches) {

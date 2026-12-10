@@ -3,7 +3,7 @@
 **Think. Research. Challenge. Create.**
 
 > 🌐 **Language:** English | [Bahasa Indonesia](./README.id.md)
-> **Version Note:** Previously published as v3.1.0, consolidated to v1.0.0 as the first stable release on 2026-12-10. No functional change.
+> **Version Note:** Previously published as v3.1.0, consolidated to v1.0.0 as the first stable release on 2026-12-10. No functional change beyond the v3.1.0 features listed below.
 
 Achlysia (`v1.0.0`) is a **token-optimized, zero-dependency, MIT-licensed** AI intelligence and academic research system built for **all modern AI agents and MCP clients** via four integrated surfaces:
 
@@ -14,11 +14,20 @@ Achlysia (`v1.0.0`) is a **token-optimized, zero-dependency, MIT-licensed** AI i
 
 ---
 
+## What's New in v1.0.0
+
+- **Scholar Reliability & Filtering:** Added transient network/timeout retries across `fetchWithTimeout` and `fetchPdfBuffer`, native DOAJ year-range queries (`bibjson.year:[from TO to]`) with `sort=recent`, deterministic `verifyDoi` peer-reviewed upgrade & metadata merging, and improved APA 7th author/punctuation formatting (`"Last, First"`, PubMed `"Surname AB"`, lowercase surname particles, `?`/`!` titles).
+- **Scout Prompt-Injection Guard & Precision Routing:** Added frontmatter metadata sanitization and injection detection (`detectPromptInjectionInMetadata`) with markdown warnings + down-ranking, whole-word host skill matching, and expanded EN/ID routine UI/CSS exclusions.
+- **Lens PDF Stream & Section Accuracy:** Skips `/Subtype /Image` FlateDecode raster streams, isolates per-object dictionary headers (`sliceStreamDictWindow`), and detects compound EN/ID academic headings (`Results and Discussion`, `Background and Related Work`, `Kesimpulan dan Saran`). `maxChars` default is now `60000` (was `30000`) so a full 8-page paper fits without truncation.
+- **MCP Server Enhancement:** Added 8th read-only tool `achlysia_doctor` plus strict JSON-RPC `tools/call` argument validation.
+
+---
+
 ## Seven Specialized Modules
 
 1. **Forge:** First-principles architecture brainstorming, cost & operational realism, context-weighted feasibility scoring, and explicit Decision Gates (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
 2. **Scholar:** Deterministic discovery across global & Indonesian scholarly sources (**OpenAlex**, **Crossref**, **DOAJ**, **GARUDA Kemdiktisaintek**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**, plus optional BYOK **Google Scholar** via `SERPAPI_API_KEY`), with `--country ID`, `--brief` metadata mode, DOI deduplication & verification, citation chaining, OA full-text retrieval (`XML`/`HTML`/`--with-pdf`), and BibTeX/RIS/APA export.
-3. **Lens:** Multi-disciplinary paper analysis (AI/ML, Clinical/Experimental, Qualitative/Social, Systems Engineering, Literature Review) with section-aware slicing (`--section methods`), `maxChars: 30000` full-paper ceiling, page anchors, `[NOT REPORTED IN DOCUMENT]` flags, and 6 gap dimensions.
+3. **Lens:** Multi-disciplinary paper analysis (AI/ML, Clinical/Experimental, Qualitative/Social, Systems Engineering, Literature Review) with section-aware slicing (`--section methods`), `maxChars: 60000` full-paper ceiling, page anchors, `[NOT REPORTED IN DOCUMENT]` flags, and 6 gap dimensions.
 4. **Argus:** Critical thinking and red-teaming via *Steelmanning*, Fact vs. Assumption separation, logical fallacy audits, 12-month *Pre-Mortem* risk matrices, and calibrated confidence (`HIGH` / `MEDIUM` / `LOW`).
 5. **Enchant:** 5-axis diagnostic refinement and structural clarity upgrades without fabricating metrics or citations (`[NEEDS SOURCE / DATA]`).
 6. **Paraphrasing:** Syntax-level academic paraphrasing (*anti-patchwriting*), terminology & qualifier locks, citation preservation, and anti-AI-tell naturalization.
@@ -87,7 +96,7 @@ node scripts/skill_router.mjs match --prompt "find Indonesian SINTA/DOAJ journal
 # Search Indonesian peer-reviewed journals (GARUDA + DOAJ ID + OpenAlex ID) concisely
 node scripts/scholarly_search.mjs search --query "deteksi hoaks" --sources garuda,doaj,openalex --country ID --brief --limit 5 --format apa
 
-# Retrieve Open-Access full text sliced to Methodology (maxChars: 30000 preserved by default)
+# Retrieve Open-Access full text sliced to Methodology (maxChars: 60000 default for full text)
 node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --section methods --format markdown
 
 # Inspect and extract a specific section from a local PDF
