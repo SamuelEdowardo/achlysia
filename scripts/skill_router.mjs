@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scout v3.1.0 — Zero-Dependency Dynamic Skill & Module Router.
+ * Achlysia Scout v1.0.0 — Zero-Dependency Dynamic Skill & Module Router.
  * Matches any EN/ID prompt against Achlysia's 7 built-in modules and installed host
  * SKILL.md frontmatter metadata (name + description only) to minimize context tokens.
  */
@@ -104,7 +104,7 @@ const DEBUG_ROUTINE_RE =
   /\b(typeerror|syntaxerror|referenceerror|syntax error|cannot read properties|undefined is not|stack trace|npm run build|eslint|prettier|style\.css|css padding|button color|navbar|warna tombol|padding mobile|font size|tailwind|baris \d+|line \d+)\b/i;
 
 export function printHelp() {
-  console.log(`Achlysia Scout Skill Router v3.1.0 (Zero-Dependency)
+  console.log(`Achlysia Scout Skill Router v1.0.0 (Zero-Dependency)
 
 Usage:
   node scripts/skill_router.mjs match --prompt "<text>" [options]

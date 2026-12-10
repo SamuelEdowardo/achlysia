@@ -21,7 +21,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "3.1.0");
+  assert.equal(init.result.serverInfo.version, "1.0.0");
   assert.ok(init.result.capabilities.resources);
 
   const notif = await handleJsonRpcMessage({

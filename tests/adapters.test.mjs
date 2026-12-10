@@ -47,13 +47,13 @@ test("Portable adapters contain zero broken relative links and stay within size 
 
   for (const ruleRel of ["adapters/AGENTS.md", "adapters/CLAUDE.md"]) {
     const bytes = Buffer.byteLength(fs.readFileSync(path.join(ROOT, ruleRel), "utf8"), "utf8");
-    assert.ok(bytes <= 10000, `${ruleRel} (${bytes} bytes) exceeds 10KB v3.0 token-budget cap`);
+    assert.ok(bytes <= 10000, `${ruleRel} (${bytes} bytes) exceeds 10KB v1.0 token-budget cap`);
   }
 
   const compactChars = fs.readFileSync(path.join(ROOT, "adapters", "SYSTEM_PROMPT_COMPACT.md"), "utf8").length;
   assert.ok(
     compactChars <= 3500,
-    `SYSTEM_PROMPT_COMPACT.md (${compactChars} chars) exceeds 3,500-char v3.0 limit`
+    `SYSTEM_PROMPT_COMPACT.md (${compactChars} chars) exceeds 3,500-char v1.0 limit`
   );
 });
 

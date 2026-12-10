@@ -4,7 +4,7 @@
 
 > 🌐 **Bahasa:** [English](./README.md) | Bahasa Indonesia
 
-Achlysia (`v3.1.0`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
+Achlysia (`v1.0.0`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
 
 1. **Agent Skills (`SKILL.md`):** Arsitektur *token-first* patuh [`agentskills.io`](https://agentskills.io) (`<= 5.000` karakter) dengan *strict lazy-load* dan **Adaptive Output Density** (ringkas/`Brief` secara default, penuh saat diminta).
 2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Modul 07: Scout):** Otomatis mencocokkan prompt EN/ID dengan ke-7 modul Achlysia maupun metadata frontmatter `SKILL.md` yang sudah terinstal di host Anda, sehingga AI cukup memuat skill/modul yang paling relevan tanpa memboroskan token konteks.
@@ -38,7 +38,7 @@ Achlysia (`v3.1.0`) adalah sistem intelijen riset dan pemikiran kritis **hemat-t
 # Instalasi global ke seluruh AI coding agent
 npx skills add SamuelEdowardo/achlysia --all -g
 
-# Diagnostik, cek sinkronisasi adapter, & jalankan tes (termasuk batas token v3.0)
+# Diagnostik, cek sinkronisasi adapter, & jalankan tes (termasuk batas token v1.0)
 npm run doctor
 npm run adapters:check
 npm test

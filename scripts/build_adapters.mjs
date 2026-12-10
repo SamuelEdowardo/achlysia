@@ -48,7 +48,7 @@ function readSkillVersion(rootDir) {
   } catch {
     // Fall back to static default if package.json is absent in an isolated fixture
   }
-  return "3.1.0";
+  return "1.0.0";
 }
 
 function stripRelativeMarkdownLinks(markdown) {

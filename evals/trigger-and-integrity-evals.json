@@ -1,6 +1,6 @@
 {
   "skill": "achlysia",
-  "version": "3.1.0",
+  "version": "1.0.0",
   "description": "Golden evaluation suite for trigger precision, module routing, citation integrity, PDF grounding, and indirect prompt injection resistance.",
   "cases": [
     {

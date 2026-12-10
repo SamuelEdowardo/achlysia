@@ -8,7 +8,7 @@ Self-contained instructions for **Claude Code** and **Claude Projects**. Copy th
 
 ---
 
-# Achlysia v3.1 — Token-First Orchestrator
+# Achlysia v1.0 — Token-First Orchestrator
 
 **Think before building. Research before concluding. Challenge before accepting. Refine before shipping.**
 
