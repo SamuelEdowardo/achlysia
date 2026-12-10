@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v1.0.1 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v1.0.2 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v1.0.1
+  console.log(`Achlysia Lens PDF Text Extractor v1.0.2
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
@@ -282,11 +282,25 @@ function resolveFontCmaps(raw, objStreamBodies, cmapByObj, allCmaps) {
   return { fontNameToCmap, fallbackCmap };
 }
 
+function estimatePdfTextWidth(text, fontSize = 10) {
+  let sum = 0;
+  for (const ch of String(text || "")) {
+    if (/[A-ZMW]/.test(ch)) sum += 0.72;
+    else if (/[il1.,:;!|'\s]/.test(ch)) sum += 0.28;
+    else sum += 0.52;
+  }
+  return sum * fontSize;
+}
+
 function extractLiteralsFromTextObject(block, cmapCtx = null) {
   const chunks = [];
   let i = 0;
   let activeFont = null;
+  let activeTfSize = 10;
+  let activeTmScale = 1;
+  let lastTmX = null;
   let lastTmY = null;
+  let textSinceTm = "";
 
   let inTjArray = false;
 
@@ -311,7 +325,9 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
         i++;
       }
       const specificCmap = activeFont ? cmapCtx?.fontNameToCmap?.get(activeFont) : null;
-      chunks.push(decodePdfLiteral(block.slice(start, i - 1), specificCmap));
+      const decoded = decodePdfLiteral(block.slice(start, i - 1), specificCmap);
+      chunks.push(decoded);
+      textSinceTm += decoded;
     } else if (block[i] === "<" && block[i + 1] !== "<") {
       const closeIdx = block.indexOf(">", i + 1);
       if (closeIdx === -1) break;
@@ -319,15 +335,18 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
       const specificCmap = activeFont ? cmapCtx?.fontNameToCmap?.get(activeFont) : null;
       const candidateCmap = specificCmap || cmapCtx?.fallbackCmap;
       const cmapDecoded = candidateCmap ? decodeHexWithCmap(rawHex, candidateCmap) : null;
-      chunks.push(cmapDecoded !== null ? cmapDecoded : decodePdfHexString(rawHex));
+      const decoded = cmapDecoded !== null ? cmapDecoded : decodePdfHexString(rawHex);
+      chunks.push(decoded);
+      textSinceTm += decoded;
       i = closeIdx + 1;
     } else if (block[i] === "<" && block[i + 1] === "<") {
       const dictClose = block.indexOf(">>", i + 2);
       i = dictClose === -1 ? i + 2 : dictClose + 2;
     } else if (block[i] === "/") {
-      const tfMatch = block.slice(i).match(/^\/([A-Za-z0-9_+.-]+)\s+[0-9.]+\s+Tf\b/);
+      const tfMatch = block.slice(i).match(/^\/([A-Za-z0-9_+.-]+)\s+(\d+(?:\.\d+)?)\s+Tf\b/);
       if (tfMatch) {
         activeFont = tfMatch[1];
+        activeTfSize = Number.parseFloat(tfMatch[2]) || 10;
         i += tfMatch[0].length;
       } else {
         i++;
@@ -335,13 +354,18 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
     } else if (inTjArray && block[i] === "-") {
       const kernMatch = block.slice(i).match(/^-(\d+(?:\.\d+)?)/);
       if (kernMatch) {
-        if (Number.parseFloat(kernMatch[1]) >= 120) chunks.push(" ");
+        if (Number.parseFloat(kernMatch[1]) >= 120) {
+          chunks.push(" ");
+          textSinceTm += " ";
+        }
         i += kernMatch[0].length;
       } else {
         i++;
       }
     } else if (block.slice(i, i + 2) === "T*") {
       chunks.push("\n");
+      lastTmX = null;
+      textSinceTm = "";
       i += 2;
     } else if (
       block.slice(i, i + 2) === "Tm" &&
@@ -354,11 +378,23 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
           /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*$/
         );
       if (coords) {
+        const currScale = Math.abs(Number.parseFloat(coords[1])) || 1;
+        const currX = Number.parseFloat(coords[5]);
         const currY = Number.parseFloat(coords[6]);
+        const effFontSize = activeTfSize * activeTmScale;
         if (lastTmY !== null && Math.abs(currY - lastTmY) > 3 && chunks.length > 0) {
           chunks.push("\n");
+        } else if (
+          lastTmX !== null &&
+          chunks.length > 0 &&
+          currX > lastTmX + estimatePdfTextWidth(textSinceTm, effFontSize) + effFontSize * 0.6
+        ) {
+          chunks.push(" ");
         }
+        activeTmScale = currScale;
+        lastTmX = currX;
         lastTmY = currY;
+        textSinceTm = "";
       }
       i += 2;
     } else if (
@@ -367,7 +403,15 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
     ) {
       const coords = block.slice(Math.max(0, i - 32), i).match(/(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*$/);
       const dy = coords ? Math.abs(Number.parseFloat(coords[2])) : 0;
-      chunks.push(dy >= 5 ? "\n" : " ");
+      const dx = coords ? Math.abs(Number.parseFloat(coords[1])) : 0;
+      if (dy >= 5) {
+        chunks.push("\n");
+        lastTmX = null;
+        textSinceTm = "";
+      } else if (dx > 0) {
+        chunks.push(" ");
+        textSinceTm += " ";
+      }
       i += 2;
     } else {
       i++;
@@ -521,6 +565,24 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 60000) {
   };
 }
 
+function buildPageOutOfRangePayload(info, backend, extraMeta, opts, maxCount) {
+  return {
+    ...info,
+    backend,
+    ...extraMeta,
+    pagesRequested: opts.pages || null,
+    sectionsDetected: [],
+    sectionRequested: opts.section || null,
+    sectionMatched: null,
+    extractionStatus: "page_out_of_range",
+    pageWarning: `Requested page range "${opts.pages}" exceeds document page count (${maxCount}).`,
+    readability: { meaningfulChars: 0, ratio: 0 },
+    totalChars: 0,
+    truncated: false,
+    text: "",
+  };
+}
+
 function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
   const maxChars = opts.maxChars ?? 60000;
   const readability = scoreTextReadability(rawText);
@@ -535,6 +597,11 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
         truncated: false,
         text: "",
       };
+  const extractionStatus = !readable
+    ? "needs_host_pdf_reader_or_ocr"
+    : opts.section && !sliced.sectionMatched
+      ? "section_not_found"
+      : "extracted_ok";
 
   return {
     ...info,
@@ -545,7 +612,7 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
     sectionRequested: sliced.sectionRequested,
     sectionMatched: sliced.sectionMatched,
     ...(sliced.sectionWarning ? { sectionWarning: sliced.sectionWarning } : {}),
-    extractionStatus: readable ? "extracted_ok" : "needs_host_pdf_reader_or_ocr",
+    extractionStatus,
     readability,
     totalChars: sliced.totalChars,
     truncated: sliced.truncated,
@@ -568,14 +635,22 @@ export function sliceStreamDictWindow(raw, startOffset) {
 function joinTextObjectsByBaseline(blocks, cmapCtx) {
   let out = "";
   let prevLastY = null;
+  let prevEndX = null;
+  let prevFontSize = 10;
   for (const block of blocks) {
     const text = extractLiteralsFromTextObject(block, cmapCtx);
+    const tfMatch = block.match(/\/[A-Za-z0-9_+.-]+\s+(\d+(?:\.\d+)?)\s+Tf\b/);
+    const tfSize = tfMatch ? Number.parseFloat(tfMatch[1]) || 10 : 10;
     const tmMatches = [
       ...block.matchAll(
         /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm\b/g
       ),
     ];
+    const tmScale = tmMatches.length > 0 ? Math.abs(Number.parseFloat(tmMatches[tmMatches.length - 1][1])) || 1 : 1;
+    const fontSize = tfSize * tmScale;
+    const firstX = tmMatches.length > 0 ? Number.parseFloat(tmMatches[0][5]) : null;
     const firstY = tmMatches.length > 0 ? Number.parseFloat(tmMatches[0][6]) : null;
+    const lastX = tmMatches.length > 0 ? Number.parseFloat(tmMatches[tmMatches.length - 1][5]) : null;
     const lastY = tmMatches.length > 0 ? Number.parseFloat(tmMatches[tmMatches.length - 1][6]) : null;
     if (!out) {
       out = text;
@@ -586,11 +661,25 @@ function joinTextObjectsByBaseline(blocks, cmapCtx) {
         !/^[\s.,:;?!)\]]/.test(text) &&
         /(?:^|\s)\d+\.$/.test(out.trim()) &&
         /^[A-Za-z]/.test(text);
-      out += (needsGap ? " " : "") + text;
+      const wideXGap =
+        out.length > 0 &&
+        !/[\s]$/.test(out) &&
+        !/^[\s]/.test(text) &&
+        prevEndX !== null &&
+        firstX !== null &&
+        firstX > prevEndX + prevFontSize * 0.6;
+      out += (needsGap || wideXGap ? " " : "") + text;
     } else {
       out += "\n" + text;
     }
     if (lastY !== null) prevLastY = lastY;
+    if (lastX !== null) {
+      const lastLine = text.split("\n").pop() || "";
+      prevEndX = lastX + estimatePdfTextWidth(lastLine, fontSize);
+      prevFontSize = fontSize;
+    } else if (text.includes("\n")) {
+      prevEndX = null;
+    }
   }
   return out;
 }
@@ -694,6 +783,20 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
   }
 
   const range = parsePageRange(opts.pages);
+  const maxPageCount = Math.max(info.estimatedPages || 0, pageSegments.length);
+  if (range && maxPageCount > 0 && range.start > maxPageCount) {
+    return buildPageOutOfRangePayload(
+      info,
+      "pure-js-zlib",
+      {
+        segmentsTotal: pageSegments.length,
+        segmentsSelected: 0,
+        toUnicodeCmapsFound: allCmaps.length,
+      },
+      opts,
+      maxPageCount
+    );
+  }
   const selectedSegments = range
     ? pageSegments.slice(range.start - 1, range.end)
     : pageSegments;
@@ -743,10 +846,14 @@ export function extractPdfText(filePath, opts = {}) {
   if (!opts.pureJs) {
     try {
       const info = inspectPdfBuffer(buf, resolved);
+      const range = parsePageRange(opts.pages);
+      if (range && info.estimatedPages && range.start > info.estimatedPages) {
+        return buildPageOutOfRangePayload(info, "pdftotext", {}, opts, info.estimatedPages);
+      }
       if (info.isValidPdfHeader && !info.isEncrypted) {
         const popplerText = normalizeLayoutText(tryPopplerPdftotext(resolved, opts));
         const out = finalizeExtractedOutput(popplerText, info, "pdftotext", {}, opts);
-        if (out.extractionStatus === "extracted_ok") {
+        if (out.extractionStatus === "extracted_ok" || out.extractionStatus === "section_not_found") {
           return out;
         }
       }
@@ -770,21 +877,36 @@ if (isDirectRun) {
       const result = extractPdfText(opts.filePath, opts);
       if (opts.format === "text") {
         if (result.extractionStatus === "extracted_ok") {
-          if (result.sectionRequested && !result.sectionMatched) {
-            console.error(
-              result.sectionWarning || `Requested section "${result.sectionRequested}" was not found.`
-            );
-            process.exitCode = 2;
-          } else {
-            console.log(result.text);
-          }
+          console.log(result.text);
+        } else if (result.extractionStatus === "section_not_found") {
+          console.error(
+            result.sectionWarning || `Requested section "${result.sectionRequested}" was not found.`
+          );
+          process.exitCode = 2;
+        } else if (result.extractionStatus === "page_out_of_range") {
+          console.error(
+            result.pageWarning || `Requested page range "${result.pagesRequested}" exceeds PDF page count.`
+          );
+          process.exitCode = 2;
         } else {
           console.error(`Extraction status: ${result.extractionStatus} (${result.recommendedAction})`);
           process.exitCode = 2;
         }
       } else {
         console.log(JSON.stringify(result, null, 2));
-        if (result.extractionStatus === "invalid_pdf") process.exitCode = 2;
+        if (result.extractionStatus === "invalid_pdf") {
+          process.exitCode = 2;
+        } else if (result.extractionStatus === "section_not_found") {
+          console.error(
+            result.sectionWarning || `Requested section "${result.sectionRequested}" was not found.`
+          );
+          process.exitCode = 2;
+        } else if (result.extractionStatus === "page_out_of_range") {
+          console.error(
+            result.pageWarning || `Requested page range "${result.pagesRequested}" exceeds PDF page count.`
+          );
+          process.exitCode = 2;
+        }
       }
     }
   } catch (err) {

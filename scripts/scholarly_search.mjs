@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v1.0.1 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v1.0.2 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
  * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
@@ -14,16 +14,17 @@ import { extractPdfTextFromBuffer, sliceTextBySection } from "./pdf_extract.mjs"
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_TIMEOUT_MS = 15000;
+export const DEFAULT_MAX_RETRY_WAIT_MS = 30000;
 const MAX_OA_PDF_BYTES = 15 * 1024 * 1024;
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/1.0.1 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/1.0.2 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v1.0.1 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v1.0.2 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -253,13 +254,22 @@ export function computeRetryDelayMs(res, attempt) {
   return Math.min(2500, 350 * 2 ** attempt + jitter);
 }
 
-function isRetryableNetworkError(err) {
-  if (!err) return false;
+export function isRetryableNetworkError(err) {
+  if (!err || err.retryCapExceeded) return false;
   if (err.name === "AbortError") return true;
+  if (RETRYABLE_STATUSES.has(err.status)) return true;
   const haystack = `${err.message || ""} ${err.cause?.code || ""} ${err.cause?.message || ""}`;
-  return /408|429|500|502|503|504|fetch failed|timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|EPIPE|UND_ERR_/i.test(
+  return /\bHTTP\s+(?:408|429|500|502|503|504)\b|fetch failed|timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|EPIPE|UND_ERR_/i.test(
     haystack
   );
+}
+
+function makeRetryCapError(status, delayMs, maxTotalRetryWaitMs) {
+  const err = new Error(
+    `HTTP ${status} (retry wait ${delayMs}ms exceeds per-source ${maxTotalRetryWaitMs}ms cap)`
+  );
+  err.retryCapExceeded = true;
+  return err;
 }
 
 export async function fetchWithTimeout(
@@ -269,9 +279,11 @@ export async function fetchWithTimeout(
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxRetries = 2,
   extraHeaders = {},
-  sleepFn = sleep
+  sleepFn = sleep,
+  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS
 ) {
   let lastError;
+  let cumulativeWaitMs = 0;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
@@ -287,6 +299,10 @@ export async function fetchWithTimeout(
       if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
         const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
+        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+          throw makeRetryCapError(res.status, delayMs, maxTotalRetryWaitMs);
+        }
+        cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
         await sleepFn(delayMs);
         continue;
@@ -299,6 +315,10 @@ export async function fetchWithTimeout(
       lastError = err;
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
         const delayMs = computeRetryDelayMs(null, attempt);
+        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+          throw err;
+        }
+        cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, err?.name === "AbortError" ? "timeout" : "network", url, delayMs);
         await sleepFn(delayMs);
         continue;
@@ -311,25 +331,51 @@ export async function fetchWithTimeout(
   throw lastError;
 }
 
-function fetchJson(url, timeoutMs, extraHeaders = {}) {
-  return fetchWithTimeout(url, "application/json", true, timeoutMs, 2, extraHeaders);
+function fetchJson(url, timeoutMs, extraHeaders = {}, reqOpts = {}) {
+  return fetchWithTimeout(
+    url,
+    "application/json",
+    true,
+    timeoutMs,
+    2,
+    extraHeaders,
+    reqOpts.sleepFn || sleep,
+    reqOpts.maxTotalRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS
+  );
 }
 
-function fetchText(url, timeoutMs, accept = "application/atom+xml, application/xml, text/xml") {
-  return fetchWithTimeout(url, accept, false, timeoutMs);
+function fetchText(
+  url,
+  timeoutMs,
+  accept = "application/atom+xml, application/xml, text/xml",
+  reqOpts = {}
+) {
+  return fetchWithTimeout(
+    url,
+    accept,
+    false,
+    timeoutMs,
+    2,
+    {},
+    reqOpts.sleepFn || sleep,
+    reqOpts.maxTotalRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS
+  );
 }
 
 async function fetchPdfBuffer(
   url,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxBytes = MAX_OA_PDF_BYTES,
-  maxRetries = 2
+  maxRetries = 2,
+  sleepFn = sleep,
+  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS
 ) {
   const parsedUrl = new URL(url);
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
     throw new Error(`Unsupported PDF URL protocol: ${parsedUrl.protocol}`);
   }
   let lastError;
+  let cumulativeWaitMs = 0;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
@@ -344,8 +390,12 @@ async function fetchPdfBuffer(
       if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
         const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
+        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+          throw makeRetryCapError(res.status, delayMs, maxTotalRetryWaitMs);
+        }
+        cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
-        await sleep(delayMs);
+        await sleepFn(delayMs);
         continue;
       }
       if (!res.ok) {
@@ -369,8 +419,12 @@ async function fetchPdfBuffer(
       lastError = err;
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
         const delayMs = computeRetryDelayMs(null, attempt);
+        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+          throw err;
+        }
+        cumulativeWaitMs += delayMs;
         logRetryAttempt(attempt, maxRetries, err?.name === "AbortError" ? "timeout" : "network", url, delayMs);
-        await sleep(delayMs);
+        await sleepFn(delayMs);
         continue;
       }
       throw err;
@@ -503,7 +557,10 @@ async function searchOpenAlex(opts) {
   }
   appendOpenAlexAuthParams(params);
 
-  const data = await fetchJson(`https://api.openalex.org/works?${params.toString()}`, opts.timeoutMs);
+  const data = await fetchJson(`https://api.openalex.org/works?${params.toString()}`, opts.timeoutMs, {}, {
+    sleepFn: opts._sleepFn,
+    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
+  });
   return (data.results || []).map((w) => mapOpenAlexWork(w));
 }
 
@@ -565,7 +622,10 @@ async function searchCrossref(opts) {
     params.set("order", "desc");
   }
 
-  const data = await fetchJson(`https://api.crossref.org/works?${params.toString()}`, opts.timeoutMs);
+  const data = await fetchJson(`https://api.crossref.org/works?${params.toString()}`, opts.timeoutMs, {}, {
+    sleepFn: opts._sleepFn,
+    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
+  });
   return (data.message?.items || []).map((item) => mapCrossrefItem(item));
 }
 
@@ -618,7 +678,12 @@ async function searchArxiv(opts) {
     params.set("sortBy", "submittedDate");
     params.set("sortOrder", "descending");
   }
-  const xml = await fetchText(`https://export.arxiv.org/api/query?${params.toString()}`, opts.timeoutMs);
+  const xml = await fetchText(
+    `https://export.arxiv.org/api/query?${params.toString()}`,
+    opts.timeoutMs,
+    "application/atom+xml, application/xml, text/xml",
+    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
+  );
   return parseArxivEntries(xml, opts);
 }
 
@@ -690,7 +755,9 @@ async function runEuropePmcQuery(query, opts, sourceTag = "europepmc") {
     }
     const data = await fetchJson(
       `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${params.toString()}`,
-      opts.timeoutMs
+      opts.timeoutMs,
+      {},
+      { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
     );
     return (data.resultList?.result || []).map((r) => mapEuropePmcResult(r, sourceTag));
   };
@@ -787,7 +854,9 @@ async function searchPubMed(opts) {
   }
   const searchData = await fetchJson(
     `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?${esearchParams.toString()}`,
-    opts.timeoutMs
+    opts.timeoutMs,
+    {},
+    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
   );
   const idList = searchData.esearchresult?.idlist || [];
   if (idList.length === 0) return [];
@@ -799,7 +868,9 @@ async function searchPubMed(opts) {
   });
   const xml = await fetchText(
     `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?${efetchParams.toString()}`,
-    opts.timeoutMs
+    opts.timeoutMs,
+    "application/atom+xml, application/xml, text/xml",
+    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
   );
   return parsePubMedArticlesXml(xml);
 }
@@ -850,7 +921,8 @@ async function searchSemanticScholar(opts) {
   const data = await fetchJson(
     `https://api.semanticscholar.org/graph/v1/paper/search?${params.toString()}`,
     opts.timeoutMs,
-    headers
+    headers,
+    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
   );
   return (data.data || []).map(mapSemanticScholarPaper);
 }
@@ -865,8 +937,8 @@ export function mapDoajArticle(entry) {
   const links = Array.isArray(b.link) ? b.link : [];
   const pdfLink =
     links.find((l) => /pdf/i.test(l.content_type || "") || /\.pdf(?:$|\?)/i.test(l.url || ""))?.url ||
-    links.find((l) => l.type === "fulltext")?.url ||
     null;
+  const fulltextLink = links.find((l) => l.type === "fulltext")?.url || links[0]?.url || null;
   const venue = b.journal?.title || null;
   return {
     source: "doaj",
@@ -878,7 +950,7 @@ export function mapDoajArticle(entry) {
     venue,
     country: b.journal?.country || null,
     doi,
-    url: doi ? `https://doi.org/${doi}` : links[0]?.url || null,
+    url: doi ? `https://doi.org/${doi}` : fulltextLink,
     oaPdfUrl: pdfLink,
     isOpenAccess: true,
     citedByCount: null,
@@ -905,7 +977,10 @@ async function searchDoaj(opts) {
     doajQuery = `(${doajQuery}) AND bibjson.year:[${fromYear} TO ${toYear}]`;
   }
   const url = `https://doaj.org/api/search/articles/${encodeURIComponent(doajQuery)}?pageSize=${Math.min(25, opts.limit * 2)}`;
-  const data = await fetchJson(url, opts.timeoutMs);
+  const data = await fetchJson(url, opts.timeoutMs, {}, {
+    sleepFn: opts._sleepFn,
+    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
+  });
   const mapped = (data.results || []).map(mapDoajArticle);
   const hasYearFilter = Boolean(opts.yearFrom || opts.yearTo);
   const filtered = mapped.filter((item) => {
@@ -920,9 +995,6 @@ async function searchDoaj(opts) {
   }
   return filtered.slice(0, opts.limit);
 }
-
-const GARUDA_DATE_ONLY_RE =
-  /^(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agustus|sep(?:tember)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)(?:\s*[-–/]\s*[A-Za-z]+)?(?:\s+\d{4})?$/i;
 
 /**
  * Parse official Indonesian GARUDA portal HTML search cards (garuda.kemdiktisaintek.go.id).
@@ -959,12 +1031,17 @@ export function parseGarudaHtml(html, opts = {}) {
 
     const subtitleMatch = card.match(/<xmp[^>]*class=["']subtitle-article["'][^>]*>([\s\S]*?)<\/xmp>/i);
     const subtitleRaw = subtitleMatch ? decodeXmlEntities(subtitleMatch[1]) : "";
-    const colonMatch = subtitleRaw.match(/\((\d{4})\)\s*:\s*(.*)$/);
-    const anyYearMatch = colonMatch || subtitleRaw.match(/\b(19\d{2}|20\d{2})\b/);
+    const anyYearMatch = subtitleRaw.match(/\((\d{4})\)/) || subtitleRaw.match(/\b(19\d{2}|20\d{2})\b/);
     const year = anyYearMatch ? Number.parseInt(anyYearMatch[1], 10) : null;
-    const afterColon = colonMatch?.[2]?.trim() || "";
-    const parsedColonVenue = afterColon && !GARUDA_DATE_ONLY_RE.test(afterColon) ? afterColon : null;
-    const venue = structuredVenue || parsedColonVenue || null;
+    // Extract journal name strictly from the leading segment before Vol/Volume/No/(YYYY);
+    // never treat post-colon issue labels (e.g. ": Abdira, Oktober") as journal names.
+    const leadingMatch = subtitleRaw.match(
+      /^(.*?)(?:\bVol(?:ume)?\.?\s*\d|\bNo\.?\s*\d|\(\s*(?:19|20)\d{2}\s*\))/i
+    );
+    const leadingVenue = leadingMatch
+      ? leadingMatch[1].replace(/[\s,;:\-\u2013\u2014]+$/, "").trim()
+      : "";
+    const venue = structuredVenue || (leadingVenue.length >= 2 ? leadingVenue : null);
     const issueInfo = subtitleRaw || null;
 
     if ((opts.yearFrom || opts.yearTo) && !year) continue;
@@ -1010,7 +1087,10 @@ export function parseGarudaHtml(html, opts = {}) {
 
 async function searchGaruda(opts) {
   const url = `https://garuda.kemdiktisaintek.go.id/documents?q=${encodeURIComponent(opts.query)}`;
-  const html = await fetchText(url, opts.timeoutMs, "text/html, application/xhtml+xml");
+  const html = await fetchText(url, opts.timeoutMs, "text/html, application/xhtml+xml", {
+    sleepFn: opts._sleepFn,
+    maxTotalRetryWaitMs: opts.maxRetryWaitMs,
+  });
   return parseGarudaHtml(html, opts);
 }
 
@@ -1064,7 +1144,12 @@ async function searchGoogleScholar(opts) {
   if (opts.yearTo) params.set("as_yhi", String(opts.yearTo));
   if (opts.sort === "recent") params.set("scisbd", "1");
 
-  const data = await fetchJson(`https://serpapi.com/search.json?${params.toString()}`, opts.timeoutMs);
+  const data = await fetchJson(
+    `https://serpapi.com/search.json?${params.toString()}`,
+    opts.timeoutMs,
+    {},
+    { sleepFn: opts._sleepFn, maxTotalRetryWaitMs: opts.maxRetryWaitMs }
+  );
   return (data.organic_results || []).map(mapSerpApiGoogleScholar);
 }
 
@@ -1106,9 +1191,9 @@ function mergeAuthorsUnion(listA = [], listB = []) {
 
 /**
  * Deduplicate records across sources by DOI (or normalized title + year).
- * Authoritative merge rule: Crossref-first inputs retain journal title/type/venue while
- * OpenAlex/PubMed/arXiv enrich missing OA PDF URLs, PMIDs/PMCIDs, and longer abstracts,
- * with author lists combined as a deduplicated union.
+ * Authoritative merge rule: title/type keep Crossref-first order, venue keeps longer
+ * non-preprint string via pickBetterVenue, OpenAlex/PubMed/arXiv enrich OA PDF URLs,
+ * PMIDs/PMCIDs, and abstracts, and authors combine as a deduplicated union.
  */
 export function deduplicateResults(items) {
   const byKey = new Map();
@@ -1624,7 +1709,7 @@ function isApaParticle(tok) {
 function isCorporateAuthor(name) {
   const tokens = String(name || "").trim().split(/\s+/).filter(Boolean);
   if (tokens.length < 2) return false;
-  return /\b(organization|organisation|university|universitas|institute|institut|association|ministry|kementerian|commission|foundation|consortium|committee|council|society|department|agency|center|centre|group|collaborat|WHO|IEEE|ACM|UNESCO)\b/i.test(
+  return /\b(organization|organisation|university|universitas|institute|institut|association|ministry|kementerian|commission|foundation|consortium|committee|council|society|department|agency|center|centre|group|collaborat|badan|statistik|pusat|lembaga|direktorat|bappenas|kemendikbud|kemdiktisaintek|kemenkes|kominfo|biro|balai|dewan|komisi|otoritas|yayasan|persatuan|ikatan|asosiasi|himpunan|WHO|IEEE|ACM|UNESCO|BPS|BRIN|LIPI|BPK|KPK|BNPB|BMKG|BPOM)\b/i.test(
     name
   );
 }
@@ -1634,6 +1719,17 @@ function formatInitialTokens(givenTokens) {
   for (const rawTok of givenTokens) {
     const tok = rawTok.replace(/,+$/, "").trim();
     if (!tok) continue;
+    if (tok.includes("-")) {
+      const hyphenParts = tok
+        .split("-")
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((part) => `${part[0].toUpperCase()}.`);
+      if (hyphenParts.length > 0) {
+        out.push(hyphenParts.join("-"));
+        continue;
+      }
+    }
     if (/^(?:[A-Z]{1,3}|(?:[A-Za-z]\.){1,4})$/.test(tok)) {
       const letters = tok.replace(/\./g, "").split("").filter(Boolean);
       for (const ch of letters) out.push(`${ch.toUpperCase()}.`);
@@ -1737,14 +1833,30 @@ function formatTableRows(items) {
 
 export function toMarkdown(payload) {
   if ("checks" in payload && "ok" in payload) {
+    const statusLabel = payload.degraded
+      ? `DEGRADED (${payload.probesPassed})`
+      : payload.ok
+        ? "HEALTHY"
+        : "ISSUES DETECTED";
+    const netLabel = payload.offline
+      ? "Skipped (offline)"
+      : payload.networkOk
+        ? `OK (${payload.probesPassed})`
+        : payload.degraded
+          ? `DEGRADED (${payload.probesPassed})`
+          : `FAILED (${payload.probesPassed || "0/0"})`;
     const lines = [
-      `### Achlysia Doctor (${payload.ok ? "HEALTHY" : "ISSUES DETECTED"})`,
-      `- **Local Prerequisites:** ${payload.localOk ? "OK" : "FAILED"} | **Network Reachability:** ${payload.offline ? "Skipped (offline)" : payload.networkOk ? "OK" : "FAILED"}`,
+      `### Achlysia Doctor (${statusLabel})`,
+      `- **Local Prerequisites:** ${payload.localOk ? "OK" : "FAILED"} | **Network Reachability:** ${netLabel}`,
       `- **Node.js:** ${payload.node.version} (${payload.node.ok ? "OK" : "Requires >= 18"})`,
       `- **Poppler pdftotext:** ${payload.pdftotext.installed ? payload.pdftotext.detail : "Not installed (pure-Node zlib fallback active)"}`,
       `- **MCP Example Config:** ${payload.mcpConfig.ok ? "Valid JSON" : payload.mcpConfig.detail}`,
       `- **Optional API Env:** \`ACHLYSIA_MAILTO\`=${payload.env.ACHLYSIA_MAILTO}, \`OPENALEX_API_KEY\`=${payload.env.OPENALEX_API_KEY}, \`S2_API_KEY\`=${payload.env.S2_API_KEY}, \`SERPAPI_API_KEY\`=${payload.env.SERPAPI_API_KEY}`,
     ];
+    if (Array.isArray(payload.warnings) && payload.warnings.length > 0) {
+      lines.push("", "**Warnings:**");
+      for (const w of payload.warnings) lines.push(`- ${w}`);
+    }
     if (Array.isArray(payload.networkProbes) && payload.networkProbes.length > 0) {
       lines.push("", "#### Live Source Reachability");
       for (const p of payload.networkProbes) {
@@ -1856,28 +1968,34 @@ export async function searchPapers(rawOpts) {
     sinta: searchSinta,
   };
 
-  const rawResults = [];
-  const errors = [];
+  const perSourceResults = opts.sources.map(() => []);
+  const perSourceErrors = opts.sources.map(() => null);
   await Promise.all(
-    opts.sources.map(async (src) => {
+    opts.sources.map(async (src, idx) => {
       const fn = runners[src];
       if (!fn) {
-        errors.push({ source: src, error: `Unsupported source "${src}".` });
+        perSourceErrors[idx] = { source: src, error: `Unsupported source "${src}".` };
         return;
       }
       try {
-        const items = await fn(opts);
-        rawResults.push(...items);
+        perSourceResults[idx] = await fn(opts);
       } catch (err) {
-        errors.push({ source: src, error: err?.message || String(err) });
+        perSourceErrors[idx] = { source: src, error: err?.message || String(err) };
       }
     })
   );
+  // Flatten in fixed opts.sources order for deterministic search ordering before dedupe
+  const rawResults = perSourceResults.flat();
+  const errors = perSourceErrors.filter(Boolean);
 
   const deduped = opts.dedupe ? deduplicateResults(rawResults) : rawResults;
   const results = opts.brief
     ? deduped.map(({ abstract: _abstract, ...compact }) => compact)
     : deduped;
+  const warnings =
+    errors.length > 0 && results.length > 0
+      ? [`Partial results returned: ${errors.map((e) => `${e.source} (${e.error})`).join("; ")}`]
+      : [];
 
   return {
     query: opts.query,
@@ -1887,6 +2005,7 @@ export async function searchPapers(rawOpts) {
     timestamp: new Date().toISOString(),
     results,
     errors,
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 
@@ -1895,7 +2014,7 @@ export async function searchPapers(rawOpts) {
  */
 export async function runDoctor(rawOpts = {}) {
   const offline = Boolean(rawOpts.offline);
-  const timeoutMs = Math.max(1000, Math.min(15000, Number(rawOpts.timeoutMs) || 8000));
+  const timeoutMs = Math.max(1000, Math.min(15000, Number(rawOpts.timeoutMs) || 5000));
   const majorNode = Number.parseInt(process.versions.node.split(".")[0], 10);
   const nodeOk = Number.isFinite(majorNode) && majorNode >= 18;
 
@@ -1967,19 +2086,47 @@ export async function runDoctor(rawOpts = {}) {
     skillMd: skillExists,
     node: nodeOk,
     mcpConfig: mcpConfig.ok,
+    pdftotext: pdftotext.installed,
   };
+  const warnings = [];
+  if (!pdftotext.installed) {
+    warnings.push(
+      "Poppler pdftotext is not installed; Lens uses pure-Node zlib fallback (multi-column layout preservation requires Poppler)."
+    );
+  }
   const localOk = nodeOk && skillExists && mcpConfig.ok;
-  const networkOk = offline ? true : networkProbes.some((p) => p.ok);
+  let networkOk = null;
+  let degraded = false;
+  let probesPassed = null;
+  if (!offline) {
+    const passedCount = networkProbes.filter((p) => p.ok).length;
+    const totalCount = networkProbes.length;
+    probesPassed = `${passedCount}/${totalCount}`;
+    networkOk = totalCount > 0 && passedCount === totalCount;
+    degraded = passedCount > 0 && passedCount < totalCount;
+    if (!networkOk) {
+      const failedList = networkProbes
+        .filter((p) => !p.ok)
+        .map((p) => `${p.source} (${p.status ?? p.error ?? "failed"})`)
+        .join(", ");
+      warnings.push(`Network probes ${probesPassed} passed; failed: ${failedList}`);
+    }
+  }
+  const ok = offline ? localOk : localOk && networkOk;
   return {
-    ok: localOk && networkOk,
+    ok,
     localOk,
+    pdftotextOk: pdftotext.installed,
     networkOk,
+    degraded,
+    probesPassed,
     offline,
     node: { ok: nodeOk, version: process.version },
     pdftotext,
     mcpConfig,
     env,
     checks,
+    warnings,
     networkProbes,
   };
 }

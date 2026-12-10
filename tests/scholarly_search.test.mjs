@@ -12,6 +12,7 @@ import {
   fetchWithTimeout,
   formatArxivQuery,
   isPreprintVenueOrType,
+  isRetryableNetworkError,
   mapCrossrefItem,
   mapDoajArticle,
   mapEuropePmcResult,
@@ -260,7 +261,7 @@ test("mappers and XML parsers produce expected verified structures", () => {
       <a class="title-article" href="/documents/detail/999111"><xmp>Deteksi Hoaks Berbahasa Indonesia</xmp></a>
       <a class="author-article" href="/author/view/1"><xmp>Siti Aminah</xmp></a>
       <a class="author-article" href="/author/view/2"><xmp>Andi Wijaya</xmp></a>
-      <xmp class="subtitle-article">Bahasa Indonesia Vol 5 No 1 (2025): Jurnal Sistem Cerdas</xmp>
+      <xmp class="subtitle-article">Jurnal Sistem Cerdas Vol 5 No 1 (2025): Januari 2025</xmp>
       <a class="title-citation" href="https://jurnal.ac.id/download/123"><i class="download icon"></i> Download Original</a>
       <a class="title-citation" href="https://doi.org/10.5555/jsc.2025.01">DOI: 10.5555/jsc.2025.01</a>
       <xmp class="abstract-article">Metode klasifikasi teks berita Indonesia.</xmp>
@@ -853,6 +854,9 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
 
     const doc = await runDoctor({ offline: true });
     assert.equal(doc.ok, true);
+    assert.equal(doc.networkOk, null);
+    assert.equal(doc.degraded, false);
+    assert.equal(doc.probesPassed, null);
     assert.equal(doc.checks.skillMd, true);
     assert.equal(doc.checks.mcpConfig, true);
   } finally {
@@ -984,6 +988,125 @@ test("v1.0.1 Scholar hardening: HTTP 500 retry, Retry-After 30s, doctor failed p
     assert.equal(unionDoi.merged.title, "Crossref Authoritative Title");
     assert.deepEqual(unionDoi.merged.authors, ["Ada Lovelace", "Grace Hopper"]);
     assert.equal(unionDoi.merged.oaPdfUrl, "https://example.org/union.pdf");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s retry wait cap, fixed source order, DOAJ oaPdfUrl strictness, APA Indonesian org & hyphen initials", async () => {
+  const realGarudaHtml = `
+    <div class="article-item">
+      <a href="/documents/detail/101"><xmp>Deepfake Abdira</xmp></a>
+      <xmp class="subtitle-article">Jurnal Pengabdian Masyarakat (ABDIRA) Vol 5, No 4 (2025): Abdira, Oktober</xmp>
+    </div>
+    <div class="article-item">
+      <a href="/documents/detail/102"><xmp>Fatwa Kominfo</xmp></a>
+      <xmp class="subtitle-article">IQTIDA : Journal of Da'wah and Communication Vol. 2 No. 01 (2022)</xmp>
+    </div>
+    <div class="article-item">
+      <a href="/documents/detail/103"><xmp>Berita Covid</xmp></a>
+      <xmp class="subtitle-article">FORMAT Vol 10, No 1 (2021)</xmp>
+    </div>
+    <div class="article-item">
+      <a href="/documents/detail/104"><xmp>Naive Bayes Hoaks</xmp></a>
+      <xmp class="subtitle-article">JURNAL MEDIA INFORMATIKA BUDIDARMA Vol 7, No 3 (2023): Juli 2023</xmp>
+    </div>
+    <div class="article-item">
+      <a href="/documents/detail/105"><xmp>No Leading Venue</xmp></a>
+      <xmp class="subtitle-article">Vol 3 No 2 (2024): Abdira, Oktober</xmp>
+    </div>`;
+  const parsedGaruda = parseGarudaHtml(realGarudaHtml);
+  assert.equal(parsedGaruda[0].venue, "Jurnal Pengabdian Masyarakat (ABDIRA)");
+  assert.notEqual(parsedGaruda[0].venue, "Abdira, Oktober");
+  assert.equal(parsedGaruda[1].venue, "IQTIDA : Journal of Da'wah and Communication");
+  assert.equal(parsedGaruda[2].venue, "FORMAT");
+  assert.equal(parsedGaruda[3].venue, "JURNAL MEDIA INFORMATIKA BUDIDARMA");
+  assert.equal(parsedGaruda[4].venue, null);
+
+  // DOAJ landing-page fulltext link must NOT populate oaPdfUrl
+  const doajLanding = mapDoajArticle({
+    bibjson: {
+      title: "Landing Link Only",
+      year: "2026",
+      identifier: [{ type: "doi", id: "10.30871/jaic.v10i3.13193" }],
+      journal: { title: "JAIC", country: "ID" },
+      link: [{ type: "fulltext", url: "https://jurnal.polibatam.ac.id/index.php/JAIC/article/view/13193" }],
+    },
+  });
+  assert.equal(doajLanding.oaPdfUrl, null);
+  assert.equal(doajLanding.url, "https://doi.org/10.30871/jaic.v10i3.13193");
+
+  // APA corporate Indonesian agency, hyphenated given name, single-name author
+  const apaOut = toApa([
+    {
+      title: "Statistik Indonesia",
+      authors: ["Badan Pusat Statistik", "Jean-Luc Picard", "Sukarno"],
+      year: 2024,
+      venue: "Journal of Testing",
+    },
+  ]);
+  assert.match(apaOut, /Badan Pusat Statistik, Picard, J\.-L\., & Sukarno \(2024\)/);
+
+  // Anchored retry error regex must not misclassify port numbers like :5000
+  assert.equal(isRetryableNetworkError(new Error("Connection refused http://localhost:5000")), false);
+  assert.equal(isRetryableNetworkError(new Error("Upstream returned HTTP 500")), true);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("api.openalex.org/works?per-page=1")) {
+      return new Response("Rate limit", { status: 429 });
+    }
+    if (u.includes("garuda.kemdiktisaintek.go.id")) {
+      throw new Error("fetch failed");
+    }
+    if (u.includes("api.crossref.org") || u.includes("doaj.org")) {
+      return new Response(
+        JSON.stringify({
+          results: u.includes("doaj.org")
+            ? [{ bibjson: { title: "DOAJ Fast Result", year: "2025", identifier: [{ type: "doi", id: "10.1/d1" }] } }]
+            : [],
+          message: {
+            items: u.includes("crossref.org")
+              ? [{ DOI: "10.1/c1", title: ["Crossref Fast Result"], type: "journal-article", published: { "date-parts": [[2024]] } }]
+              : [],
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.openalex.org/works?")) {
+      return new Response("Too Many Requests", { status: 429, headers: { "retry-after": "60" } });
+    }
+    return new Response("Not Found", { status: 404 });
+  };
+
+  try {
+    const partialNetDoctor = await runDoctor({ offline: false, timeoutMs: 2000 });
+    assert.equal(partialNetDoctor.localOk, true);
+    assert.equal(partialNetDoctor.networkOk, false);
+    assert.equal(partialNetDoctor.degraded, true);
+    assert.equal(partialNetDoctor.probesPassed, "2/4");
+    assert.equal(partialNetDoctor.ok, false);
+    assert.match(toMarkdown(partialNetDoctor), /DEGRADED \(2\/4\)/);
+
+    const started = Date.now();
+    const fastCapSearch = await searchPapers({
+      query: "hoaks",
+      sources: ["doaj", "crossref", "openalex"],
+      limit: 5,
+      maxRetryWaitMs: 30000,
+      _sleepFn: async () => {
+        throw new Error("Should not sleep when single Retry-After exceeds 30s cap");
+      },
+    });
+    assert.ok(Date.now() - started < 2000);
+    assert.equal(fastCapSearch.results[0].source, "doaj");
+    assert.equal(fastCapSearch.results[1].source, "crossref");
+    assert.equal(fastCapSearch.errors.length, 1);
+    assert.equal(fastCapSearch.errors[0].source, "openalex");
+    assert.match(fastCapSearch.errors[0].error, /exceeds per-source 30000ms cap/);
+    assert.ok(fastCapSearch.warnings?.[0]?.includes("Partial results returned"));
   } finally {
     globalThis.fetch = originalFetch;
   }

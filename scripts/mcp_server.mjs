@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v1.0.1 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Achlysia MCP Server v1.0.2 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
  * Exposes Achlysia Scout (dynamic skill discovery), Scholar, Lens, and Doctor deterministic
  * tools, Content-Length (any header order) + NDJSON stdio framing, 16 MCP Resources, and 8 Prompts.
  * Stateless lifecycle: `tools/call` works directly without requiring a prior `initialize` handshake.
@@ -403,17 +403,18 @@ const TOOL_HANDLERS = {
   },
 };
 
-const TRIMMED_NON_EMPTY_KEYS = new Set(["query", "doi", "pmcid", "arxivId", "filePath", "prompt", "section"]);
+const REQUIRED_TRIMMED_STRING_KEYS = new Set(["query", "doi", "pmcid", "arxivId", "filePath", "prompt", "section"]);
 
 function validateToolArguments(toolSpec, rawArgs) {
-  const args = rawArgs === undefined ? {} : rawArgs;
-  if (typeof args !== "object" || args === null || Array.isArray(args)) {
+  const inputArgs = rawArgs === undefined ? {} : rawArgs;
+  if (typeof inputArgs !== "object" || inputArgs === null || Array.isArray(inputArgs)) {
     return { error: "Invalid params: arguments must be an object" };
   }
   const schema = toolSpec?.inputSchema || {};
   const props = schema.properties || {};
-  for (const req of schema.required || []) {
-    const val = args[req];
+  const requiredKeys = new Set(schema.required || []);
+  for (const req of requiredKeys) {
+    const val = inputArgs[req];
     if (
       val === undefined ||
       val === null ||
@@ -422,17 +423,23 @@ function validateToolArguments(toolSpec, rawArgs) {
       return { error: `Invalid params: missing required argument '${req}'` };
     }
   }
+  const args = { ...inputArgs };
   for (const [key, val] of Object.entries(args)) {
     const prop = props[key];
     if (!prop) {
       return { error: `Invalid params: unknown argument '${key}'` };
     }
     if (val === undefined || val === null) continue;
+    // Treat blank optional strings as absent so clients sending "" for unset fields are accepted
+    if (prop.type === "string" && typeof val === "string" && val.trim() === "" && !requiredKeys.has(key)) {
+      delete args[key];
+      continue;
+    }
     if (prop.type === "string") {
       if (typeof val !== "string") {
         return { error: `Invalid params: '${key}' must be a string` };
       }
-      if (TRIMMED_NON_EMPTY_KEYS.has(key) && val.trim() === "") {
+      if (REQUIRED_TRIMMED_STRING_KEYS.has(key) && requiredKeys.has(key) && val.trim() === "") {
         return { error: `Invalid params: '${key}' cannot be blank` };
       }
     }
@@ -511,8 +518,8 @@ export async function handleJsonRpcMessage(msg) {
   const isNotification = !("id" in msg) || msg.id === undefined;
   const { id, method, params = {} } = msg;
 
-  // Per JSON-RPC 2.0, notifications (messages without an `id`) never receive a response.
-  if (isNotification || method.startsWith("notifications/")) {
+  // Per JSON-RPC 2.0, ONLY notifications (messages without an `id`) omit a response.
+  if (isNotification) {
     return null;
   }
 
@@ -703,9 +710,20 @@ function startStdioServer() {
 
   process.stdin.on("end", () => {
     const leftover = pending.toString("utf8").trim();
-    if (leftover && !/^[A-Za-z][A-Za-z0-9-]*:\s/.test(leftover)) {
+    if (leftover) {
       pending = Buffer.alloc(0);
-      queue = queue.then(() => processFrame({ framing: "ndjson", body: leftover }));
+      if (/^[A-Za-z][A-Za-z0-9-]*:\s/.test(leftover)) {
+        queue = queue.then(() => {
+          process.stdout.write(
+            serializeStdioMessage(
+              makeError(null, -32700, "Parse error: incomplete Content-Length frame at EOF"),
+              "content-length"
+            )
+          );
+        });
+      } else {
+        queue = queue.then(() => processFrame({ framing: "ndjson", body: leftover }));
+      }
     }
   });
 }

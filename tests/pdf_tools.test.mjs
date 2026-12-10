@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -281,6 +282,7 @@ test("10-page binary PDF fixture supports default/pureJs section slicing, inline
   }
 
   const missingRes = extractPdfText(fixturePath, { section: "doesnotexist" });
+  assert.equal(missingRes.extractionStatus, "section_not_found");
   assert.equal(missingRes.sectionMatched, null);
   assert.equal(missingRes.totalChars, 0);
   assert.equal(missingRes.text, "");
@@ -298,4 +300,51 @@ test("10-page binary PDF fixture supports default/pureJs section slicing, inline
   const layoutSlice = sliceTextBySection(normalized, "methods");
   assert.equal(layoutSlice.sectionMatched, "2. METODOLOGI PENELITIAN");
   assert.match(layoutSlice.text, /273 sampel pasien/);
+});
+
+test("Lens v1.0.2 separates two-column Tm X-gaps in pure-JS and enforces JSON missing-section / page_out_of_range exit contracts", () => {
+  const twoColStream = [
+    "BT /F1 10 Tf 1 0 0 1 50 720 Tm (LEFT-AAA first column line one) Tj ET",
+    "BT /F1 10 Tf 1 0 0 1 320 720 Tm (RIGHT-111 second column line one) Tj ET",
+    "BT /F1 10 Tf 1 0 0 1 50 700 Tm (LEFT-BBB first column line two) Tj ET",
+    "BT /F1 10 Tf 1 0 0 1 320 700 Tm (RIGHT-222 second column line two) Tj ET",
+    "BT /F1 10 Tf 1 0 0 1 50 680 Tm (LEFT-CCC first column line three) Tj ET",
+    "BT /F1 10 Tf 1 0 0 1 320 680 Tm (RIGHT-333 second column line three) Tj ET",
+  ].join("\n");
+  const compressed = zlib.deflateSync(Buffer.from(twoColStream, "latin1"));
+  const twoColPdf = Buffer.concat([
+    Buffer.from(`%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n2 0 obj << /Filter /FlateDecode /Length ${compressed.length} >>\nstream\n`, "latin1"),
+    compressed,
+    Buffer.from("\nendstream\nendobj\n%%EOF", "latin1"),
+  ]);
+  const res = extractPdfTextFromBuffer(twoColPdf, { filePath: "two-col.pdf" });
+  assert.equal(res.extractionStatus, "extracted_ok");
+  assert.match(res.text, /LEFT-AAA first column line one RIGHT-111 second column line one/);
+  assert.match(res.text, /LEFT-BBB first column line two RIGHT-222 second column line two/);
+  assert.match(res.text, /LEFT-CCC first column line three RIGHT-333 second column line three/);
+
+  const fixturePath = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "fixtures",
+    "sample-10page-paper.pdf"
+  );
+  const missingJson = spawnSync(
+    process.execPath,
+    [path.resolve("scripts/pdf_extract.mjs"), fixturePath, "--section", "doesnotexist", "--format", "json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(missingJson.status, 2);
+  assert.equal(JSON.parse(missingJson.stdout).extractionStatus, "section_not_found");
+  assert.match(missingJson.stderr, /was not found/);
+
+  const outOfRangeJson = spawnSync(
+    process.execPath,
+    [path.resolve("scripts/pdf_extract.mjs"), fixturePath, "--pages", "11", "--format", "json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(outOfRangeJson.status, 2);
+  const parsedRange = JSON.parse(outOfRangeJson.stdout);
+  assert.equal(parsedRange.extractionStatus, "page_out_of_range");
+  assert.equal(parsedRange.totalChars, 0);
+  assert.match(outOfRangeJson.stderr, /exceeds document page count/);
 });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,7 +22,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "1.0.1");
+  assert.equal(init.result.serverInfo.version, "1.0.2");
   assert.equal(init.result.protocolVersion, "2025-03-26");
   assert.ok(init.result.capabilities.resources);
 
@@ -325,4 +326,72 @@ test("MCP tools/call executes PDF inspection/extraction and handles errors clean
   const parsedPureJs = JSON.parse(extractPureJs.result.content[0].text);
   assert.equal(parsedPureJs.backend, "pure-js-zlib");
   assert.equal(parsedPureJs.sectionMatched, "2. METODOLOGI PENELITIAN");
+
+  // P1-4: Blank optional section must be ignored, not rejected with -32602
+  const blankOptSection = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 43,
+    method: "tools/call",
+    params: {
+      name: "achlysia_extract_pdf",
+      arguments: {
+        filePath: path.resolve("tests/fixtures/sample-10page-paper.pdf"),
+        section: " ",
+        pages: "1-2",
+        pureJs: true,
+      },
+    },
+  });
+  assert.equal(blankOptSection.result.isError, false);
+  const parsedBlankSec = JSON.parse(blankOptSection.result.content[0].text);
+  assert.equal(parsedBlankSec.sectionRequested, null);
+  assert.match(parsedBlankSec.text, /Clinically Isolated Syndrome/);
+
+  // P1-4: Blank optional doi with valid pmcid must execute handler instead of -32602
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("PMC8247123")) {
+      return new Response(
+        `<article><body><sec><title>Methods</title><p>${"Verified clinical trial text ".repeat(5)}</p></sec></body></article>`,
+        { status: 200 }
+      );
+    }
+    return new Response("Not found", { status: 404 });
+  };
+  try {
+    const blankOptDoi = await handleJsonRpcMessage({
+      jsonrpc: "2.0",
+      id: 44,
+      method: "tools/call",
+      params: {
+        name: "achlysia_fetch_oa_text",
+        arguments: { doi: " ", pmcid: "PMC8247123" },
+      },
+    });
+    assert.equal(blankOptDoi.result.isError, false);
+    assert.match(blankOptDoi.result.content[0].text, /PMC8247123/);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+
+  // P2d: notifications/* WITH an id is a Request per JSON-RPC 2.0 and must receive a response
+  const notifWithId = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 45,
+    method: "notifications/initialized",
+  });
+  assert.equal(notifWithId.id, 45);
+  assert.equal(notifWithId.error.code, -32601);
+
+  // P2e: Partial Content-Length frame followed by EOF must emit -32700 Parse error
+  const eofChild = spawnSync(
+    process.execPath,
+    [path.resolve("scripts/mcp_server.mjs")],
+    {
+      input: 'Content-Length: 50\r\n\r\n{"jsonrpc":"2.0","id":1,',
+      encoding: "utf8",
+    }
+  );
+  assert.match(eofChild.stdout, /-32700/);
+  assert.match(eofChild.stdout, /incomplete Content-Length frame at EOF/);
 });

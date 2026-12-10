@@ -8,7 +8,7 @@ Self-contained instructions for agents reading `AGENTS.md` (OpenAI Codex CLI, Op
 
 ---
 
-# Achlysia v1.0.1 — Token-First Orchestrator
+# Achlysia v1.0.2 — Token-First Orchestrator
 
 **Think before building. Research before concluding. Challenge before accepting. Refine before shipping.**
 

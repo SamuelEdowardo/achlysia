@@ -11,5 +11,9 @@ Thumbs.db
 # Dependencies (none required for core Achlysia)
 node_modules/
 
+# Temporary downloaded PDFs in root (keep test fixtures tracked)
+*.pdf
+!tests/fixtures/*.pdf
+
 # Internal planning / PRD document (keep local only)
 achlysia.md

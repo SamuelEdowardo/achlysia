@@ -1,6 +1,6 @@
 {
   "name": "achlysia",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Token-optimized multi-surface AI intelligence & research system (7 modules incl. Scout skill discovery, MCP stdio server, & self-contained adapters).",
   "type": "module",
   "license": "MIT",
