@@ -5,7 +5,7 @@
  *   - adapters/AGENTS.md
  *   - adapters/CLAUDE.md
  *   - adapters/.cursor/rules/achlysia.mdc
- *   - adapters/SYSTEM_PROMPT_COMPACT.md (<= 7,500 chars for Custom GPT / Gems instruction boxes)
+ *   - adapters/SYSTEM_PROMPT_COMPACT.md (<= 3,500 chars for Custom GPT / Gems instruction boxes)
  *   - adapters/SYSTEM_PROMPT.md (full standalone Web LLM prompt & knowledge pack)
  */
 
@@ -48,7 +48,7 @@ function readSkillVersion(rootDir) {
   } catch {
     // Fall back to static default if package.json is absent in an isolated fixture
   }
-  return "1.0.0";
+  return "1.0.1";
 }
 
 function stripRelativeMarkdownLinks(markdown) {
@@ -174,7 +174,8 @@ function buildWebSystemPrompt(rootDir, skillBody, version) {
     GENERATED_HEADER,
     `# Achlysia Standalone System Prompt (v${version})`,
     "",
-    "> **Use Case:** Upload as a Project/Knowledge file in Claude Projects, ChatGPT Projects, or NotebookLM-style workspaces. For instruction boxes limited to <= 8,000 characters, use `adapters/SYSTEM_PROMPT_COMPACT.md`.",
+    "> **Token Warning:** This single file embeds all 7 modules (~5,600 tokens) and disables lazy-loading. For token-sensitive CLI agents, use `SKILL.md` + strict lazy-load instead.",
+    "> **Use Case:** Upload as a Project/Knowledge file in Claude Projects, ChatGPT Projects, or NotebookLM-style workspaces (note: chat-only UIs receive text instructions only, without live Scholar/Lens/Scout CLI/MCP tools). For instruction boxes limited to <= 3,500 characters, use `adapters/SYSTEM_PROMPT_COMPACT.md`.",
     "> **Offline / No-Shell Adaptation:** When running in a chat-only UI without terminal/MCP tools, never fabricate DOIs or statistics; rely strictly on user-provided papers/URLs or verified web-search tool outputs and mark unverified citations `[UNVERIFIED]`.",
     "",
     "---",

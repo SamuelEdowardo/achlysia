@@ -10,11 +10,11 @@ compatibility: >-
   Requires Node.js 18+ for CLI scripts (skill_router, scholarly_search, pdf_inspect/extract) and
   MCP stdio server; network needed only for live academic queries.
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   author: "SamuelEdowardo"
 ---
 
-# Achlysia v1.0 — Token-First Orchestrator
+# Achlysia v1.0.1 — Token-First Orchestrator
 
 **Think before building. Research before concluding. Challenge before accepting. Refine before shipping.**
 
@@ -41,7 +41,7 @@ Decline full activation for routine debugging, syntax fixes, or UI styling (unle
 - **Clarification:** Ask <= **1–2 rounds** (<= 3–4 grouped questions), or proceed immediately under explicit **Assumptions**. Pause after **Forge** before broad thesis searches.
 - **Strict Lazy-Load:** Open secondary refs (`budget-and-scoring.md`, `source-verification.md`, `reasoning-frameworks.md`, `writing-standards.md`) only when detailed matrices or API fallbacks are required.
 - **CLI / MCP Tools:** Call MCP tools (`achlysia_match_skill`, `achlysia_search_papers`, `achlysia_verify_doi`, `achlysia_citation_chain`, `achlysia_fetch_oa_text`, `achlysia_inspect_pdf`, `achlysia_extract_pdf`, `achlysia_doctor`) if active; else run `node "<skill-dir>/scripts/<script>.mjs"`. Prefer `--brief` on metadata sweeps and `--section <name>` on long papers. Stop cleanly if network-blocked.
-- **Batch & Loops:** Parallelize 3+ PDFs/DBs if host supports (else sequential by section), pass concise artifacts (`Project Brief`, `Source Registry`, `Evidence Matrix`, `Risk Patch List`, `Citation Lock List`), and cap loops at **2 cycles**.
+- **Batch & Loops:** Parallelize 3+ PDFs/DBs if host supports (else sequential by section), pass concise artifacts (`Project Brief`, `Source Registry`, `Evidence Matrix`, `Risk Patch List`, `Citation Lock List`), and cap loops at **2 cycles**. Note: `60,000` chars ≈ `15,000` tokens/paper (`3` papers ≈ `45,000` raw tokens); always use `--section`/`--brief` on 3+ papers.
 
 ## 3. Adaptive Output & Integrity Gate
 - **Brief Default:** Reply concisely (verdict, core table/bullets, verification tags) for focused prompts; emit full multi-section reports only on request or complex audits.

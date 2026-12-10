@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import zlib from "node:zlib";
 import {
+  computeRetryDelayMs,
   decodeXmlEntities,
   deduplicateResults,
+  escapeLuceneQuery,
   extractTextFromEuropePmcXml,
   extractTextFromHtml,
   fetchOaText,
@@ -387,12 +389,20 @@ test("toBibtex deduplicates colliding keys, toRis and toMarkdown work cleanly", 
   );
 
   const apa = toApa(items.slice(0, 1));
-  assert.match(apa, /^Lovelace, A\., & Turing, A\. \(2024\)\. Verified Methods in AI\. \*Nature\*\. https:\/\/doi\.org\/10\.1038\/test1 \[VERIFIED_API\]$/);
+  assert.match(apa, /^Lovelace, A\., & Turing, A\. \(2024\)\. Verified Methods in AI\. \*Nature\*\. https:\/\/doi\.org\/10\.1038\/test1$/);
 
   const mixedAuthorsApa = toApa([
     {
       title: "Apakah Evaluasi Hoaks Akurat?",
-      authors: ["Santoso, Budi", "Turing AM", "van Dijk AB", "Ludwig van Beethoven", "Dewi Sartika"],
+      authors: [
+        "Santoso, Budi",
+        "Turing AM",
+        "van Dijk AB",
+        "Johannes van der Waals",
+        "Jean de La Fontaine",
+        "Vries, Jan de",
+        "World Health Organization",
+      ],
       year: 2025,
       venue: "Jurnal NLP",
       doi: "10.1234/nlp.2025",
@@ -410,12 +420,13 @@ test("toBibtex deduplicates colliding keys, toRis and toMarkdown work cleanly", 
   const [apaQ, apaBang] = mixedAuthorsApa.split("\n\n");
   assert.equal(
     apaQ,
-    "Santoso, B., Turing, A. M., van Dijk, A. B., van Beethoven, L., & Sartika, D. (2025). Apakah Evaluasi Hoaks Akurat? *Jurnal NLP*. https://doi.org/10.1234/nlp.2025 [VERIFIED_API]"
+    "Santoso, B., Turing, A. M., van Dijk, A. B., van der Waals, J., de La Fontaine, J., de Vries, J., & World Health Organization (2025). Apakah Evaluasi Hoaks Akurat? *Jurnal NLP*. https://doi.org/10.1234/nlp.2025"
   );
   assert.equal(
     apaBang,
-    "de Vries, J. (2024). Faster Retries Now! *Systems Letters*. https://doi.org/10.1234/sys.2024 [VERIFIED_API]"
+    "de Vries, J. (2024). Faster Retries Now! *Systems Letters*. https://doi.org/10.1234/sys.2024"
   );
+  assert.equal(escapeLuceneQuery("rag: [v1] + (fast)"), "rag\\: \\[v1\\] \\+ \\(fast\\)");
 });
 
 test("extractTextFromHtml isolates article content and drops hidden modals", () => {
@@ -850,5 +861,130 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     else process.env.S2_API_KEY = prevS2Key;
     if (prevSerpKey === undefined) delete process.env.SERPAPI_API_KEY;
     else process.env.SERPAPI_API_KEY = prevSerpKey;
+  }
+});
+
+test("v1.0.1 Scholar hardening: HTTP 500 retry, Retry-After 30s, doctor failed probes, GARUDA variants, DOAJ year null filter & verifyDoi author union", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls500 = 0;
+  const recordedDelays = [];
+  let callsRetry30 = 0;
+  let failAllProbes = false;
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (failAllProbes) {
+      return new Response("Service Unavailable", { status: 503 });
+    }
+    if (u.includes("mock-500")) {
+      calls500++;
+      if (calls500 === 1) return new Response("Server Error", { status: 500 });
+      return new Response(JSON.stringify({ ok: 500 }), { status: 200 });
+    }
+    if (u.includes("mock-retry-after-30")) {
+      callsRetry30++;
+      if (callsRetry30 === 1) {
+        return new Response("Slow down", { status: 429, headers: { "retry-after": "30" } });
+      }
+      return new Response(JSON.stringify({ ok: 30 }), { status: 200 });
+    }
+    if (u.includes("doaj.org/api/search/articles")) {
+      return new Response(
+        JSON.stringify({
+          results: [
+            { bibjson: { title: "Missing Year Entry", identifier: [{ type: "doi", id: "10.1/noyear" }] } },
+            { bibjson: { title: "Valid 2025 Entry", year: "2025", identifier: [{ type: "doi", id: "10.1/y2025" }] } },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.crossref.org/works/10.1000%2Funion")) {
+      return new Response(
+        JSON.stringify({
+          message: {
+            DOI: "10.1000/union",
+            title: ["Crossref Authoritative Title"],
+            type: "journal-article",
+            "container-title": ["Nature"],
+            published: { "date-parts": [[2025]] },
+            author: [{ given: "Ada", family: "Lovelace" }],
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Funion")) {
+      return new Response(
+        JSON.stringify({
+          id: "https://openalex.org/W555",
+          title: "OpenAlex Alt Title",
+          publication_year: 2025,
+          type: "preprint",
+          doi: "https://doi.org/10.1000/union",
+          authorships: [
+            { author: { display_name: "Ada Lovelace" } },
+            { author: { display_name: "Grace Hopper" } },
+          ],
+          best_oa_location: { pdf_url: "https://example.org/union.pdf" },
+        }),
+        { status: 200 }
+      );
+    }
+    // Failing probes for doctor network check
+    return new Response("Service Unavailable", { status: 503 });
+  };
+
+  try {
+    const fakeSleep = async (ms) => {
+      recordedDelays.push(ms);
+    };
+    const r500 = await fetchWithTimeout("https://example.test/mock-500", "application/json", true, 5000, 2, {}, fakeSleep);
+    assert.equal(r500.ok, 500);
+    assert.equal(calls500, 2);
+
+    const r30 = await fetchWithTimeout("https://example.test/mock-retry-after-30", "application/json", true, 5000, 2, {}, fakeSleep);
+    assert.equal(r30.ok, 30);
+    assert.ok(recordedDelays.includes(30000), `Expected 30000ms delay; got ${recordedDelays}`);
+    assert.equal(computeRetryDelayMs({ headers: new Headers({ "retry-after": "60" }) }, 0), 60000);
+
+    failAllProbes = true;
+    const badNetDoctor = await runDoctor({ offline: false, timeoutMs: 2000 });
+    failAllProbes = false;
+    assert.equal(badNetDoctor.localOk, true);
+    assert.equal(badNetDoctor.networkOk, false);
+    assert.equal(badNetDoctor.ok, false);
+
+    // GARUDA layout variants: extra class before article-item, absolute detail URL, subtitle without colon
+    const garudaAlt = parseGarudaHtml(
+      `<div class="card article-item extra">
+        <a href="https://garuda.kemdiktisaintek.go.id/documents/detail/777"><xmp>Uji Klasifikasi NLP</xmp></a>
+        <xmp class="subtitle-article">Vol 3 No 2 (2024)</xmp>
+      </div>`
+    );
+    assert.equal(garudaAlt.length, 1);
+    assert.equal(garudaAlt[0].venue, null);
+    assert.equal(garudaAlt[0].year, 2024);
+    assert.equal(garudaAlt[0].issueInfo, "Vol 3 No 2 (2024)");
+    assert.throws(() => parseGarudaHtml("<html><body>403 Blocked</body></html>"), /GARUDA HTML layout drift detected/);
+
+    // DOAJ year == null rejected when yearFrom is given
+    const doajNullYear = await searchPapers({
+      query: "hoaks",
+      sources: ["doaj"],
+      yearFrom: 2023,
+      limit: 5,
+    });
+    assert.equal(doajNullYear.results.length, 1);
+    assert.equal(doajNullYear.results[0].title, "Valid 2025 Entry");
+
+    // verifyDoi deterministic merge with author union
+    const unionDoi = await verifyDoi("10.1000/union");
+    assert.equal(unionDoi.verificationStatus, "VERIFIED_API");
+    assert.equal(unionDoi.merged.title, "Crossref Authoritative Title");
+    assert.deepEqual(unionDoi.merged.authors, ["Ada Lovelace", "Grace Hopper"]);
+    assert.equal(unionDoi.merged.oaPdfUrl, "https://example.org/union.pdf");
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

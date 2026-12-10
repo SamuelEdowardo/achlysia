@@ -21,14 +21,27 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "1.0.0");
+  assert.equal(init.result.serverInfo.version, "1.0.1");
+  assert.equal(init.result.protocolVersion, "2025-03-26");
   assert.ok(init.result.capabilities.resources);
+
+  const legacyInit = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 100,
+    method: "initialize",
+    params: { protocolVersion: "1999-01-01" },
+  });
+  assert.equal(legacyInit.result.protocolVersion, "2025-03-26");
 
   const notif = await handleJsonRpcMessage({
     jsonrpc: "2.0",
     method: "notifications/initialized",
   });
   assert.equal(notif, null);
+
+  assert.equal(await handleJsonRpcMessage({ jsonrpc: "2.0", method: "ping" }), null);
+  assert.equal(await handleJsonRpcMessage({ jsonrpc: "2.0", method: "tools/list" }), null);
+  assert.equal(await handleJsonRpcMessage({ jsonrpc: "2.0", method: "initialize" }), null);
 
   const batch = await handleJsonRpcPayload([
     { jsonrpc: "2.0", method: "notifications/initialized" },
@@ -124,6 +137,59 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
     },
   });
   assert.equal(wrongTypeCall.error.code, -32602);
+
+  // Empty/no-argument achlysia_doctor defaults to offline: true without hitting network
+  const defaultDoctor = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 36,
+    method: "tools/call",
+    params: { name: "achlysia_doctor" },
+  });
+  assert.equal(defaultDoctor.result.isError, false);
+  const parsedDefaultDoc = JSON.parse(defaultDoctor.result.content[0].text);
+  assert.equal(parsedDefaultDoc.offline, true);
+  assert.equal(parsedDefaultDoc.networkProbes.length, 0);
+
+  const unknownKeyCall = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 37,
+    method: "tools/call",
+    params: { name: "achlysia_search_papers", arguments: { query: "rag", limt: 3 } },
+  });
+  assert.equal(unknownKeyCall.error.code, -32602);
+  assert.match(unknownKeyCall.error.message, /unknown argument 'limt'/);
+
+  const missingArgsCall = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 38,
+    method: "tools/call",
+    params: { name: "achlysia_search_papers" },
+  });
+  assert.equal(missingArgsCall.error.code, -32602);
+
+  const badYearRange = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 39,
+    method: "tools/call",
+    params: { name: "achlysia_search_papers", arguments: { query: "rag", yearFrom: 2026, yearTo: 2022 } },
+  });
+  assert.equal(badYearRange.error.code, -32602);
+
+  const blankDoi = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 40,
+    method: "tools/call",
+    params: { name: "achlysia_fetch_oa_text", arguments: { doi: "   " } },
+  });
+  assert.equal(blankDoi.error.code, -32602);
+
+  const badPages = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 41,
+    method: "tools/call",
+    params: { name: "achlysia_extract_pdf", arguments: { filePath: "paper.pdf", pages: "5-2" } },
+  });
+  assert.equal(badPages.error.code, -32602);
 
   const matchCall = await handleJsonRpcMessage({
     jsonrpc: "2.0",
@@ -227,7 +293,36 @@ test("MCP tools/call executes PDF inspection/extraction and handles errors clean
   assert.equal(fullCl.messages[0].framing, "content-length");
   assert.equal(JSON.parse(fullCl.messages[0].body).meta, "café — OK");
 
+  // Content-Type header before Content-Length (>128 bytes total headers) must frame cleanly
+  const ctPayload = JSON.stringify({ jsonrpc: "2.0", id: 22, method: "ping", tag: "header-order" });
+  const ctFrame = Buffer.from(
+    `Content-Type: application/vscode-jsonrpc; charset=utf-8\r\nX-Padding-Header: ${"x".repeat(90)}\r\nContent-Length: ${Buffer.byteLength(ctPayload, "utf8")}\r\n\r\n${ctPayload}`,
+    "utf8"
+  );
+  const ctDrained = drainStdioMessages(ctFrame);
+  assert.equal(ctDrained.messages.length, 1);
+  assert.equal(ctDrained.messages[0].framing, "content-length");
+  assert.equal(JSON.parse(ctDrained.messages[0].body).id, 22);
+
   const ndRes = drainStdioMessages(Buffer.from('{"jsonrpc":"2.0","id":21,"method":"ping"}\n', "utf8"));
   assert.equal(ndRes.messages.length, 1);
   assert.equal(ndRes.messages[0].framing, "ndjson");
+
+  const extractPureJs = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 42,
+    method: "tools/call",
+    params: {
+      name: "achlysia_extract_pdf",
+      arguments: {
+        filePath: path.resolve("tests/fixtures/sample-10page-paper.pdf"),
+        section: "methods",
+        pureJs: true,
+      },
+    },
+  });
+  assert.equal(extractPureJs.result.isError, false);
+  const parsedPureJs = JSON.parse(extractPureJs.result.content[0].text);
+  assert.equal(parsedPureJs.backend, "pure-js-zlib");
+  assert.equal(parsedPureJs.sectionMatched, "2. METODOLOGI PENELITIAN");
 });

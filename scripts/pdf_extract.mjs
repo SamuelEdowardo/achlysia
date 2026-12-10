@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v1.0.0 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v1.0.1 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v1.0.0
+  console.log(`Achlysia Lens PDF Text Extractor v1.0.1
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
@@ -286,6 +286,7 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
   const chunks = [];
   let i = 0;
   let activeFont = null;
+  let lastTmY = null;
 
   let inTjArray = false;
 
@@ -343,6 +344,24 @@ function extractLiteralsFromTextObject(block, cmapCtx = null) {
       chunks.push("\n");
       i += 2;
     } else if (
+      block.slice(i, i + 2) === "Tm" &&
+      (i === 0 || /\s/.test(block[i - 1])) &&
+      (i + 2 >= block.length || /[\s/<([\])]/.test(block[i + 2]))
+    ) {
+      const coords = block
+        .slice(Math.max(0, i - 64), i)
+        .match(
+          /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*$/
+        );
+      if (coords) {
+        const currY = Number.parseFloat(coords[6]);
+        if (lastTmY !== null && Math.abs(currY - lastTmY) > 3 && chunks.length > 0) {
+          chunks.push("\n");
+        }
+        lastTmY = currY;
+      }
+      i += 2;
+    } else if (
       (block.slice(i, i + 2) === "TD" || block.slice(i, i + 2) === "Td") &&
       (i + 2 >= block.length || /[\s/<([\])]/.test(block[i + 2]))
     ) {
@@ -388,9 +407,18 @@ const SECTION_ALIASES = {
 };
 
 const KNOWN_HEADING_RE =
-  /^(?:##+\s*)?(?:(?:[1-9]\d*(?:\.\d+){0,2}|[IVX]+)\s*\.?\s+)?(Abstract|Abstrak|Introduction|Pendahuluan|Background(?:\s+and\s+Related\s+Work)?|Latar\s+Belakang|Related\s+Work|Literature\s+Review|Tinjauan\s+Pustaka|Kajian\s+Pustaka|Methodology(?:\s+Penelitian)?|Methods|Metode(?:\s+Penelitian)?|Metodologi(?:\s+Penelitian)?|Materials\s+and\s+Methods|Experimental\s+Setup|Experiments|Evaluation|Results(?:\s+and\s+Discussion)?|Findings|Hasil(?:\s+dan\s+Pembahasan)?|Discussion(?:\s+and\s+Conclusions?)?|Pembahasan|Limitations|Conclusions?(?:\s+and\s+Future\s+Work)?|Simpulan(?:\s+dan\s+Saran)?|Kesimpulan(?:\s+dan\s+Saran)?|References|Bibliography|Daftar\s+Pustaka|Appendix)\b(?:\s*[:.\-]\s*|\s*$)/gim;
+  /^[ \t]*(?:##+[ \t]*)?(?:(?:[1-9]\d*(?:\.\d+){0,2}|[IVX]+)[ \t]*\.?[ \t]+)?(Abstract|Abstrak|Introduction|Pendahuluan|Background(?:[ \t]+and[ \t]+Related[ \t]+Work)?|Latar[ \t]+Belakang|Related[ \t]+Work|Literature[ \t]+Review|Tinjauan[ \t]+Pustaka|Kajian[ \t]+Pustaka|Methodology(?:[ \t]+Penelitian)?|Methods|Metode(?:[ \t]+Penelitian)?|Metodologi(?:[ \t]+Penelitian)?|Materials[ \t]+and[ \t]+Methods|Experimental[ \t]+Setup|Experiments|Evaluation|Results(?:[ \t]+and[ \t]+Discussion)?|Findings|Hasil(?:[ \t]+dan[ \t]+Pembahasan)?|Discussion(?:[ \t]+and[ \t]+Conclusions?)?|Pembahasan|Limitations|Conclusions?(?:[ \t]+and[ \t]+Future[ \t]+Work)?|Simpulan(?:[ \t]+dan[ \t]+Saran)?|Kesimpulan(?:[ \t]+dan[ \t]+Saran)?|References|Bibliography|Daftar[ \t]+Pustaka|Appendix)\b(?:[ \t]*[:.\-\u2013\u2014\u2212][ \t]*(?=\S)|[ \t]*[:.\-]?[ \t]*$)/gim;
 
-const MARKDOWN_HEADING_RE = /^##+\s+([^\n]{2,90})$/gm;
+const MARKDOWN_HEADING_RE = /^[ \t]*##+[ \t]+([^\n]{2,90})$/gm;
+
+export function normalizeLayoutText(rawText) {
+  return String(rawText || "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 /**
  * Detect structural paper section boundaries across PDF, HTML, or XML full text.
@@ -408,13 +436,24 @@ export function detectTextSections(rawText) {
       if (linePrefix.trim().length > 0) continue;
       const rawLineEnd = src.indexOf("\n", idx);
       const fullLine = (rawLineEnd === -1 ? src.slice(idx) : src.slice(idx, rawLineEnd))
-        .replace(/^##+\s*/, "")
+        .replace(/^\s*##+\s*/, "")
         .trim();
-      if (!fullLine || fullLine.length > 90) continue;
-      if (!hits.has(idx)) {
-        hits.set(idx, {
-          heading: fullLine,
-          normalized: fullLine.toLowerCase(),
+      if (!fullLine) continue;
+      // For KNOWN_HEADING_RE, use m[0] stripped of separators so inline prose
+      // after "Abstrak−..." never pollutes the section heading label.
+      const heading =
+        re === MARKDOWN_HEADING_RE
+          ? fullLine
+          : m[0]
+              .replace(/^[ \t]*##+[ \t]*/, "")
+              .replace(/[\s:.\-\u2013\u2014\u2212]+$/, "")
+              .trim();
+      if (!heading || heading.length > 90) continue;
+      const lineStart = src.lastIndexOf("\n", idx - 1) + 1;
+      if (!hits.has(lineStart)) {
+        hits.set(lineStart, {
+          heading,
+          normalized: heading.toLowerCase(),
           startChar: idx,
         });
       }
@@ -463,9 +502,10 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 60000) {
       sectionsDetected: headings,
       sectionRequested: sectionQuery,
       sectionMatched: null,
-      totalChars: src.length,
-      truncated: src.length > maxChars,
-      text: src.slice(0, maxChars),
+      sectionWarning: `Requested section "${sectionQuery}" was not found. Available sections: ${headings.length > 0 ? headings.join(", ") : "none detected"}`,
+      totalChars: 0,
+      truncated: false,
+      text: "",
     };
   }
 
@@ -504,6 +544,7 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
     sectionsDetected: sliced.sectionsDetected,
     sectionRequested: sliced.sectionRequested,
     sectionMatched: sliced.sectionMatched,
+    ...(sliced.sectionWarning ? { sectionWarning: sliced.sectionWarning } : {}),
     extractionStatus: readable ? "extracted_ok" : "needs_host_pdf_reader_or_ocr",
     readability,
     totalChars: sliced.totalChars,
@@ -526,7 +567,7 @@ export function sliceStreamDictWindow(raw, startOffset) {
 
 function joinTextObjectsByBaseline(blocks, cmapCtx) {
   let out = "";
-  let prevY = null;
+  let prevLastY = null;
   for (const block of blocks) {
     const text = extractLiteralsFromTextObject(block, cmapCtx);
     const tmMatches = [
@@ -534,11 +575,11 @@ function joinTextObjectsByBaseline(blocks, cmapCtx) {
         /(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm\b/g
       ),
     ];
-    const currY =
-      tmMatches.length > 0 ? Number.parseFloat(tmMatches[tmMatches.length - 1][6]) : null;
+    const firstY = tmMatches.length > 0 ? Number.parseFloat(tmMatches[0][6]) : null;
+    const lastY = tmMatches.length > 0 ? Number.parseFloat(tmMatches[tmMatches.length - 1][6]) : null;
     if (!out) {
       out = text;
-    } else if (prevY !== null && currY !== null && Math.abs(currY - prevY) <= 3) {
+    } else if (prevLastY !== null && firstY !== null && Math.abs(firstY - prevLastY) <= 3) {
       const needsGap =
         out.length > 0 &&
         !/[\s\-(]$/.test(out) &&
@@ -549,7 +590,7 @@ function joinTextObjectsByBaseline(blocks, cmapCtx) {
     } else {
       out += "\n" + text;
     }
-    if (currY !== null) prevY = currY;
+    if (lastY !== null) prevLastY = lastY;
   }
   return out;
 }
@@ -703,7 +744,7 @@ export function extractPdfText(filePath, opts = {}) {
     try {
       const info = inspectPdfBuffer(buf, resolved);
       if (info.isValidPdfHeader && !info.isEncrypted) {
-        const popplerText = tryPopplerPdftotext(resolved, opts).trim();
+        const popplerText = normalizeLayoutText(tryPopplerPdftotext(resolved, opts));
         const out = finalizeExtractedOutput(popplerText, info, "pdftotext", {}, opts);
         if (out.extractionStatus === "extracted_ok") {
           return out;
@@ -729,7 +770,14 @@ if (isDirectRun) {
       const result = extractPdfText(opts.filePath, opts);
       if (opts.format === "text") {
         if (result.extractionStatus === "extracted_ok") {
-          console.log(result.text);
+          if (result.sectionRequested && !result.sectionMatched) {
+            console.error(
+              result.sectionWarning || `Requested section "${result.sectionRequested}" was not found.`
+            );
+            process.exitCode = 2;
+          } else {
+            console.log(result.text);
+          }
         } else {
           console.error(`Extraction status: ${result.extractionStatus} (${result.recommendedAction})`);
           process.exitCode = 2;

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v1.0.0 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
+ * Achlysia MCP Server v1.0.1 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
  * Exposes Achlysia Scout (dynamic skill discovery), Scholar, Lens, and Doctor deterministic
- * tools, Content-Length + NDJSON stdio framing, 16 MCP Resources, and 8 module Prompts.
+ * tools, Content-Length (any header order) + NDJSON stdio framing, 16 MCP Resources, and 8 Prompts.
+ * Stateless lifecycle: `tools/call` works directly without requiring a prior `initialize` handshake.
  */
 
 import fs from "node:fs";
@@ -24,6 +25,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
 const SERVER_INFO = { name: "achlysia-mcp", version: SERVER_VERSION };
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
+const SUPPORTED_PROTOCOL_VERSIONS = ["2025-03-26", "2024-11-05"];
 
 export const TOOLS = [
   {
@@ -66,8 +68,8 @@ export const TOOLS = [
           description: "Optional ISO-2 journal country filter (e.g. 'ID' for Indonesian journals in OpenAlex/DOAJ).",
         },
         limit: { type: "integer", minimum: 1, maximum: 25, description: "Max results per source." },
-        yearFrom: { type: "integer", description: "Minimum publication year." },
-        yearTo: { type: "integer", description: "Maximum publication year." },
+        yearFrom: { type: "integer", minimum: 1800, maximum: 2100, description: "Minimum publication year." },
+        yearTo: { type: "integer", minimum: 1800, maximum: 2100, description: "Maximum publication year." },
         oaOnly: { type: "boolean", description: "Filter Open Access works where supported." },
         brief: { type: "boolean", description: "Omit full abstracts in output to minimize prompt tokens." },
         dedupe: { type: "boolean", description: "Merge cross-source duplicates (default: true)." },
@@ -213,6 +215,10 @@ export const TOOLS = [
           description: "Optional paper section to extract (e.g. 'abstract', 'methods', 'results', 'conclusion').",
         },
         maxChars: { type: "integer", minimum: 500, maximum: 200000, description: "Max characters returned." },
+        pureJs: {
+          type: "boolean",
+          description: "Bypass Poppler pdftotext and use built-in pure-Node zlib extractor (default: false).",
+        },
         format: { type: "string", enum: ["json", "text"], description: "Output format (default: json)." },
       },
       required: ["filePath"],
@@ -263,7 +269,7 @@ export const TOOLS = [
       properties: {
         offline: {
           type: "boolean",
-          description: "Skip live HTTPS reachability probes for instant local check (default: false).",
+          description: "Skip live HTTPS reachability probes for instant local check (default: true).",
         },
         timeoutMs: {
           type: "integer",
@@ -366,6 +372,7 @@ const TOOL_HANDLERS = {
       pages: args.pages,
       section: args.section ? String(args.section) : null,
       maxChars: args.maxChars ?? 60000,
+      pureJs: Boolean(args.pureJs),
     });
     if ((args.format || "json") === "text") {
       return res.extractionStatus === "extracted_ok"
@@ -389,15 +396,17 @@ const TOOL_HANDLERS = {
   },
   async achlysia_doctor(args) {
     const out = await runDoctor({
-      offline: Boolean(args?.offline),
+      offline: args?.offline !== false,
       timeoutMs: args?.timeoutMs,
     });
     return formatPayload(out, args?.format || "json");
   },
 };
 
-function validateToolArguments(toolSpec, args) {
-  if (args === undefined) return { args: {} };
+const TRIMMED_NON_EMPTY_KEYS = new Set(["query", "doi", "pmcid", "arxivId", "filePath", "prompt", "section"]);
+
+function validateToolArguments(toolSpec, rawArgs) {
+  const args = rawArgs === undefined ? {} : rawArgs;
   if (typeof args !== "object" || args === null || Array.isArray(args)) {
     return { error: "Invalid params: arguments must be an object" };
   }
@@ -408,17 +417,24 @@ function validateToolArguments(toolSpec, args) {
     if (
       val === undefined ||
       val === null ||
-      (props[req]?.type === "string" && typeof val === "string" && val.trim() === "")
+      (props[req]?.type === "string" && (typeof val !== "string" || val.trim() === ""))
     ) {
       return { error: `Invalid params: missing required argument '${req}'` };
     }
   }
   for (const [key, val] of Object.entries(args)) {
-    if (val === undefined || val === null) continue;
     const prop = props[key];
-    if (!prop) continue;
-    if (prop.type === "string" && typeof val !== "string") {
-      return { error: `Invalid params: '${key}' must be a string` };
+    if (!prop) {
+      return { error: `Invalid params: unknown argument '${key}'` };
+    }
+    if (val === undefined || val === null) continue;
+    if (prop.type === "string") {
+      if (typeof val !== "string") {
+        return { error: `Invalid params: '${key}' must be a string` };
+      }
+      if (TRIMMED_NON_EMPTY_KEYS.has(key) && val.trim() === "") {
+        return { error: `Invalid params: '${key}' cannot be blank` };
+      }
     }
     if (prop.type === "boolean" && typeof val !== "boolean") {
       return { error: `Invalid params: '${key}' must be a boolean` };
@@ -450,8 +466,27 @@ function validateToolArguments(toolSpec, args) {
       return { error: `Invalid params: '${key}' must be one of: ${prop.enum.join(", ")}` };
     }
   }
-  if (toolSpec.name === "achlysia_fetch_oa_text" && !args.doi && !args.pmcid && !args.arxivId) {
-    return { error: "Invalid params: provide at least one of doi, pmcid, or arxivId" };
+  if (args.yearFrom !== undefined && args.yearTo !== undefined && args.yearFrom > args.yearTo) {
+    return { error: `Invalid params: yearFrom (${args.yearFrom}) cannot exceed yearTo (${args.yearTo})` };
+  }
+  if (toolSpec.name === "achlysia_extract_pdf" && args.pages !== undefined && args.pages !== null) {
+    const pm = String(args.pages).trim().match(/^(\d+)(?:-(\d+))?$/);
+    if (!pm) {
+      return { error: `Invalid params: 'pages' must be N or N-M (got '${args.pages}')` };
+    }
+    const pStart = Number.parseInt(pm[1], 10);
+    const pEnd = Number.parseInt(pm[2] || pm[1], 10);
+    if (pStart < 1 || pEnd < pStart) {
+      return { error: `Invalid params: invalid 'pages' range '${args.pages}'` };
+    }
+  }
+  if (toolSpec.name === "achlysia_fetch_oa_text") {
+    const hasId = [args.doi, args.pmcid, args.arxivId].some(
+      (v) => typeof v === "string" && v.trim() !== ""
+    );
+    if (!hasId) {
+      return { error: "Invalid params: provide at least one non-empty doi, pmcid, or arxivId" };
+    }
   }
   return { args };
 }
@@ -473,21 +508,27 @@ export async function handleJsonRpcMessage(msg) {
     return makeError(msg?.id, -32600, "Invalid Request");
   }
 
-  const isNotification = msg.id === undefined || msg.id === null;
+  const isNotification = !("id" in msg) || msg.id === undefined;
   const { id, method, params = {} } = msg;
 
-  if (method.startsWith("notifications/")) {
+  // Per JSON-RPC 2.0, notifications (messages without an `id`) never receive a response.
+  if (isNotification || method.startsWith("notifications/")) {
     return null;
   }
 
   try {
     switch (method) {
-      case "initialize":
+      case "initialize": {
+        const requestedVersion = params?.protocolVersion;
+        const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requestedVersion)
+          ? requestedVersion
+          : DEFAULT_PROTOCOL_VERSION;
         return makeResponse(id, {
-          protocolVersion: params?.protocolVersion || DEFAULT_PROTOCOL_VERSION,
+          protocolVersion,
           capabilities: { tools: {}, prompts: {}, resources: {} },
           serverInfo: SERVER_INFO,
         });
+      }
       case "ping":
         return makeResponse(id, {});
       case "tools/list":
@@ -578,8 +619,12 @@ export function drainStdioMessages(inputBuffer) {
     if (leadIdx > 0) buf = buf.subarray(leadIdx);
     if (buf.length === 0) break;
 
-    const headPreview = buf.subarray(0, Math.min(buf.length, 128)).toString("latin1");
-    if (/^Content-Length:/i.test(headPreview)) {
+    const firstNl = buf.indexOf(10);
+    const firstLinePreview = buf
+      .subarray(0, firstNl === -1 ? Math.min(buf.length, 512) : firstNl)
+      .toString("latin1")
+      .trim();
+    if (/^[A-Za-z][A-Za-z0-9-]*:\s/.test(firstLinePreview)) {
       const crlfEnd = buf.indexOf("\r\n\r\n");
       const lfEnd = buf.indexOf("\n\n");
       let sepIdx = -1;
@@ -658,7 +703,7 @@ function startStdioServer() {
 
   process.stdin.on("end", () => {
     const leftover = pending.toString("utf8").trim();
-    if (leftover && !/^Content-Length:/i.test(leftover)) {
+    if (leftover && !/^[A-Za-z][A-Za-z0-9-]*:\s/.test(leftover)) {
       pending = Buffer.alloc(0);
       queue = queue.then(() => processFrame({ framing: "ndjson", body: leftover }));
     }

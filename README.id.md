@@ -4,7 +4,7 @@
 
 > 🌐 **Bahasa:** [English](./README.md) | Bahasa Indonesia
 
-Achlysia (`v1.0.0`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
+Achlysia (`v1.0.1`) adalah sistem intelijen riset dan pemikiran kritis **hemat-token, 100% open source (MIT), dan tanpa dependensi eksternal (`zero npm dependencies`)** untuk semua AI agent & klien MCP modern:
 
 1. **Agent Skills (`SKILL.md`):** Arsitektur *token-first* patuh [`agentskills.io`](https://agentskills.io) (`<= 5.000` karakter) dengan *strict lazy-load* dan **Adaptive Output Density** (ringkas/`Brief` secara default, penuh saat diminta).
 2. **Dynamic Skill Discovery (`scripts/skill_router.mjs` — Modul 07: Scout):** Otomatis mencocokkan prompt EN/ID dengan ke-7 modul Achlysia maupun metadata frontmatter `SKILL.md` yang sudah terinstal di host Anda, sehingga AI cukup memuat skill/modul yang paling relevan tanpa memboroskan token konteks.
@@ -13,20 +13,20 @@ Achlysia (`v1.0.0`) adalah sistem intelijen riset dan pemikiran kritis **hemat-t
 
 ---
 
-## Yang Baru di v1.0.0
+## Yang Baru di v1.0.1
 
-- **Keandalan & Filter Scholar:** Menambahkan retry error jaringan/timeout transien di `fetchWithTimeout` dan `fetchPdfBuffer`, filter rentang tahun native DOAJ (`bibjson.year:[from TO to]`) dengan `sort=recent`, penggabungan metadata & peningkatan status *peer-reviewed* deterministik pada `verifyDoi`, serta normalisasi APA 7th (`"Last, First"`, gaya PubMed `"Surname AB"`, partikel marga huruf kecil, dan judul berakhiran `?`/`!`).
-- **Penjaga Injeksi & Presisi Routing Scout:** Menambahkan sanitasi metadata frontmatter & deteksi injeksi (`detectPromptInjectionInMetadata`) beserta peringatan markdown + penurunan peringkat (*down-ranking*), pencocokan kata utuh (*whole-word*), serta perluasan eksklusi tugas rutin UI/CSS EN & ID.
-- **Akurasi Stream & Bagian PDF Lens:** Melewati stream gambar raster `/Subtype /Image` FlateDecode, mengisolasi header dictionary per objek (`sliceStreamDictWindow`), dan mendeteksi heading akademik majemuk EN/ID (`Results and Discussion`, `Background and Related Work`, `Kesimpulan dan Saran`). Default `maxChars` kini `60000` (sebelumnya `30000`) sehingga paper penuh 8+ halaman muat tanpa terpotong.
-- **Peningkatan Server MCP:** Menambahkan tool *read-only* ke-8 `achlysia_doctor` dan validasi argumen JSON-RPC `tools/call` yang ketat.
+- **Keandalan & Presisi Lens (`P0-1`):** Normalisasi indentasi `pdftotext -layout` sebelum deteksi heading, dukungan heading sebaris (*inline*, mis. `Abstrak−...`), larangan fallback diam-diam mengembalikan teks penuh jika section tidak ditemukan (mengembalikan teks kosong + peringatan + exit code `2`), melewati stream gambar `/Subtype /Image`, dan default `maxChars: 60000` (sebelumnya `30000`) sehingga paper penuh 10 halaman muat tanpa terpotong.
+- **Presisi Routing & Keamanan Scout (`P0-3` / `P1-3`):** Perluasan eksklusi PR review, backend debug, dan UI/CSS rutin EN/ID; ambang aktivasi `rawScore >= 4` + tie-breaker spesifisitas; serta perluasan deteksi injeksi pada prompt & frontmatter tanpa menandai komentar HTML biasa.
+- **Server MCP (`P0-4` / `P0-5` / `P1-5`):** Pesan tanpa `id` ditangani senyap sesuai JSON-RPC 2.0; parser stdio mendukung header apa pun sebelum `Content-Length` (`Content-Type`-first aman); `achlysia_doctor` kembali default `offline: true, format: "json"`; validasi `-32602` menolak argumen tak dikenal, argumen hilang, string kosong, `yearFrom > yearTo`, & rentang `pages` tak valid; opsi `pureJs` + negosiasi `protocolVersion`.
+- **Keandalan Scholar, Doctor, GARUDA & APA 7th (`P1-1`–`P1-6`):** Retry HTTP `408`/`500` + hormati `Retry-After` hingga 60 detik, status `localOk`/`networkOk`/`ok` jujur di `doctor`, toleransi selector GARUDA + deteksi error halaman pendek, DOAJ sort sisi klien tahun menurun (API DOAJ menolak `?sort=year:desc` dengan 400), union penulis & cek preprint hasil gabungan di `verifyDoi`, serta output APA 7th bersih (`van der`, `de la`, penulis korporat, tanpa suffix `[VERIFIED_*]`).
 
 ---
 
 ## Tujuh Modul Spesialisasi
 
 1. **Forge:** Brainstorming arsitektur *first-principles*, analisis anggaran realistis, bobot kelayakan dinamis, dan *Decision Gate* (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO`).
-2. **Scholar:** Penelusuran literatur global & Indonesia (**OpenAlex**, **Crossref**, **DOAJ**, **GARUDA Kemdiktisaintek**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**, plus opsional **Google Scholar** via `SERPAPI_API_KEY`), dengan `--country ID`, `--brief`, deduplikasi & verifikasi DOI, *citation chaining*, `fetch` OA (`XML`/`HTML`/`--with-pdf`), serta ekspor BibTeX/RIS/APA.
-3. **Lens:** Pembacaan & perbandingan paper lintas disiplin dengan `--section` (`maxChars: 60000` default untuk teks penuh), rujukan `[Sec/p./Table]`, penanda `[NOT REPORTED IN DOCUMENT]`, dan 6 dimensi *research gap*.
+2. **Scholar:** Penelusuran literatur global & Indonesia (**OpenAlex**, **Crossref**, **DOAJ** dengan sortir tahun menurun di sisi klien untuk `recent`, **GARUDA Kemdiktisaintek**, **arXiv**, **Europe PMC**, **PubMed**, **Semantic Scholar**, **bioRxiv/medRxiv**, plus opsional **Google Scholar** via `SERPAPI_API_KEY`), dengan `--country ID`, `--brief`, deduplikasi & verifikasi DOI, *citation chaining*, `fetch` OA (`XML`/`HTML`/`--with-pdf`), serta ekspor BibTeX/RIS/APA.
+3. **Lens:** Pembacaan & perbandingan paper lintas disiplin dengan `--section` (`maxChars: 60000` default untuk teks penuh — gunakan `--section`/`--brief` untuk batch 3+ paper; PDF 2 kolom penuh memerlukan Poppler `pdftotext`), rujukan `[Sec/p./Table]`, penanda `[NOT REPORTED IN DOCUMENT]`, dan 6 dimensi *research gap*.
 4. **Argus:** Evaluasi pemikiran kritis dengan *Steelmanning*, pemisahan fakta vs asumsi, audit bias, *Pre-Mortem* 12 bulan, dan *Confidence Calibration* (`HIGH` / `MEDIUM` / `LOW`).
 5. **Enchant:** Audit diagnostik 5 sumbu dan penyempurnaan struktur draf/proposal tanpa mengarang bukti (`[NEEDS SOURCE / DATA]`).
 6. **Paraphrasing:** Parafrasa akademik berbasis transformasi sintaks (*anti-patchwriting*), kunci istilah teknis/kualifier/sitasi, dan naturalisasi (*anti-AI-tell*).

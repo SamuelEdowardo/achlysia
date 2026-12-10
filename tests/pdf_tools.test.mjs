@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import {
   detectTextSections,
+  extractPdfText,
   extractPdfTextFromBuffer,
+  normalizeLayoutText,
   parseExtractArgs,
   parseToUnicodeCmap,
   scoreTextReadability,
   sliceTextBySection,
 } from "../scripts/pdf_extract.mjs";
-import { inspectPdfBuffer } from "../scripts/pdf_inspect.mjs";
+import { inspectPdf, inspectPdfBuffer } from "../scripts/pdf_inspect.mjs";
 
 test("inspectPdfBuffer detects valid, encrypted, and invalid PDF headers", () => {
   const validBuf = Buffer.from(
@@ -245,4 +249,49 @@ test("extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly", (
 
   const score = scoreTextReadability("\x01\x02\x03\x04\x05\x06");
   assert.equal(score.meaningfulChars, 0);
+});
+
+test("10-page binary PDF fixture supports default/pureJs section slicing, inline Abstrak heading, layout normalization, and empty missing sections", () => {
+  const fixturePath = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "fixtures",
+    "sample-10page-paper.pdf"
+  );
+  const inspected = inspectPdf(fixturePath);
+  assert.equal(inspected.estimatedPages, 10);
+
+  const absRes = extractPdfText(fixturePath, { section: "abstract" });
+  assert.equal(absRes.extractionStatus, "extracted_ok");
+  assert.equal(absRes.sectionMatched, "Abstrak");
+  assert.match(absRes.text, /Clinically Isolated Syndrome/);
+
+  const methodsRes = extractPdfText(fixturePath, { section: "methods" });
+  assert.equal(methodsRes.extractionStatus, "extracted_ok");
+  assert.equal(methodsRes.sectionMatched, "2. METODOLOGI PENELITIAN");
+  assert.match(methodsRes.text, /Random Forest Classifier/);
+  assert.doesNotMatch(methodsRes.text, /Multiple Sclerosis adalah penyakit autoimun/);
+
+  for (const reqSec of ["2. METODOLOGI PENELITIAN", "3. HASIL DAN PEMBAHASAN", "4. KESIMPULAN"]) {
+    assert.ok(methodsRes.sectionsDetected.includes(reqSec), `Missing section ${reqSec}`);
+  }
+
+  const missingRes = extractPdfText(fixturePath, { section: "doesnotexist" });
+  assert.equal(missingRes.sectionMatched, null);
+  assert.equal(missingRes.totalChars, 0);
+  assert.equal(missingRes.text, "");
+  assert.match(missingRes.sectionWarning, /was not found/);
+
+  // Simulated pdftotext -layout indented output must still detect headings after normalizeLayoutText
+  const layoutRaw = [
+    "                                           Penerapan Machine Learning",
+    "   Abstrak\u2212Penelitian ini menguji metode Random Forest.",
+    "                                                       1. PENDAHULUAN",
+    "   Paragraf pendahuluan.",
+    "                                               2. METODOLOGI PENELITIAN",
+    "   Dataset terdiri dari 273 sampel pasien.",
+  ].join("\n");
+  const normalized = normalizeLayoutText(layoutRaw);
+  const layoutSlice = sliceTextBySection(normalized, "methods");
+  assert.equal(layoutSlice.sectionMatched, "2. METODOLOGI PENELITIAN");
+  assert.match(layoutSlice.text, /273 sampel pasien/);
 });

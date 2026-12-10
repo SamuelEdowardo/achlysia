@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v1.0.0 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v1.0.1 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
  * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
@@ -15,15 +15,15 @@ import { extractPdfTextFromBuffer, sliceTextBySection } from "./pdf_extract.mjs"
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_TIMEOUT_MS = 15000;
 const MAX_OA_PDF_BYTES = 15 * 1024 * 1024;
-const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/1.0.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/1.0.1 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v1.0.0 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v1.0.1 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -237,11 +237,17 @@ function logRetryAttempt(attempt, maxRetries, reason, url, delayMs) {
   );
 }
 
-function computeRetryDelayMs(res, attempt) {
+export function computeRetryDelayMs(res, attempt) {
   const rawAfter = res?.headers?.get?.("retry-after");
-  const parsedSec = rawAfter ? Number.parseFloat(rawAfter) : Number.NaN;
-  if (Number.isFinite(parsedSec) && parsedSec >= 0) {
-    return Math.min(3000, Math.round(parsedSec * 1000));
+  if (rawAfter !== undefined && rawAfter !== null && String(rawAfter).trim() !== "") {
+    const parsedSec = Number.parseFloat(rawAfter);
+    if (Number.isFinite(parsedSec) && parsedSec >= 0) {
+      return Math.min(60000, Math.round(parsedSec * 1000));
+    }
+    const dateMs = Date.parse(rawAfter);
+    if (Number.isFinite(dateMs)) {
+      return Math.min(60000, Math.max(0, dateMs - Date.now()));
+    }
   }
   const jitter = Math.floor(Math.random() * 150);
   return Math.min(2500, 350 * 2 ** attempt + jitter);
@@ -251,7 +257,7 @@ function isRetryableNetworkError(err) {
   if (!err) return false;
   if (err.name === "AbortError") return true;
   const haystack = `${err.message || ""} ${err.cause?.code || ""} ${err.cause?.message || ""}`;
-  return /429|502|503|504|fetch failed|timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|EPIPE|UND_ERR_/i.test(
+  return /408|429|500|502|503|504|fetch failed|timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|EPIPE|UND_ERR_/i.test(
     haystack
   );
 }
@@ -262,7 +268,8 @@ export async function fetchWithTimeout(
   asJson,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxRetries = 2,
-  extraHeaders = {}
+  extraHeaders = {},
+  sleepFn = sleep
 ) {
   let lastError;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -281,7 +288,7 @@ export async function fetchWithTimeout(
         const delayMs = computeRetryDelayMs(res, attempt);
         clearTimeout(timer);
         logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
-        await sleep(delayMs);
+        await sleepFn(delayMs);
         continue;
       }
       if (!res.ok) {
@@ -293,7 +300,7 @@ export async function fetchWithTimeout(
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
         const delayMs = computeRetryDelayMs(null, attempt);
         logRetryAttempt(attempt, maxRetries, err?.name === "AbortError" ? "timeout" : "network", url, delayMs);
-        await sleep(delayMs);
+        await sleepFn(delayMs);
         continue;
       }
       throw err;
@@ -881,8 +888,14 @@ export function mapDoajArticle(entry) {
   };
 }
 
+export function escapeLuceneQuery(raw) {
+  return String(raw || "")
+    .trim()
+    .replace(/([+\-!(){}[\]^"~*?:\\/]|&&|\|\|)/g, "\\$1");
+}
+
 async function searchDoaj(opts) {
-  let doajQuery = opts.query.trim();
+  let doajQuery = escapeLuceneQuery(opts.query);
   if (opts.country) {
     doajQuery = `(${doajQuery}) AND bibjson.journal.country:${opts.country.toUpperCase()}`;
   }
@@ -894,32 +907,40 @@ async function searchDoaj(opts) {
   const url = `https://doaj.org/api/search/articles/${encodeURIComponent(doajQuery)}?pageSize=${Math.min(25, opts.limit * 2)}`;
   const data = await fetchJson(url, opts.timeoutMs);
   const mapped = (data.results || []).map(mapDoajArticle);
+  const hasYearFilter = Boolean(opts.yearFrom || opts.yearTo);
   const filtered = mapped.filter((item) => {
-    if (opts.yearFrom && item.year && item.year < opts.yearFrom) return false;
-    if (opts.yearTo && item.year && item.year > opts.yearTo) return false;
+    if (hasYearFilter && !item.year) return false;
+    if (opts.yearFrom && item.year < opts.yearFrom) return false;
+    if (opts.yearTo && item.year > opts.yearTo) return false;
     return true;
   });
-  if (opts.sort === "recent" || opts.yearFrom || opts.yearTo) {
+  // Client-side sort by publication year descending (DOAJ search API rejects ?sort=year:desc with HTTP 400)
+  if (opts.sort === "recent" || hasYearFilter) {
     filtered.sort((a, b) => (b.year || 0) - (a.year || 0));
   }
   return filtered.slice(0, opts.limit);
 }
+
+const GARUDA_DATE_ONLY_RE =
+  /^(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agustus|sep(?:tember)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)(?:\s*[-–/]\s*[A-Za-z]+)?(?:\s+\d{4})?$/i;
 
 /**
  * Parse official Indonesian GARUDA portal HTML search cards (garuda.kemdiktisaintek.go.id).
  */
 export function parseGarudaHtml(html, opts = {}) {
   const raw = String(html || "");
-  const chunks = raw.split(/<div\s+class=["']article-item["'][^>]*>/i).slice(1);
-  if (chunks.length === 0 && raw.length > 5000 && !/\b0\s+documents?\b/i.test(raw)) {
+  const chunks = raw.split(/<div\b[^>]*\bclass=["'][^"']*\barticle-item\b[^"']*["'][^>]*>/i).slice(1);
+  if (chunks.length === 0 && !/\b0\s+documents?\b/i.test(raw)) {
     throw new Error(
-      `GARUDA HTML layout drift detected (0 .article-item cards in ${raw.length}-char response). Search manually: https://garuda.kemdiktisaintek.go.id/documents?q=${encodeURIComponent(opts.query || "")}`
+      `GARUDA HTML layout drift detected (or error response: 0 .article-item cards in ${raw.length}-char response). Search manually: https://garuda.kemdiktisaintek.go.id/documents?q=${encodeURIComponent(opts.query || "")}`
     );
   }
   const results = [];
 
   for (const card of chunks) {
-    const detailMatch = card.match(/<a[^>]*href=["']\/documents\/detail\/(\d+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    const detailMatch = card.match(
+      /<a[^>]*href=["'](?:https?:\/\/[^"']*?)?\/documents\/detail\/(\d+)["'][^>]*>([\s\S]*?)<\/a>/i
+    );
     if (!detailMatch) continue;
     const detailId = detailMatch[1];
     const title = decodeXmlEntities(detailMatch[2].replace(/<\/?xmp[^>]*>/gi, " ").replace(/<[^>]+>/g, " "));
@@ -929,12 +950,24 @@ export function parseGarudaHtml(html, opts = {}) {
       .map((m) => decodeXmlEntities(m[1].replace(/<\/?xmp[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")))
       .filter(Boolean);
 
+    const journalMatch = card.match(
+      /<a[^>]*class=["'][^"']*\b(?:title-journal|journal-title)\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
+    );
+    const structuredVenue = journalMatch
+      ? decodeXmlEntities(journalMatch[1].replace(/<\/?xmp[^>]*>/gi, " ").replace(/<[^>]+>/g, " "))
+      : null;
+
     const subtitleMatch = card.match(/<xmp[^>]*class=["']subtitle-article["'][^>]*>([\s\S]*?)<\/xmp>/i);
     const subtitleRaw = subtitleMatch ? decodeXmlEntities(subtitleMatch[1]) : "";
-    const yearMatch = subtitleRaw.match(/\((\d{4})\)\s*:\s*(.*)$/) || subtitleRaw.match(/\b(19\d{2}|20\d{2})\b/);
-    const year = yearMatch ? Number.parseInt(yearMatch[1], 10) : null;
-    const venue = yearMatch && yearMatch[2] ? yearMatch[2].trim() || null : subtitleRaw || null;
+    const colonMatch = subtitleRaw.match(/\((\d{4})\)\s*:\s*(.*)$/);
+    const anyYearMatch = colonMatch || subtitleRaw.match(/\b(19\d{2}|20\d{2})\b/);
+    const year = anyYearMatch ? Number.parseInt(anyYearMatch[1], 10) : null;
+    const afterColon = colonMatch?.[2]?.trim() || "";
+    const parsedColonVenue = afterColon && !GARUDA_DATE_ONLY_RE.test(afterColon) ? afterColon : null;
+    const venue = structuredVenue || parsedColonVenue || null;
+    const issueInfo = subtitleRaw || null;
 
+    if ((opts.yearFrom || opts.yearTo) && !year) continue;
     if (opts.yearFrom && year && year < opts.yearFrom) continue;
     if (opts.yearTo && year && year > opts.yearTo) continue;
 
@@ -958,6 +991,7 @@ export function parseGarudaHtml(html, opts = {}) {
       year: Number.isFinite(year) ? year : null,
       type: "journal-article",
       venue,
+      ...(issueInfo ? { issueInfo } : {}),
       country: "ID",
       doi,
       url: doi ? `https://doi.org/${doi}` : detailUrl,
@@ -1055,9 +1089,26 @@ function pickBetterVenue(a, b) {
   return a.length >= b.length ? a : b;
 }
 
+function mergeAuthorsUnion(listA = [], listB = []) {
+  const merged = [];
+  const seen = new Set();
+  for (const rawName of [...(listA || []), ...(listB || [])]) {
+    const clean = String(rawName || "").trim();
+    if (!clean) continue;
+    const normKey = clean.toLowerCase().replace(/\./g, "").replace(/\s+/g, " ");
+    if (!seen.has(normKey)) {
+      seen.add(normKey);
+      merged.push(clean);
+    }
+  }
+  return merged;
+}
+
 /**
- * Deduplicate records across sources by DOI (or normalized title + year),
- * merging missing metadata fields such as OA PDF URLs, PMIDs, and abstracts.
+ * Deduplicate records across sources by DOI (or normalized title + year).
+ * Authoritative merge rule: Crossref-first inputs retain journal title/type/venue while
+ * OpenAlex/PubMed/arXiv enrich missing OA PDF URLs, PMIDs/PMCIDs, and longer abstracts,
+ * with author lists combined as a deduplicated union.
  */
 export function deduplicateResults(items) {
   const byKey = new Map();
@@ -1074,6 +1125,7 @@ export function deduplicateResults(items) {
     if (!existing) {
       const cloned = {
         ...item,
+        authors: mergeAuthorsUnion(item.authors, []),
         sources: [...new Set(item.sources || (item.source ? [item.source] : []))],
       };
       byKey.set(key, cloned);
@@ -1086,10 +1138,7 @@ export function deduplicateResults(items) {
       ...(item.sources || (item.source ? [item.source] : [])),
     ]);
     existing.sources = [...mergedSources];
-    existing.authors =
-      (item.authors?.length || 0) > (existing.authors?.length || 0)
-        ? item.authors
-        : existing.authors;
+    existing.authors = mergeAuthorsUnion(existing.authors, item.authors);
     existing.venue = pickBetterVenue(existing.venue, item.venue);
     existing.year = existing.year || item.year;
     existing.doi = existing.doi || item.doi;
@@ -1109,7 +1158,8 @@ export function deduplicateResults(items) {
     }
     if (
       existing.verificationStatus === "VERIFIED_PREPRINT" &&
-      item.verificationStatus === "VERIFIED_API"
+      item.verificationStatus === "VERIFIED_API" &&
+      !isPreprintVenueOrType(existing.type || item.type, existing.venue, "")
     ) {
       existing.verificationStatus = "VERIFIED_API";
     }
@@ -1146,17 +1196,20 @@ export async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
 
   const verified = Boolean(checks.crossref || checks.openalex);
   const isRetracted = Boolean(checks.crossref?.isRetracted || checks.openalex?.isRetracted);
-  const hasPeerReviewed = Boolean(
-    checks.crossref?.verificationStatus === "VERIFIED_API" ||
-      checks.openalex?.verificationStatus === "VERIFIED_API"
-  );
-  const verificationStatus = !verified
-    ? "UNVERIFIED"
-    : hasPeerReviewed
-      ? "VERIFIED_API"
-      : "VERIFIED_PREPRINT";
+  // Deterministic merge order: Crossref (authoritative publisher/title/venue) enriched by OpenAlex.
   const mergeCandidates = [checks.crossref, checks.openalex].filter(Boolean);
   const mergedBase = mergeCandidates.length > 0 ? deduplicateResults(mergeCandidates)[0] : null;
+  if (mergedBase && checks.crossref?.title) {
+    mergedBase.title = checks.crossref.title;
+  }
+  const mergedIsPreprint = mergedBase
+    ? isPreprintVenueOrType(mergedBase.type, mergedBase.venue, "")
+    : false;
+  const verificationStatus = !verified
+    ? "UNVERIFIED"
+    : mergedIsPreprint
+      ? "VERIFIED_PREPRINT"
+      : "VERIFIED_API";
   const merged = mergedBase ? { ...mergedBase, isRetracted, verificationStatus } : null;
 
   return {
@@ -1303,6 +1356,7 @@ function buildOaTextResponse({ doi, pmcid, arxivId, title, oaPdfUrl, scope, rawT
     sectionsDetected: sliced.sectionsDetected,
     sectionRequested: sliced.sectionRequested,
     sectionMatched: sliced.sectionMatched,
+    ...(sliced.sectionWarning ? { sectionWarning: sliced.sectionWarning } : {}),
     totalChars: sliced.totalChars,
     truncated: sliced.truncated,
     text: sliced.text,
@@ -1556,6 +1610,25 @@ export function toRis(items) {
     .join("\n\n");
 }
 
+const APA_PARTICLES = new Set([
+  "van", "von", "de", "del", "der", "den", "ten", "ter",
+  "la", "le", "los", "las", "di", "da", "dos", "das",
+  "bin", "binti", "ibn", "al",
+]);
+
+function isApaParticle(tok) {
+  const clean = String(tok || "").replace(/,+$/, "").toLowerCase();
+  return APA_PARTICLES.has(clean) || /^al-/.test(clean);
+}
+
+function isCorporateAuthor(name) {
+  const tokens = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (tokens.length < 2) return false;
+  return /\b(organization|organisation|university|universitas|institute|institut|association|ministry|kementerian|commission|foundation|consortium|committee|council|society|department|agency|center|centre|group|collaborat|WHO|IEEE|ACM|UNESCO)\b/i.test(
+    name
+  );
+}
+
 function formatInitialTokens(givenTokens) {
   const out = [];
   for (const rawTok of givenTokens) {
@@ -1576,10 +1649,20 @@ function formatApaAuthor(name) {
   if (!cleaned) return "Unknown";
   if (cleaned.includes(",")) {
     const [rawSurname, ...restParts] = cleaned.split(",");
-    const surname = rawSurname.trim();
-    const givenTokens = restParts.join(" ").trim().split(/\s+/).filter(Boolean);
-    if (givenTokens.length === 0) return surname || "Unknown";
-    return `${surname}, ${formatInitialTokens(givenTokens)}`;
+    let surname = rawSurname.trim();
+    const restTokens = restParts.join(" ").trim().split(/\s+/).filter(Boolean);
+    const trailingParticles = [];
+    while (restTokens.length > 1 && isApaParticle(restTokens[restTokens.length - 1])) {
+      trailingParticles.unshift(restTokens.pop());
+    }
+    if (trailingParticles.length > 0) {
+      surname = `${trailingParticles.join(" ")} ${surname}`;
+    }
+    if (restTokens.length === 0) return surname || "Unknown";
+    return `${surname}, ${formatInitialTokens(restTokens)}`;
+  }
+  if (isCorporateAuthor(cleaned)) {
+    return cleaned;
   }
   const tokens = cleaned.split(/\s+/).filter(Boolean);
   if (tokens.length <= 1) return tokens[0] || "Unknown";
@@ -1587,10 +1670,10 @@ function formatApaAuthor(name) {
     const surname = tokens.slice(0, -1).join(" ");
     return `${surname}, ${formatInitialTokens([tokens[tokens.length - 1]])}`;
   }
-  const hasParticle =
-    tokens.length >= 3 &&
-    /^(?:van|von|de|del|der|la|di|al-)$/.test(tokens[tokens.length - 2]);
-  const surnameStart = hasParticle ? tokens.length - 2 : tokens.length - 1;
+  let surnameStart = tokens.length - 1;
+  while (surnameStart >= 2 && isApaParticle(tokens[surnameStart - 1])) {
+    surnameStart--;
+  }
   const surname = tokens.slice(surnameStart).join(" ");
   const initials = formatInitialTokens(tokens.slice(0, surnameStart));
   return initials ? `${surname}, ${initials}` : surname;
@@ -1616,7 +1699,7 @@ export function toApa(items) {
       const punctuatedTitle = /[.?!]$/.test(rawTitle) ? rawTitle : `${rawTitle}.`;
       const venueStr = item.venue ? ` *${item.venue.replace(/\.$/, "")}*.` : "";
       const locStr = item.doi ? ` https://doi.org/${item.doi}` : item.url ? ` ${item.url}` : "";
-      return `${authorsStr} (${yearStr}). ${punctuatedTitle}${venueStr}${locStr} [${item.verificationStatus}]`;
+      return `${authorsStr} (${yearStr}). ${punctuatedTitle}${venueStr}${locStr}`;
     })
     .join("\n\n");
 }
@@ -1656,6 +1739,7 @@ export function toMarkdown(payload) {
   if ("checks" in payload && "ok" in payload) {
     const lines = [
       `### Achlysia Doctor (${payload.ok ? "HEALTHY" : "ISSUES DETECTED"})`,
+      `- **Local Prerequisites:** ${payload.localOk ? "OK" : "FAILED"} | **Network Reachability:** ${payload.offline ? "Skipped (offline)" : payload.networkOk ? "OK" : "FAILED"}`,
       `- **Node.js:** ${payload.node.version} (${payload.node.ok ? "OK" : "Requires >= 18"})`,
       `- **Poppler pdftotext:** ${payload.pdftotext.installed ? payload.pdftotext.detail : "Not installed (pure-Node zlib fallback active)"}`,
       `- **MCP Example Config:** ${payload.mcpConfig.ok ? "Valid JSON" : payload.mcpConfig.detail}`,
@@ -1811,7 +1895,7 @@ export async function searchPapers(rawOpts) {
  */
 export async function runDoctor(rawOpts = {}) {
   const offline = Boolean(rawOpts.offline);
-  const timeoutMs = Math.max(1000, Math.min(15000, Number(rawOpts.timeoutMs) || 5000));
+  const timeoutMs = Math.max(1000, Math.min(15000, Number(rawOpts.timeoutMs) || 8000));
   const majorNode = Number.parseInt(process.versions.node.split(".")[0], 10);
   const nodeOk = Number.isFinite(majorNode) && majorNode >= 18;
 
@@ -1884,8 +1968,12 @@ export async function runDoctor(rawOpts = {}) {
     node: nodeOk,
     mcpConfig: mcpConfig.ok,
   };
+  const localOk = nodeOk && skillExists && mcpConfig.ok;
+  const networkOk = offline ? true : networkProbes.some((p) => p.ok);
   return {
-    ok: nodeOk && skillExists && mcpConfig.ok,
+    ok: localOk && networkOk,
+    localOk,
+    networkOk,
     offline,
     node: { ok: nodeOk, version: process.version },
     pdftotext,

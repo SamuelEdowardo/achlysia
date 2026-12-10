@@ -55,6 +55,15 @@ test("Portable adapters contain zero broken relative links and stay within size 
     compactChars <= 3500,
     `SYSTEM_PROMPT_COMPACT.md (${compactChars} chars) exceeds 3,500-char v1.0 limit`
   );
+
+  const sysBytes = Buffer.byteLength(
+    fs.readFileSync(path.join(ROOT, "adapters", "SYSTEM_PROMPT.md"), "utf8"),
+    "utf8"
+  );
+  assert.ok(
+    sysBytes <= 25000,
+    `SYSTEM_PROMPT.md (${sysBytes} bytes) exceeds 25KB cap (embeds all 7 modules and disables lazy-load)`
+  );
 });
 
 test("All adapters include all 7 modules and mcp_config.example.json is valid", () => {
