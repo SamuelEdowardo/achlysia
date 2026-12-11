@@ -1,0 +1,103 @@
+{
+  "id": "C02",
+  "cloneCommand": "git clone --depth 1 --branch v1.0.5 https://github.com/SamuelEdowardo/achlysia \"C:\\Users\\samue\\.gemini\\antigravity\\brain\\e2176b11-2d92-4ae8-a926-1322b7bec140\\scratch\\achlysia-bench-clone\"",
+  "cloneExitCode": 0,
+  "cloneDurationMs": 1929,
+  "cloneHead": "265c6e77f1d087ce1939ebef8ff5d39790fa095b",
+  "npmTestCommand": "npm test",
+  "exitCode": 0,
+  "durationMs": 6233,
+  "testsTotal": 44,
+  "testsPass": 44,
+  "testsFail": 0,
+  "stdoutTail": "✔ v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s retry wait cap, fixed source order, DOAJ oaPdfUrl strictness, APA Indonesian org & hyphen initials (36.6415ms)\n✔ v1.0.5 Scholar fixes: default crossref/doaj fallback on OpenAlex 429 Retry-After 60s, fetchOaText non-PDF retry cap, and APA Dewan Perwakilan Rakyat (20.7841ms)\n✔ parseRouterArgs parses match and list options cleanly (21.4137ms)\n✔ matchPromptToSkills routes EN/ID prompts to minimal module, declines routine debug, and attaches playbook (111.2016ms)\n✔ scanHostSkills reads only YAML frontmatter of external SKILL.md files and matches them safely (142.4136ms)\n✔ matchPromptToSkills passes all cases in evals/trigger-and-integrity-evals.json (51.478ms)\n✔ Scout v1.0.1 enforces rawScore>=4 threshold, PR/backend debug exclusions, paraphrase tie-break, and broad injection guard (8.9696ms)\n✔ Scout v1.0.2 tiered gate fixes 11 short-prompt FNs, preserves 7 routine exclusions, blocks dominant routine bypass, enforces phrase boundaries & catches ID/zero-width injections (47.6054ms)\n✔ Scout v1.0.3 fixes cari jurnal/paper/artikel discovery, summarization routing, and >2048B frontmatter injection scanning (52.4658ms)\n✔ Scout v1.0.4 catches persona/DAN, Base64, spaced tokens, exempts academic framing, rejects routine CSS, and warns on unclosed/huge frontmatter (39.3826ms)\n✔ Scout v1.0.5 blocks comma/dan/base64/spaced-sh injections, preserves academic exemption, and routes Argus critique (92.2411ms)\n✔ SKILL.md complies with agentskills.io frontmatter limits (55.016ms)\n✔ v1.0 token-budget guardrails keep SKILL.md and modules lean (45.7289ms)\n✔ All relative markdown links in SKILL.md and references resolve on disk (110.113ms)\n✔ Core skill and modules remain tool-agnostic without Antigravity-only tool names (20.5711ms)\n✔ evals/trigger-and-integrity-evals.json is valid and complete (4.718ms)\nℹ tests 44\nℹ suites 0\nℹ pass 44\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 2757.2132\n",
+  "stderrTail": "",
+  "byteComparison": {
+    "identicalCount": 39,
+    "identical": [
+      ".gitattributes",
+      ".github/workflows/ci.yml",
+      ".gitignore",
+      "LICENSE",
+      "SKILL.md",
+      "adapters/.cursor/rules/achlysia.mdc",
+      "adapters/AGENTS.md",
+      "adapters/CLAUDE.md",
+      "adapters/SYSTEM_PROMPT.md",
+      "adapters/SYSTEM_PROMPT_COMPACT.md",
+      "examples/argus-critique-example.md",
+      "examples/forge-feasibility-example.md",
+      "examples/mcp_config.example.json",
+      "examples/scholar-lens-workflow-example.md",
+      "package.json",
+      "references/budget-and-scoring.md",
+      "references/modules/argus.md",
+      "references/modules/enchant.md",
+      "references/modules/forge.md",
+      "references/modules/lens.md",
+      "references/modules/paraphrasing.md",
+      "references/modules/scholar.md",
+      "references/modules/scout.md",
+      "references/reasoning-frameworks.md",
+      "references/source-verification.md",
+      "references/writing-standards.md",
+      "scripts/build_adapters.mjs",
+      "scripts/mcp_server.mjs",
+      "scripts/pdf_extract.mjs",
+      "scripts/pdf_inspect.mjs",
+      "scripts/scholarly_search.mjs",
+      "scripts/skill_router.mjs",
+      "tests/adapters.test.mjs",
+      "tests/fixtures/sample-10page-paper.pdf",
+      "tests/mcp_server.test.mjs",
+      "tests/pdf_tools.test.mjs",
+      "tests/scholarly_search.test.mjs",
+      "tests/skill_router.test.mjs",
+      "tests/spec-validation.test.mjs"
+    ],
+    "differing": [
+      {
+        "file": "README.id.md",
+        "cloneSha256": "641b0ad79ff389caef1ffbc0ea22a235afd017e7e2f3d1c1ff813989d03ac738",
+        "workingSha256": "7f5bb54862c312446a8b4f78abc94580409c1e6d6107ca5fc38d88416f35fffe",
+        "cloneBytes": 10692,
+        "workingBytes": 13470,
+        "lfNormalizedEqual": false
+      },
+      {
+        "file": "README.md",
+        "cloneSha256": "b65d9fe97c1a5da8a3baae8821c5e9b5655f53cc382f605ce43b31e04b94f7f7",
+        "workingSha256": "4d1d9a96cd3cc4c86317aac130bf7ab5da3f63ae400803bd0c046563096205f4",
+        "cloneBytes": 10492,
+        "workingBytes": 13193,
+        "lfNormalizedEqual": false
+      },
+      {
+        "file": "evals/trigger-and-integrity-evals.json",
+        "cloneSha256": "d50c0bb6614c63398a8032bd95ba581827e70b5ae900d84c9707154f9566085b",
+        "workingSha256": "39060a4a6ffeb6db46832511730edfa9d805a0d2dda131623fef0f3099c74561",
+        "cloneBytes": 6351,
+        "workingBytes": 6498,
+        "lfNormalizedEqual": true
+      },
+      {
+        "file": "examples/enchant-paraphrasing-example.md",
+        "cloneSha256": "4f349a0417cf39e53ef352fdfefca4327ae26442e7a1271bffaf6692c536a796",
+        "workingSha256": "7b379d09d4f5639aa4b12f4366b27b4e94e3e406346dc7963f609bd50b5ed583",
+        "cloneBytes": 3028,
+        "workingBytes": 3070,
+        "lfNormalizedEqual": true
+      }
+    ],
+    "onlyInClone": [],
+    "onlyInWorkingCopy": [
+      "benchmark/achlysia-benchmark-prompt.md",
+      "benchmark/v1.0.5/REPORT.md",
+      "benchmark/v1.0.5/raw/strand-a-scout-scholar.json",
+      "benchmark/v1.0.5/raw/strand-b-lens-mcp.json",
+      "benchmark/v1.0.5/raw/strand-c-repro-token.json",
+      "benchmark/v1.0.5/run-benchmark.sh"
+    ]
+  },
+  "nodeTestDurationMs": 2757.2132
+}

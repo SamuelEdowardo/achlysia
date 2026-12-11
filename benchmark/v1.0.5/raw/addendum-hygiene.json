@@ -1,0 +1,32 @@
+[
+  {
+    "id": "head",
+    "command": "git rev-parse HEAD",
+    "exitCode": 0,
+    "stdout": "865b46dd7ada68a60ea5a2a078542949b2b52821"
+  },
+  {
+    "id": "tag_commit",
+    "command": "git rev-parse v1.0.5^{commit}",
+    "exitCode": 0,
+    "stdout": "265c6e77f1d087ce1939ebef8ff5d39790fa095b"
+  },
+  {
+    "id": "describe_exact",
+    "command": "git describe --tags --exact-match HEAD",
+    "exitCode": 128,
+    "stdout": "git : fatal: no tag exactly matches '865b46dd7ada68a60ea5a2a078542949b2b52821'\r\nAt line:7 char:6\r\n+ $d = git describe --tags --exact-match HEAD 2>&1 | Out-String; $dc =  ...\r\n+      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (fatal: no tag e...542949b2b52821':String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError"
+  },
+  {
+    "id": "diff_all",
+    "command": "git diff --stat v1.0.5 HEAD",
+    "exitCode": 0,
+    "stdout": " README.id.md                                     |  22 +\r\n README.md                                        |  22 +\r\n benchmark/achlysia-benchmark-prompt.md           | 117 ++++\r\n benchmark/v1.0.5/REPORT.md                       |  99 +++\r\n benchmark/v1.0.5/raw/strand-a-scout-scholar.json | 763 +++++++++++++++++++++++\r\n benchmark/v1.0.5/raw/strand-b-lens-mcp.json      | 668 ++++++++++++++++++++\r\n benchmark/v1.0.5/raw/strand-c-repro-token.json   |  84 +++\r\n benchmark/v1.0.5/run-benchmark.sh                |  35 ++\r\n 8 files changed, 1810 insertions(+)"
+  },
+  {
+    "id": "diff_code",
+    "command": "git diff --stat v1.0.5 HEAD -- scripts tests adapters references SKILL.md package.json .github evals examples",
+    "exitCode": 0,
+    "stdout": ""
+  }
+]
