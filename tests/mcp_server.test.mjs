@@ -22,7 +22,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "1.0.5");
+  assert.equal(init.result.serverInfo.version, "1.0.6");
   assert.equal(init.result.protocolVersion, "2025-03-26");
   assert.ok(init.result.capabilities.resources);
 
@@ -447,6 +447,6 @@ test("MCP stdio child exits cleanly on stdin EOF without hanging", async () => {
   const lines = stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2);
   assert.equal(lines[0].id, 1);
-  assert.equal(lines[0].result.serverInfo.version, "1.0.5");
+  assert.equal(lines[0].result.serverInfo.version, "1.0.6");
   assert.equal(lines[1].error.code, -32700);
 });
