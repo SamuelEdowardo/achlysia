@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import zlib from "node:zlib";
 import {
+  UNKNOWN_RETRACTION_STATUS,
   computeRetryDelayMs,
   decodeXmlEntities,
   deduplicateResults,
@@ -22,6 +23,7 @@ import {
   normalizeDoi,
   parseArgs,
   parseArxivEntries,
+  parseCrossrefUpdateNotices,
   parseGarudaHtml,
   parsePubMedArticlesXml,
   reconstructOpenAlexAbstract,
@@ -172,9 +174,10 @@ test("mappers and XML parsers produce expected verified structures", () => {
     "container-title": ["EMNLP 2024"],
     published: { "date-parts": [[2024]] },
     author: [{ given: "Alan", family: "Turing" }],
-    "update-to": [{ type: "retraction" }],
+    "updated-by": [{ type: "retraction" }],
   });
   assert.equal(cr.isRetracted, true);
+  assert.equal(cr.retractionStatus, "retracted");
   assert.equal(cr.authors[0], "Alan Turing");
 
   const epmc = mapEuropePmcResult({
@@ -1359,6 +1362,211 @@ test("v1.0.5 Scholar fixes: default crossref/doaj fallback on OpenAlex 429 Retry
     assert.match(apaDpr, /^Dewan Perwakilan Rakyat \(2024\)\./m);
     assert.match(apaDpr, /^Badan Pusat Statistik \(2024\)\./m);
     assert.match(apaDpr, /^Pratama, D\. \(2024\)\./m);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("v1.0.6 Crossref updated-by retraction semantics, editorial notices, and non-retraction mapper audit", async () => {
+  // 1. Real-shaped Crossref 10.1038/s41586-020-2801-z fixture: update-to has only expression_of_concern, updated-by carries retraction
+  const natureRetracted = mapCrossrefItem({
+    DOI: "10.1038/s41586-020-2801-z",
+    title: ["RETRACTED ARTICLE: Room-temperature superconductivity in a carbonaceous sulfur hydride"],
+    type: "journal-article",
+    "container-title": ["Nature"],
+    published: { "date-parts": [[2020]] },
+    author: [{ given: "Elliot", family: "Snider" }],
+    "update-to": [{ type: "expression_of_concern", DOI: "10.1038/s41586-020-2801-z" }],
+    "updated-by": [
+      { type: "correction", DOI: "10.1038/s41586-020-2955-8" },
+      { type: "expression_of_concern", DOI: "10.1038/s41586-020-2801-z" },
+      { type: "retraction", DOI: "10.1038/s41586-022-05294-9" },
+    ],
+  });
+  assert.equal(natureRetracted.isRetracted, true);
+  assert.equal(natureRetracted.retractionStatus, "retracted");
+  assert.deepEqual(natureRetracted.updateNotices, ["correction", "expression-of-concern", "retraction"]);
+
+  // 2. Explicit retracted types: partial-retraction and withdrawal
+  const partial = mapCrossrefItem({
+    DOI: "10.1000/partial",
+    title: ["Partial Study"],
+    "updated-by": [{ type: "partial-retraction" }],
+  });
+  assert.equal(partial.isRetracted, true);
+  assert.equal(partial.retractionStatus, "partial-retraction");
+
+  const withdrawn = mapCrossrefItem({
+    DOI: "10.1000/withdraw",
+    title: ["Withdrawn Study"],
+    "updated-by": [{ type: "withdrawal" }],
+  });
+  assert.equal(withdrawn.isRetracted, true);
+  assert.equal(withdrawn.retractionStatus, "withdrawal");
+
+  // 3. Separate non-retraction statuses: expression-of-concern, correction, erratum
+  const concern = mapCrossrefItem({
+    DOI: "10.1000/eoc",
+    title: ["Concerned Study"],
+    "updated-by": [{ type: "expression-of-concern" }],
+  });
+  assert.equal(concern.isRetracted, false);
+  assert.equal(concern.retractionStatus, "expression-of-concern");
+
+  const corrected = mapCrossrefItem({
+    DOI: "10.1000/corr",
+    title: ["Corrected Study"],
+    "updated-by": [{ type: "correction" }],
+  });
+  assert.equal(corrected.isRetracted, false);
+  assert.equal(corrected.retractionStatus, "correction");
+
+  const erratum = mapCrossrefItem({
+    DOI: "10.1000/err",
+    title: ["Erratum Study"],
+    "updated-by": [{ type: "erratum" }],
+  });
+  assert.equal(erratum.isRetracted, false);
+  assert.equal(erratum.retractionStatus, "erratum");
+
+  assert.notEqual(concern.retractionStatus, corrected.retractionStatus);
+  assert.notEqual(concern.retractionStatus, "not-retracted");
+  assert.notEqual(corrected.retractionStatus, "not-retracted");
+
+  // 4. Clean record, notice-only update-to record, and unknown updated-by type (ignored, not guessed)
+  const clean = mapCrossrefItem({
+    DOI: "10.1000/clean",
+    title: ["Clean Study"],
+    "container-title": ["Journal of Clean Science"],
+    published: { "date-parts": [[2025]] },
+  });
+  assert.equal(clean.isRetracted, false);
+  assert.equal(clean.retractionStatus, "not-retracted");
+
+  const noticeOnly = mapCrossrefItem({
+    DOI: "10.1000/notice",
+    title: ["Retraction Note: Clean Study"],
+    "update-to": [{ type: "retraction", DOI: "10.1000/other" }],
+  });
+  assert.equal(noticeOnly.isRetracted, false);
+  assert.equal(noticeOnly.retractionStatus, "not-retracted");
+
+  const unknownUpdate = mapCrossrefItem({
+    DOI: "10.1000/unknown-upd",
+    title: ["Unknown Update Type Study"],
+    "updated-by": [{ type: "retract-review-note" }, { type: "addendum" }],
+  });
+  assert.equal(unknownUpdate.isRetracted, false);
+  assert.equal(unknownUpdate.retractionStatus, "not-retracted");
+  assert.deepEqual(parseCrossrefUpdateNotices({ "updated-by": [{ type: "addendum" }] }).updateNotices, []);
+
+  // 5. Audit non-retraction sources: must mark "tidak diketahui" (isRetracted: null), never claim false/clean
+  assert.equal(UNKNOWN_RETRACTION_STATUS, "tidak diketahui");
+  const oaMissing = mapOpenAlexWork({ id: "https://openalex.org/W1", title: "No field", doi: "https://doi.org/10.1/no" });
+  assert.equal(oaMissing.isRetracted, null);
+  assert.equal(oaMissing.retractionStatus, "tidak diketahui");
+
+  const arxivItem = parseArxivEntries("<feed><entry><id>http://arxiv.org/abs/2501.0001v1</id><title>T</title><summary>S</summary></entry></feed>")[0];
+  assert.equal(arxivItem.isRetracted, null);
+  assert.equal(arxivItem.retractionStatus, "tidak diketahui");
+
+  const epmcItem = mapEuropePmcResult({ title: "E", doi: "10.1/e" });
+  assert.equal(epmcItem.isRetracted, null);
+  assert.equal(epmcItem.retractionStatus, "tidak diketahui");
+
+  const s2Item = mapSemanticScholarPaper({ title: "S", externalIds: { DOI: "10.1/s" } });
+  assert.equal(s2Item.isRetracted, null);
+  assert.equal(s2Item.retractionStatus, "tidak diketahui");
+
+  const doajItem = mapDoajArticle({ bibjson: { title: "D", identifier: [{ type: "doi", id: "10.1/d" }] } });
+  assert.equal(doajItem.isRetracted, null);
+  assert.equal(doajItem.retractionStatus, "tidak diketahui");
+
+  const garudaItem = parseGarudaHtml(
+    `<div class="article-item"><a href="/documents/detail/1">G</a><xmp class="subtitle-article">Jurnal (2025)</xmp><a href="https://doi.org/10.1/g">DOI: 10.1/g</a></div>`
+  )[0];
+  assert.equal(garudaItem.isRetracted, null);
+  assert.equal(garudaItem.retractionStatus, "tidak diketahui");
+
+  const gsItem = mapSerpApiGoogleScholar({ title: "GS", link: "https://example.org/10.1/gs" });
+  assert.equal(gsItem.isRetracted, null);
+  assert.equal(gsItem.retractionStatus, "tidak diketahui");
+
+  // 6. Deduplication preserves unknown when neither source knows, and upgrades to Crossref notice status when merged
+  const mergedUnknown = deduplicateResults([doajItem, { ...arxivItem, doi: "10.1/d" }]);
+  assert.equal(mergedUnknown[0].isRetracted, null);
+  assert.equal(mergedUnknown[0].retractionStatus, "tidak diketahui");
+
+  const mergedConcern = deduplicateResults([
+    mapOpenAlexWork({ id: "https://openalex.org/W2", title: "Concerned", doi: "https://doi.org/10.1000/eoc", is_retracted: false }),
+    concern,
+  ]);
+  assert.equal(mergedConcern[0].isRetracted, false);
+  assert.equal(mergedConcern[0].retractionStatus, "expression-of-concern");
+
+  // 7. Offline Crossref-only search & verifyDoi regression check with mocked fetch
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("api.crossref.org/works/10.1038%2Fs41586-020-2801-z")) {
+      return new Response(
+        JSON.stringify({
+          message: {
+            DOI: "10.1038/s41586-020-2801-z",
+            title: ["RETRACTED ARTICLE: Superconductivity"],
+            type: "journal-article",
+            "container-title": ["Nature"],
+            published: { "date-parts": [[2020]] },
+            "updated-by": [{ type: "retraction", DOI: "10.1038/s41586-022-05294-9" }],
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.crossref.org/works?")) {
+      return new Response(
+        JSON.stringify({
+          message: {
+            items: [
+              {
+                DOI: "10.1038/s41586-020-2801-z",
+                title: ["Retracted Target"],
+                type: "journal-article",
+                "container-title": ["Nature"],
+                published: { "date-parts": [[2020]] },
+                "updated-by": [{ type: "retraction" }],
+              },
+              {
+                DOI: "10.1000/eoc-only",
+                title: ["Concern Target"],
+                type: "journal-article",
+                "container-title": ["Science"],
+                published: { "date-parts": [[2024]] },
+                "updated-by": [{ type: "expression-of-concern" }],
+              },
+            ],
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response("Not Found", { status: 404 });
+  };
+  try {
+    const crOnlySearch = await searchPapers({ query: "superconductivity", sources: ["crossref"], limit: 5 });
+    assert.equal(crOnlySearch.results[0].isRetracted, true);
+    assert.equal(crOnlySearch.results[0].retractionStatus, "retracted");
+    assert.equal(crOnlySearch.results[1].isRetracted, false);
+    assert.equal(crOnlySearch.results[1].retractionStatus, "expression-of-concern");
+    const mdSearch = toMarkdown(crOnlySearch);
+    assert.match(mdSearch, /VERIFIED_API \(RETRACTED\)/);
+    assert.match(mdSearch, /VERIFIED_API \(EXPRESSION OF CONCERN\)/);
+
+    const crVerify = await verifyDoi("10.1038/s41586-020-2801-z");
+    assert.equal(crVerify.verified, true);
+    assert.equal(crVerify.isRetracted, true);
+    assert.equal(crVerify.retractionStatus, "retracted");
+    assert.match(toMarkdown(crVerify), /RETRACTED WARNING/);
   } finally {
     globalThis.fetch = originalFetch;
   }

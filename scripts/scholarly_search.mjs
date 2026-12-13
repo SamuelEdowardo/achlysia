@@ -517,6 +517,133 @@ export function formatArxivQuery(rawQuery) {
   return terms.map((t) => `all:${t}`).join(" AND ");
 }
 
+export const UNKNOWN_RETRACTION_STATUS = "tidak diketahui";
+
+const CROSSREF_RETRACTED_TYPES = new Set([
+  "retraction",
+  "partial-retraction",
+  "withdrawal",
+]);
+const CROSSREF_CONCERN_TYPES = new Set(["expression-of-concern"]);
+const CROSSREF_CORRECTION_TYPES = new Set(["correction", "erratum"]);
+
+const RETRACTION_STATUS_RANK = new Map([
+  [UNKNOWN_RETRACTION_STATUS, 0],
+  ["not-retracted", 1],
+  ["erratum", 2],
+  ["correction", 3],
+  ["expression-of-concern", 4],
+  ["withdrawal", 5],
+  ["partial-retraction", 6],
+  ["retracted", 7],
+]);
+
+function normalizeNoticeType(rawType) {
+  return String(rawType || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+/g, "-");
+}
+
+function getRetractionRank(status) {
+  return RETRACTION_STATUS_RANK.get(status) ?? 0;
+}
+
+function inferRetractionState(item) {
+  if (!item) {
+    return { isRetracted: null, retractionStatus: UNKNOWN_RETRACTION_STATUS, updateNotices: [] };
+  }
+  const notices = Array.isArray(item.updateNotices) ? [...new Set(item.updateNotices)] : [];
+  if (typeof item.retractionStatus === "string" && RETRACTION_STATUS_RANK.has(item.retractionStatus)) {
+    const retracted =
+      item.isRetracted === true ||
+      item.retractionStatus === "retracted" ||
+      item.retractionStatus === "partial-retraction" ||
+      item.retractionStatus === "withdrawal";
+    const isRetracted =
+      item.retractionStatus === UNKNOWN_RETRACTION_STATUS && item.isRetracted == null
+        ? null
+        : retracted;
+    return { isRetracted, retractionStatus: item.retractionStatus, updateNotices: notices };
+  }
+  if (item.isRetracted === true) {
+    return { isRetracted: true, retractionStatus: "retracted", updateNotices: notices };
+  }
+  if (item.isRetracted === false) {
+    return { isRetracted: false, retractionStatus: "not-retracted", updateNotices: notices };
+  }
+  return { isRetracted: null, retractionStatus: UNKNOWN_RETRACTION_STATUS, updateNotices: notices };
+}
+
+function mergeRetractionStates(items) {
+  let best = { isRetracted: null, retractionStatus: UNKNOWN_RETRACTION_STATUS };
+  let bestRank = 0;
+  const notices = new Set();
+
+  for (const item of items) {
+    const state = inferRetractionState(item);
+    for (const n of state.updateNotices) notices.add(n);
+    const rank = getRetractionRank(state.retractionStatus);
+    if (rank > bestRank) {
+      bestRank = rank;
+      best = { isRetracted: state.isRetracted, retractionStatus: state.retractionStatus };
+    }
+  }
+
+  return {
+    isRetracted: best.isRetracted,
+    retractionStatus: best.retractionStatus,
+    updateNotices: [...notices],
+  };
+}
+
+/**
+ * Parse Crossref `updated-by` editorial notice records on the target work.
+ * Crossref places retraction/correction notices on the target work's `updated-by`
+ * array, whereas `update-to` resides on the notice record itself.
+ */
+export function parseCrossrefUpdateNotices(item) {
+  const updates = Array.isArray(item?.["updated-by"]) ? item["updated-by"] : [];
+  const updateNotices = [];
+  const seen = new Set();
+
+  for (const u of updates) {
+    const norm = normalizeNoticeType(u?.type);
+    if (!norm) continue;
+    if (
+      CROSSREF_RETRACTED_TYPES.has(norm) ||
+      CROSSREF_CONCERN_TYPES.has(norm) ||
+      CROSSREF_CORRECTION_TYPES.has(norm)
+    ) {
+      if (!seen.has(norm)) {
+        seen.add(norm);
+        updateNotices.push(norm);
+      }
+    }
+  }
+
+  let isRetracted = false;
+  let retractionStatus = "not-retracted";
+  if (seen.has("retraction")) {
+    isRetracted = true;
+    retractionStatus = "retracted";
+  } else if (seen.has("partial-retraction")) {
+    isRetracted = true;
+    retractionStatus = "partial-retraction";
+  } else if (seen.has("withdrawal")) {
+    isRetracted = true;
+    retractionStatus = "withdrawal";
+  } else if (seen.has("expression-of-concern")) {
+    retractionStatus = "expression-of-concern";
+  } else if (seen.has("correction")) {
+    retractionStatus = "correction";
+  } else if (seen.has("erratum")) {
+    retractionStatus = "erratum";
+  }
+
+  return { isRetracted, retractionStatus, updateNotices };
+}
+
 export function mapOpenAlexWork(w) {
   const authors = (w.authorships || [])
     .map((a) => a?.author?.display_name)
@@ -526,6 +653,11 @@ export function mapOpenAlexWork(w) {
   const isPreprint = isPreprintVenueOrType(w.type, venue, "");
   const pmidUrl = w.ids?.pmid;
   const pmcidUrl = w.ids?.pmcid;
+  const hasRetractionField = typeof w.is_retracted === "boolean";
+  const isRetracted = hasRetractionField ? w.is_retracted : null;
+  const retractionStatus = hasRetractionField
+    ? (w.is_retracted ? "retracted" : "not-retracted")
+    : UNKNOWN_RETRACTION_STATUS;
   return {
     source: "openalex",
     sources: ["openalex"],
@@ -542,7 +674,8 @@ export function mapOpenAlexWork(w) {
     oaPdfUrl: w.best_oa_location?.pdf_url || w.open_access?.oa_url || null,
     isOpenAccess: Boolean(w.open_access?.is_oa),
     citedByCount: w.cited_by_count ?? null,
-    isRetracted: Boolean(w.is_retracted),
+    isRetracted,
+    retractionStatus,
     abstract: reconstructOpenAlexAbstract(w.abstract_inverted_index),
     verificationStatus: isPreprint ? "VERIFIED_PREPRINT" : "VERIFIED_API",
   };
@@ -595,10 +728,7 @@ export function mapCrossrefItem(item) {
     item["published-print"]?.["date-parts"]?.[0] ||
     item["published-online"]?.["date-parts"]?.[0] ||
     [];
-  const updates = item["update-to"] || [];
-  const isRetracted = updates.some((u) =>
-    String(u.type || "").toLowerCase().includes("retract")
-  );
+  const { isRetracted, retractionStatus, updateNotices } = parseCrossrefUpdateNotices(item);
   const rawAbstract = item.abstract
     ? decodeXmlEntities(item.abstract.replace(/<[^>]+>/g, " "))
     : null;
@@ -620,6 +750,8 @@ export function mapCrossrefItem(item) {
     isOpenAccess: null,
     citedByCount: item["is-referenced-by-count"] ?? null,
     isRetracted,
+    retractionStatus,
+    ...(updateNotices.length > 0 ? { updateNotices } : {}),
     abstract: rawAbstract,
     verificationStatus: isPreprint ? "VERIFIED_PREPRINT" : "VERIFIED_API",
   };
@@ -679,7 +811,8 @@ export function parseArxivEntries(xml, opts = {}) {
       oaPdfUrl: pdfMatch ? pdfMatch[1] : null,
       isOpenAccess: true,
       citedByCount: null,
-      isRetracted: false,
+      isRetracted: null,
+      retractionStatus: UNKNOWN_RETRACTION_STATUS,
       abstract: summary,
       verificationStatus: "VERIFIED_PREPRINT",
     });
@@ -741,7 +874,8 @@ export function mapEuropePmcResult(r, sourceTag = "europepmc") {
     oaPdfUrl,
     isOpenAccess: r.isOpenAccess === "Y",
     citedByCount: r.citedByCount ?? null,
-    isRetracted: false,
+    isRetracted: null,
+    retractionStatus: UNKNOWN_RETRACTION_STATUS,
     abstract: r.abstractText
       ? decodeXmlEntities(r.abstractText.replace(/<[^>]+>/g, " "))
       : null,
@@ -826,7 +960,20 @@ export function parsePubMedArticlesXml(xml) {
     const doi = doiMatch ? normalizeDoi(doiMatch[1]) : null;
     const pmcid = pmcMatch ? decodeXmlEntities(pmcMatch[1]) : null;
     const isPreprint = isPreprintVenueOrType(pubTypes.join(", "), venue, "");
-    const isRetracted = pubTypes.some((pt) => /retract/i.test(pt));
+    const hasPubTypes = pubTypes.length > 0;
+    const isPubMedRetracted = pubTypes.some((pt) => /\bretracted publication\b/i.test(pt));
+    const isPubMedConcern = pubTypes.some((pt) => /\bexpression of concern\b/i.test(pt));
+    const isPubMedErratum = pubTypes.some((pt) => /\bpublished erratum\b/i.test(pt));
+    const isRetracted = hasPubTypes ? isPubMedRetracted : null;
+    const retractionStatus = !hasPubTypes
+      ? UNKNOWN_RETRACTION_STATUS
+      : isPubMedRetracted
+        ? "retracted"
+        : isPubMedConcern
+          ? "expression-of-concern"
+          : isPubMedErratum
+            ? "erratum"
+            : "not-retracted";
 
     return {
       source: "pubmed",
@@ -850,6 +997,7 @@ export function parsePubMedArticlesXml(xml) {
       isOpenAccess: Boolean(pmcid),
       citedByCount: null,
       isRetracted,
+      retractionStatus,
       abstract: abstractParts.length > 0 ? abstractParts.join(" ") : null,
       verificationStatus: isPreprint ? "VERIFIED_PREPRINT" : "VERIFIED_API",
     };
@@ -917,7 +1065,8 @@ export function mapSemanticScholarPaper(p) {
     oaPdfUrl: p.openAccessPdf?.url || null,
     isOpenAccess: Boolean(p.openAccessPdf?.url),
     citedByCount: p.citationCount ?? null,
-    isRetracted: false,
+    isRetracted: null,
+    retractionStatus: UNKNOWN_RETRACTION_STATUS,
     abstract: p.abstract || null,
     verificationStatus: isPreprint ? "VERIFIED_PREPRINT" : "VERIFIED_API",
   };
@@ -973,7 +1122,8 @@ export function mapDoajArticle(entry) {
     oaPdfUrl: pdfLink,
     isOpenAccess: true,
     citedByCount: null,
-    isRetracted: false,
+    isRetracted: null,
+    retractionStatus: UNKNOWN_RETRACTION_STATUS,
     abstract: b.abstract ? decodeXmlEntities(b.abstract) : null,
     verificationStatus: "VERIFIED_API",
   };
@@ -1108,7 +1258,8 @@ export function parseGarudaHtml(html, opts = {}) {
       oaPdfUrl,
       isOpenAccess: Boolean(oaPdfUrl),
       citedByCount: null,
-      isRetracted: false,
+      isRetracted: null,
+      retractionStatus: UNKNOWN_RETRACTION_STATUS,
       abstract,
       verificationStatus: "VERIFIED_API",
     });
@@ -1150,7 +1301,8 @@ export function mapSerpApiGoogleScholar(item) {
     oaPdfUrl: pdfRes?.link || null,
     isOpenAccess: Boolean(pdfRes?.link),
     citedByCount: item.inline_links?.cited_by?.total ?? null,
-    isRetracted: false,
+    isRetracted: null,
+    retractionStatus: UNKNOWN_RETRACTION_STATUS,
     abstract: item.snippet || null,
     verificationStatus: "VERIFIED_API",
   };
@@ -1238,10 +1390,14 @@ export function deduplicateResults(items) {
 
     const existing = byKey.get(key);
     if (!existing) {
+      const initialRetraction = inferRetractionState(item);
       const cloned = {
         ...item,
         authors: mergeAuthorsUnion(item.authors, []),
         sources: [...new Set(item.sources || (item.source ? [item.source] : []))],
+        isRetracted: initialRetraction.isRetracted,
+        retractionStatus: initialRetraction.retractionStatus,
+        ...(initialRetraction.updateNotices.length > 0 ? { updateNotices: initialRetraction.updateNotices } : {}),
       };
       byKey.set(key, cloned);
       output.push(cloned);
@@ -1263,7 +1419,12 @@ export function deduplicateResults(items) {
     existing.openalexId = existing.openalexId || item.openalexId;
     existing.oaPdfUrl = existing.oaPdfUrl || item.oaPdfUrl;
     existing.isOpenAccess = Boolean(existing.isOpenAccess || item.isOpenAccess);
-    existing.isRetracted = Boolean(existing.isRetracted || item.isRetracted);
+    const mergedRetraction = mergeRetractionStates([existing, item]);
+    existing.isRetracted = mergedRetraction.isRetracted;
+    existing.retractionStatus = mergedRetraction.retractionStatus;
+    if (mergedRetraction.updateNotices.length > 0) {
+      existing.updateNotices = mergedRetraction.updateNotices;
+    }
     existing.citedByCount =
       Math.max(existing.citedByCount ?? -1, item.citedByCount ?? -1) >= 0
         ? Math.max(existing.citedByCount ?? 0, item.citedByCount ?? 0)
@@ -1310,7 +1471,11 @@ export async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
   ]);
 
   const verified = Boolean(checks.crossref || checks.openalex);
-  const isRetracted = Boolean(checks.crossref?.isRetracted || checks.openalex?.isRetracted);
+  const mergedRetraction = verified
+    ? mergeRetractionStates([checks.crossref, checks.openalex].filter(Boolean))
+    : { isRetracted: null, retractionStatus: UNKNOWN_RETRACTION_STATUS, updateNotices: [] };
+  const isRetracted = mergedRetraction.isRetracted;
+  const retractionStatus = mergedRetraction.retractionStatus;
   // Deterministic merge order: Crossref (authoritative publisher/title/venue) enriched by OpenAlex.
   const mergeCandidates = [checks.crossref, checks.openalex].filter(Boolean);
   const mergedBase = mergeCandidates.length > 0 ? deduplicateResults(mergeCandidates)[0] : null;
@@ -1325,12 +1490,22 @@ export async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
     : mergedIsPreprint
       ? "VERIFIED_PREPRINT"
       : "VERIFIED_API";
-  const merged = mergedBase ? { ...mergedBase, isRetracted, verificationStatus } : null;
+  const merged = mergedBase
+    ? {
+        ...mergedBase,
+        isRetracted,
+        retractionStatus,
+        ...(mergedRetraction.updateNotices.length > 0 ? { updateNotices: mergedRetraction.updateNotices } : {}),
+        verificationStatus,
+      }
+    : null;
 
   return {
     doi,
     verified,
     isRetracted,
+    retractionStatus,
+    ...(mergedRetraction.updateNotices.length > 0 ? { updateNotices: mergedRetraction.updateNotices } : {}),
     verificationStatus,
     merged,
     crossref: checks.crossref,
@@ -1871,6 +2046,22 @@ function collectExportItems(payload) {
   return [];
 }
 
+function formatRetractionTag(item, isVerify = false) {
+  const status = item?.retractionStatus;
+  if (item?.isRetracted === true) {
+    if (status === "partial-retraction") return isVerify ? " (PARTIAL-RETRACTION WARNING)" : " (PARTIAL-RETRACTION)";
+    if (status === "withdrawal") return isVerify ? " (WITHDRAWAL WARNING)" : " (WITHDRAWN)";
+    return isVerify ? " (RETRACTED WARNING)" : " (RETRACTED)";
+  }
+  if (status === "expression-of-concern") return " (EXPRESSION OF CONCERN)";
+  if (status === "correction") return " (CORRECTION)";
+  if (status === "erratum") return " (ERRATUM)";
+  if (status === UNKNOWN_RETRACTION_STATUS || item?.isRetracted === null) {
+    return " (retraction: tidak diketahui)";
+  }
+  return "";
+}
+
 function formatTableRows(items) {
   const lines = [
     "| Title | First Author | Year | Venue | DOI / ID | Verification |",
@@ -1884,7 +2075,7 @@ function formatTableRows(items) {
     const title = (r.title || "Untitled").replace(/\|/g, "\\|");
     const venue = (r.venue || r.type || "N/A").replace(/\|/g, "\\|");
     lines.push(
-      `| ${title} | ${firstAuthor} | ${r.year || "N/A"} | ${venue} | ${id} | ${r.verificationStatus}${r.isRetracted ? " (RETRACTED)" : ""} |`
+      `| ${title} | ${firstAuthor} | ${r.year || "N/A"} | ${venue} | ${id} | ${r.verificationStatus}${formatRetractionTag(r, false)} |`
     );
   }
   return lines;
@@ -1964,7 +2155,8 @@ export function toMarkdown(payload) {
     const primary = payload.merged || (parts.length > 0 ? deduplicateResults(parts)[0] : null) || {};
     return [
       `### DOI Verification: \`${payload.doi}\``,
-      `- **Status:** ${payload.verificationStatus}${payload.isRetracted ? " (RETRACTED WARNING)" : ""}`,
+      `- **Status:** ${payload.verificationStatus}${formatRetractionTag(payload, true)}`,
+      `- **Retraction Status:** ${payload.retractionStatus || UNKNOWN_RETRACTION_STATUS}`,
       `- **Title:** ${primary.title || "[N/A]"}`,
       `- **Year:** ${primary.year || "[N/A]"}`,
       `- **Venue:** ${primary.venue || "[N/A]"}`,

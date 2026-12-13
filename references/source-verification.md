@@ -7,7 +7,7 @@ On-demand API & verification reference for **Achlysia Scholar**.
 | Source | Endpoint | Focus & Integrity Fields |
 |---|---|---|
 | **OpenAlex** | `api.openalex.org/works` | Global + Indonesian (`--country ID`) works, citations, `best_oa_location`, `is_retracted` |
-| **Crossref** | `api.crossref.org/works` | Authoritative DOI metadata, SINTA/global publisher types, retraction `update-to` |
+| **Crossref** | `api.crossref.org/works` | Authoritative DOI metadata, SINTA/global publisher types, notice/retraction `updated-by` |
 | **DOAJ** | `doaj.org/api/search/articles/` | OA journals globally + Indonesia (`--country ID`), DOI, ISSNs, PDF links |
 | **GARUDA** | `garuda.kemdiktisaintek.go.id/documents` | Indonesian ministry portal: titles, authors, venues, DOIs, abstracts, PDF links |
 | **arXiv** | `export.arxiv.org/api/query` | CS/ML/Physics/Math preprints + PDFs |
