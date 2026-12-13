@@ -39,6 +39,7 @@ export const BUILTIN_MODULES = [
       "literature", "carikan", "cari jurnal", "cari paper", "cari artikel", "cari literatur",
       "cari referensi", "find paper", "find papers", "search paper", "search papers",
       "skripsi", "tesis", "disertasi", "publikasi",
+      "daftar pustaka", "sitasi palsu", "cek sitasi", "verifikasi doi", "cek referensi",
     ],
   },
   {
@@ -118,6 +119,7 @@ const HIGH_SPECIFICITY_KEYWORDS = new Set([
   "parafrase", "parafrasa", "paraphrase", "parafrasekan", "parafrasakan",
   "memparafrase", "memparafrasekan", "patchwriting", "de-ai", "anti-ai",
   "steelman", "pre-mortem", "premortem", "red-team", "bibtex",
+  "daftar pustaka", "sitasi palsu", "cek sitasi", "verifikasi doi", "cek referensi",
 ]);
 
 // Explicit routine engineering/debugging action cues (global flag used to count dominance)
@@ -644,7 +646,7 @@ function applyWorkflowSynergy(moduleMap, lowerPrompt) {
       lowerPrompt
     );
   const hasSearchCue =
-    /\b(cari|carikan|find|search|sinta|garuda|doaj|openalex|crossref|arxiv|pubmed|verifikasi doi|bibtex|ris)\b/i.test(
+    /\b(cari|carikan|find|search|sinta|garuda|doaj|openalex|crossref|arxiv|pubmed|verifikasi doi|cek sitasi|sitasi palsu|daftar pustaka|cek referensi|bibtex|ris)\b/i.test(
       lowerPrompt
     );
   if (hasSuppliedDocCue && !hasSearchCue && moduleMap.has("scholar")) {

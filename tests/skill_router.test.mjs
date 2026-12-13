@@ -533,3 +533,32 @@ test("Scout v1.0.5 blocks comma/dan/base64/spaced-sh injections, preserves acade
     );
   }
 });
+
+test("Scout v1.0.6 activates weighted academic citation/reference core phrases while keeping generic non-academic prompts false", () => {
+  const positives = [
+    "cek sitasi palsu di daftar pustaka saya",
+    "periksa daftar pustaka skripsi ini",
+    "tolong cek sitasi artikel ini",
+    "verifikasi doi 10.1038/s41586-020-2649-2",
+    "tolong cek referensi makalah ini",
+    "cek daftar pustaka paper ini",
+  ];
+  for (const prompt of positives) {
+    const res = matchPromptToSkills({ prompt, includeGlobal: false });
+    assert.equal(res.shouldActivateAchlysia, true, `Expected activation for: ${prompt}`);
+    assert.equal(res.matches[0]?.id, "scholar", `Expected scholar top-1 for: ${prompt}`);
+    assert.ok(res.matches[0]?.score >= 0.67, `Expected weighted score >= 0.67 for: ${prompt}, got ${res.matches[0]?.score}`);
+  }
+
+  const negatives = [
+    "cek error ini",
+    "daftar belanja",
+    "referensi warna buat desain",
+    "perbaiki bug TypeError di auth.ts",
+    "perbaiki CSS navbar",
+  ];
+  for (const prompt of negatives) {
+    const res = matchPromptToSkills({ prompt, includeGlobal: false });
+    assert.equal(res.shouldActivateAchlysia, false, `Expected non-activation for: ${prompt}`);
+  }
+});
