@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "achlysia-marketplace",
   "description": "Achlysia 7-module research orchestrator, citation verifier, PDF analyzer, and MCP server",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "owner": {
     "name": "SamuelEdowardo",
     "url": "https://github.com/SamuelEdowardo"

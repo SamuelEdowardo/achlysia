@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v1.0.6 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v1.0.7 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
  * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
  */
 
 import { execFileSync } from "node:child_process";
+import dns from "node:dns/promises";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -29,11 +31,11 @@ const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/1.0.6 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/1.0.7 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v1.0.6 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v1.0.7 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -264,7 +266,7 @@ export function computeRetryDelayMs(res, attempt) {
 }
 
 export function isRetryableNetworkError(err) {
-  if (!err || err.retryCapExceeded) return false;
+  if (!err || err.retryCapExceeded || err.nonRetryable) return false;
   if (err.name === "AbortError") return true;
   if (RETRYABLE_STATUSES.has(err.status)) return true;
   const haystack = `${err.message || ""} ${err.cause?.code || ""} ${err.cause?.message || ""}`;
@@ -392,77 +394,286 @@ function fetchText(
   );
 }
 
-async function fetchPdfBuffer(
+const MAX_PDF_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+function createSsrfError(message) {
+  const err = new Error(message);
+  err.nonRetryable = true;
+  err.code = "ERR_SSRF_BLOCKED";
+  return err;
+}
+
+function parseIpv4Octets(ip) {
+  const parts = String(ip).split(".");
+  if (parts.length !== 4) return null;
+  const octets = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    octets.push(n);
+  }
+  return octets;
+}
+
+function classifyPrivateIpv4(ip) {
+  const o = parseIpv4Octets(ip);
+  if (!o) return null;
+  const [a, b] = o;
+  if (a === 0) return "alamat IPv4 non-routable (0.0.0.0/8)";
+  if (a === 10) return "alamat IPv4 privat RFC1918 (10.0.0.0/8)";
+  if (a === 100 && b >= 64 && b <= 127) return "alamat IPv4 CGNAT/shared (100.64.0.0/10)";
+  if (a === 127) return "alamat loopback IPv4 (127.0.0.0/8)";
+  if (a === 169 && b === 254) return "alamat link-local IPv4 (169.254.0.0/16)";
+  if (a === 172 && b >= 16 && b <= 31) return "alamat IPv4 privat RFC1918 (172.16.0.0/12)";
+  if (a === 192 && b === 168) return "alamat IPv4 privat RFC1918 (192.168.0.0/16)";
+  if (a === 198 && (b === 18 || b === 19)) return "alamat IPv4 benchmarking/reserved (198.18.0.0/15)";
+  if (a >= 224 && a <= 239) return "alamat IPv4 multicast (224.0.0.0/4)";
+  if (a >= 240) return "alamat IPv4 reserved/broadcast (240.0.0.0/4)";
+  return null;
+}
+
+function parseIpv6Hextets(rawIp) {
+  const zoneIdx = rawIp.indexOf("%");
+  const ip = zoneIdx >= 0 ? rawIp.slice(0, zoneIdx) : rawIp;
+  if (net.isIPv6(ip) === false) return null;
+  const halves = ip.split("::");
+  if (halves.length > 2) return null;
+
+  const parseSide = (side) => {
+    if (!side) return [];
+    const tokens = side.split(":");
+    const out = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.includes(".")) {
+        if (i !== tokens.length - 1) return null;
+        const octets = parseIpv4Octets(tok);
+        if (!octets) return null;
+        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+      } else {
+        if (!/^[0-9a-fA-F]{1,4}$/.test(tok)) return null;
+        out.push(Number.parseInt(tok, 16));
+      }
+    }
+    return out;
+  };
+
+  const left = parseSide(halves[0]);
+  if (!left) return null;
+  if (halves.length === 1) {
+    return left.length === 8 ? left : null;
+  }
+  const right = parseSide(halves[1]);
+  if (!right) return null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 1) return null;
+  return [...left, ...new Array(missing).fill(0), ...right];
+}
+
+function classifyPrivateIp(rawIp) {
+  const clean = String(rawIp || "").replace(/^\[|\]$/g, "");
+  if (!clean) return "alamat IP kosong";
+  if (clean.includes("%")) return "alamat IPv6 dengan zone ID lokal";
+  const ipVersion = net.isIP(clean);
+  if (ipVersion === 4) {
+    return classifyPrivateIpv4(clean);
+  }
+  if (ipVersion === 6) {
+    const h = parseIpv6Hextets(clean);
+    if (!h) return "alamat IPv6 tidak valid";
+    if (h.every((v) => v === 0)) return "alamat IPv6 tidak spesifik (::)";
+    if (h.slice(0, 7).every((v) => v === 0) && h[7] === 1) return "alamat loopback IPv6 (::1)";
+    if ((h[0] & 0xffc0) === 0xfe80) return "alamat link-local IPv6 (fe80::/10)";
+    if ((h[0] & 0xfe00) === 0xfc00) return "alamat IPv6 privat/ULA (fc00::/7)";
+    if ((h[0] & 0xff00) === 0xff00) return "alamat multicast IPv6 (ff00::/8)";
+    // Check IPv4-mapped ::ffff:0:0/96 (both dotted and hex-normalized forms from WHATWG URL)
+    if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && (h[5] === 0xffff || h[5] === 0)) {
+      const mappedIpv4 = `${h[6] >> 8}.${h[6] & 0xff}.${h[7] >> 8}.${h[7] & 0xff}`;
+      const v4Reason = classifyPrivateIpv4(mappedIpv4);
+      if (v4Reason) return `${v4Reason} melalui IPv6-mapped ${clean}`;
+    }
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Validate outbound HTTP/HTTPS URLs for OA PDF fetches.
+ * Note: resolving DNS before fetch() leaves a theoretical TOCTOU / DNS-rebinding window;
+ * this guard blocks non-HTTP(S) protocols, local hostnames, literal private IPs,
+ * private DNS answers, and redirects targeting private hosts.
+ */
+export async function assertPublicHttpUrl(rawUrl, opts = {}) {
+  const lookupFn = opts.lookupFn || dns.lookup;
+  let parsedUrl;
+  try {
+    parsedUrl = rawUrl instanceof URL ? rawUrl : new URL(String(rawUrl));
+  } catch {
+    throw createSsrfError(`URL tidak valid untuk pengambilan PDF: "${String(rawUrl)}"`);
+  }
+
+  const hostRaw = parsedUrl.hostname || "";
+  const hostClean = hostRaw.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
+
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw createSsrfError(
+      `Unsupported PDF URL protocol: ${parsedUrl.protocol} (hanya http:/https: yang diizinkan untuk host "${hostRaw || "(kosong)"}")`
+    );
+  }
+  if (!hostClean) {
+    throw createSsrfError("URL PDF ditolak karena hostname kosong");
+  }
+  if (hostClean.includes("%")) {
+    throw createSsrfError(`URL ke host "${hostRaw}" ditolak karena mengandung IPv6 zone ID lokal`);
+  }
+  if (hostClean === "localhost" || hostClean.endsWith(".localhost")) {
+    throw createSsrfError(`URL ke host "${hostClean}" ditolak karena host loopback lokal tidak diizinkan`);
+  }
+  if (hostClean.endsWith(".local")) {
+    throw createSsrfError(`URL ke host "${hostClean}" ditolak karena domain mDNS .local tidak diizinkan`);
+  }
+
+  if (net.isIP(hostClean) !== 0) {
+    const privateReason = classifyPrivateIp(hostClean);
+    if (privateReason) {
+      throw createSsrfError(`URL ke host "${hostRaw}" ditolak karena menggunakan ${privateReason}`);
+    }
+    return parsedUrl;
+  }
+
+  let records;
+  try {
+    records = await lookupFn(hostClean, { all: true });
+  } catch (err) {
+    throw createSsrfError(
+      `Gagal memvalidasi DNS untuk host "${hostClean}": ${err?.message || "resolusi DNS gagal"} (fail-closed)`
+    );
+  }
+  const normalizedRecords = Array.isArray(records) ? records : records ? [records] : [];
+  if (normalizedRecords.length === 0) {
+    throw createSsrfError(`Gagal memvalidasi DNS untuk host "${hostClean}": tidak ada alamat IP ditemukan (fail-closed)`);
+  }
+
+  for (const record of normalizedRecords) {
+    const addr = typeof record === "string" ? record : record?.address;
+    const addrClean = String(addr || "").replace(/^\[|\]$/g, "");
+    if (!addrClean || net.isIP(addrClean.split("%")[0]) === 0) {
+      throw createSsrfError(
+        `URL ke host "${hostClean}" ditolak karena hasil DNS tidak valid (${addr || "kosong"})`
+      );
+    }
+    const privateReason = classifyPrivateIp(addrClean);
+    if (privateReason) {
+      throw createSsrfError(
+        `URL ke host "${hostClean}" ditolak karena DNS mengarah ke ${privateReason}`
+      );
+    }
+  }
+
+  return parsedUrl;
+}
+
+export async function fetchPdfBuffer(
   url,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxBytes = MAX_OA_PDF_BYTES,
   maxRetries = 2,
   sleepFn = sleep,
-  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS
+  maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS,
+  reqOpts = {}
 ) {
-  const parsedUrl = new URL(url);
-  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-    throw new Error(`Unsupported PDF URL protocol: ${parsedUrl.protocol}`);
-  }
+  const lookupFn = reqOpts?.lookupFn || dns.lookup;
+  let currentUrl = await assertPublicHttpUrl(url, { lookupFn });
+  let redirectCount = 0;
   let lastError;
   let cumulativeWaitMs = 0;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
-    try {
-      const res = await fetch(parsedUrl.toString(), {
-        headers: {
-          "User-Agent": getUserAgent(),
-          Accept: "application/pdf, application/octet-stream",
-        },
-        signal: controller.signal,
-      });
-      if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
-        const delayMs = computeRetryDelayMs(res, attempt);
-        const rawAfter = res.headers?.get?.("retry-after");
+
+  while (true) {
+    let redirectedUrl = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
+      try {
+        const res = await fetch(currentUrl.toString(), {
+          headers: {
+            "User-Agent": getUserAgent(),
+            Accept: "application/pdf, application/octet-stream",
+          },
+          redirect: "manual",
+          signal: controller.signal,
+        });
+        if (REDIRECT_STATUSES.has(res.status)) {
+          const location = res.headers?.get?.("location");
+          clearTimeout(timer);
+          if (!location) {
+            throw createSsrfError(
+              `Redirect HTTP ${res.status} dari host "${currentUrl.hostname}" tidak menyertakan header Location`
+            );
+          }
+          redirectCount++;
+          if (redirectCount > MAX_PDF_REDIRECTS) {
+            throw createSsrfError(
+              `Terlalu banyak redirect PDF (> ${MAX_PDF_REDIRECTS}) dari host "${currentUrl.hostname}"`
+            );
+          }
+          const nextRawUrl = new URL(location, currentUrl.toString());
+          redirectedUrl = await assertPublicHttpUrl(nextRawUrl, { lookupFn });
+          break;
+        }
+        if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
+          const delayMs = computeRetryDelayMs(res, attempt);
+          const rawAfter = res.headers?.get?.("retry-after");
+          clearTimeout(timer);
+          if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+            throw makeRetryCapError(`HTTP ${res.status}`, delayMs, maxTotalRetryWaitMs, rawAfter);
+          }
+          cumulativeWaitMs += delayMs;
+          logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, currentUrl.toString(), delayMs);
+          await sleepFn(delayMs);
+          continue;
+        }
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} ${res.statusText}`);
+        }
+        const contentLength = Number.parseInt(res.headers?.get?.("content-length") || "0", 10);
+        if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+          throw new Error(`PDF exceeds max allowed size (${contentLength} bytes)`);
+        }
+        const contentType = (res.headers?.get?.("content-type") || "").toLowerCase();
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length > maxBytes) {
+          throw new Error(`PDF exceeds max allowed size (${buf.length} bytes)`);
+        }
+        const hasMagicHeader = buf.subarray(0, 5).toString("latin1") === "%PDF-";
+        if (!hasMagicHeader && !contentType.includes("pdf")) {
+          throw new Error(`Response from ${currentUrl.hostname} is not a valid PDF document`);
+        }
+        return buf;
+      } catch (err) {
+        lastError = err;
+        if (attempt < maxRetries && isRetryableNetworkError(err)) {
+          const delayMs = computeRetryDelayMs(null, attempt);
+          const reason = err?.name === "AbortError" ? "timeout" : "network";
+          if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
+            throw makeRetryCapError(reason, delayMs, maxTotalRetryWaitMs);
+          }
+          cumulativeWaitMs += delayMs;
+          logRetryAttempt(attempt, maxRetries, reason, currentUrl.toString(), delayMs);
+          await sleepFn(delayMs);
+          continue;
+        }
+        throw err;
+      } finally {
         clearTimeout(timer);
-        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
-          throw makeRetryCapError(`HTTP ${res.status}`, delayMs, maxTotalRetryWaitMs, rawAfter);
-        }
-        cumulativeWaitMs += delayMs;
-        logRetryAttempt(attempt, maxRetries, `HTTP ${res.status}`, url, delayMs);
-        await sleepFn(delayMs);
-        continue;
       }
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} ${res.statusText}`);
-      }
-      const contentLength = Number.parseInt(res.headers?.get?.("content-length") || "0", 10);
-      if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-        throw new Error(`PDF exceeds max allowed size (${contentLength} bytes)`);
-      }
-      const contentType = (res.headers?.get?.("content-type") || "").toLowerCase();
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > maxBytes) {
-        throw new Error(`PDF exceeds max allowed size (${buf.length} bytes)`);
-      }
-      const hasMagicHeader = buf.subarray(0, 5).toString("latin1") === "%PDF-";
-      if (!hasMagicHeader && !contentType.includes("pdf")) {
-        throw new Error(`Response from ${parsedUrl.hostname} is not a valid PDF document`);
-      }
-      return buf;
-    } catch (err) {
-      lastError = err;
-      if (attempt < maxRetries && isRetryableNetworkError(err)) {
-        const delayMs = computeRetryDelayMs(null, attempt);
-        const reason = err?.name === "AbortError" ? "timeout" : "network";
-        if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
-          throw makeRetryCapError(reason, delayMs, maxTotalRetryWaitMs);
-        }
-        cumulativeWaitMs += delayMs;
-        logRetryAttempt(attempt, maxRetries, reason, url, delayMs);
-        await sleepFn(delayMs);
-        continue;
-      }
-      throw err;
-    } finally {
-      clearTimeout(timer);
     }
+    if (redirectedUrl) {
+      currentUrl = redirectedUrl;
+      continue;
+    }
+    break;
   }
   throw lastError;
 }
@@ -1544,15 +1755,24 @@ export async function traceCitations(rawOpts) {
   const jobs = [];
 
   if ((opts.direction === "both" || opts.direction === "cited-by") && seed.cited_by_api_url) {
-    const u = new URL(seed.cited_by_api_url);
-    u.searchParams.set("per-page", String(opts.limit));
-    u.searchParams.set("sort", "cited_by_count:desc");
-    appendOpenAlexAuthParams(u.searchParams);
-    jobs.push(
-      fetchJson(u.toString(), opts.timeoutMs)
-        .then((d) => citedBy.push(...(d.results || []).map(mapOpenAlexWork)))
-        .catch((err) => errors.push({ direction: "cited-by", error: err.message }))
-    );
+    try {
+      const u = new URL(seed.cited_by_api_url);
+      if (u.protocol !== "https:" || u.host.toLowerCase() !== "api.openalex.org") {
+        throw createSsrfError(
+          `URL cited-by ke host "${u.host || "(kosong)"}" (${u.protocol}) ditolak karena hanya https://api.openalex.org yang diizinkan`
+        );
+      }
+      u.searchParams.set("per-page", String(opts.limit));
+      u.searchParams.set("sort", "cited_by_count:desc");
+      appendOpenAlexAuthParams(u.searchParams);
+      jobs.push(
+        fetchJson(u.toString(), opts.timeoutMs)
+          .then((d) => citedBy.push(...(d.results || []).map(mapOpenAlexWork)))
+          .catch((err) => errors.push({ direction: "cited-by", error: err.message }))
+      );
+    } catch (err) {
+      errors.push({ direction: "cited-by", error: err?.message || String(err) });
+    }
   }
 
   if (
@@ -1801,7 +2021,8 @@ export async function fetchOaText(rawOpts) {
         MAX_OA_PDF_BYTES,
         2,
         opts._sleepFn || sleep,
-        oaReqOpts.maxTotalRetryWaitMs
+        oaReqOpts.maxTotalRetryWaitMs,
+        { lookupFn: opts._lookupFn }
       );
       const { extractPdfTextFromBuffer } = await loadPdfExtractModule();
       const extracted = extractPdfTextFromBuffer(pdfBuf, {

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import {
   UNKNOWN_RETRACTION_STATUS,
+  assertPublicHttpUrl,
   computeRetryDelayMs,
   decodeXmlEntities,
   deduplicateResults,
@@ -15,6 +16,7 @@ import {
   extractTextFromEuropePmcXml,
   extractTextFromHtml,
   fetchOaText,
+  fetchPdfBuffer,
   fetchWithTimeout,
   formatArxivQuery,
   isPreprintVenueOrType,
@@ -834,6 +836,7 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
       doi: "10.1000/pdfonly",
       withPdf: true,
       maxChars: 1000,
+      _lookupFn: async () => [{ address: "93.184.216.34", family: 4 }],
     });
     assert.equal(pdfFallbackRes.scope, "FULL_TEXT_PDF");
     assert.match(pdfFallbackRes.text, /Open access PDF fallback methodology with 120 clinical samples/);
@@ -1221,6 +1224,7 @@ test("v1.0.2 Scholar fixes: GARUDA leading-journal venue, honest 2/4 doctor, 30s
       pdfUrl: "https://example.org/retry.pdf",
       withPdf: true,
       _sleepFn: async (ms) => pdfSleeps.push(ms),
+      _lookupFn: async () => [{ address: "93.184.216.34", family: 4 }],
     });
     assert.equal(oaPdfRetry.scope, "FULL_TEXT_PDF");
     assert.equal(pdfSleeps.length, 1);
@@ -1647,5 +1651,321 @@ test("v1.0.6 doctor rejects missing modules/adapters/scripts and version mismatc
     assert.ok(parsedCli.findings.some((f) => f.includes("scripts/pdf_extract.mjs")));
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("v1.0.7 SSRF guard blocks private/loopback/local OA PDF URLs, private DNS/redirects, and off-host cited_by_api_url", async () => {
+  const originalFetch = globalThis.fetch;
+  const publicLookup = async () => [{ address: "93.184.216.34", family: 4 }];
+  const samplePdfBytes = Buffer.from(
+    "%PDF-1.4\n1 0 obj << /Type /Page >> endobj\nBT /F1 12 Tf (Public OA PDF payload retrieved safely after validation checks.) Tj ET\n%%EOF",
+    "latin1"
+  );
+
+  try {
+    let fetchCalls = 0;
+    const fetchedUrls = [];
+    globalThis.fetch = async (url, init) => {
+      fetchCalls++;
+      const u = String(url);
+      fetchedUrls.push({ url: u, redirect: init?.redirect });
+
+      if (u === "https://example.org/public.pdf" || u === "https://example.org./paper.pdf") {
+        return new Response(samplePdfBytes, { status: 200, headers: { "content-type": "application/pdf" } });
+      }
+      if (u === "https://example.org/redir-to-local.pdf") {
+        return new Response("", { status: 302, headers: { location: "http://127.0.0.1/secret.pdf" } });
+      }
+      if (u === "https://example.org/redir-ok.pdf") {
+        return new Response("", { status: 302, headers: { location: "/final.pdf" } });
+      }
+      if (u === "https://example.org/final.pdf") {
+        return new Response(samplePdfBytes, { status: 200, headers: { "content-type": "application/pdf" } });
+      }
+      if (u.startsWith("https://example.org/loop-")) {
+        const idx = Number(u.split("loop-")[1].split(".")[0]);
+        return new Response("", { status: 307, headers: { location: `/loop-${idx + 1}.pdf` } });
+      }
+      if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Fssrf-seed")) {
+        return new Response(
+          JSON.stringify({
+            id: "https://openalex.org/W555",
+            title: "Seed With Untrusted Cited-By",
+            publication_year: 2025,
+            type: "article",
+            doi: "https://doi.org/10.1000/ssrf-seed",
+            cited_by_api_url: "https://127.0.0.1/internal-steal",
+            referenced_works: ["https://openalex.org/W100"],
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Fhttp-seed")) {
+        return new Response(
+          JSON.stringify({
+            id: "https://openalex.org/W556",
+            title: "Seed With HTTP Cited-By",
+            publication_year: 2025,
+            type: "article",
+            doi: "https://doi.org/10.1000/http-seed",
+            cited_by_api_url: "http://api.openalex.org/works?filter=cites:W556",
+            referenced_works: ["https://openalex.org/W100"],
+          }),
+          { status: 200 }
+        );
+      }
+      if (decodeURIComponent(u).includes("filter=openalex:W100")) {
+        return new Response(
+          JSON.stringify({
+            results: [{ id: "https://openalex.org/W100", title: "Valid Backward Ref", publication_year: 2024 }],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("Unexpected fetch URL", { status: 404 });
+    };
+
+    // 1. Blocked literal IPs, localhost, .local, non-http protocols (zero fetch calls)
+    const blockedCases = [
+      ["http://127.0.0.1/paper.pdf", /loopback IPv4/i],
+      ["http://127.0.2.3/paper.pdf", /loopback IPv4/i],
+      ["http://[::1]/paper.pdf", /loopback IPv6/i],
+      ["http://[::]/paper.pdf", /tidak spesifik/i],
+      ["http://[::ffff:127.0.0.1]/paper.pdf", /IPv6-mapped/i],
+      ["http://[::ffff:192.168.1.50]/paper.pdf", /IPv6-mapped/i],
+      ["http://192.168.1.1/paper.pdf", /RFC1918/i],
+      ["http://10.0.0.1/paper.pdf", /RFC1918/i],
+      ["http://172.16.0.1/paper.pdf", /RFC1918/i],
+      ["http://169.254.169.254/latest/meta-data", /link-local IPv4/i],
+      ["http://100.64.0.1/paper.pdf", /CGNAT/i],
+      ["http://198.18.0.1/paper.pdf", /198\.18\.0\.0\/15/i],
+      ["http://198.19.255.254/paper.pdf", /198\.18\.0\.0\/15/i],
+      ["http://240.0.0.1/paper.pdf", /240\.0\.0\.0\/4/i],
+      ["http://255.255.255.255/paper.pdf", /240\.0\.0\.0\/4/i],
+      ["http://[::ffff:198.18.0.1]/paper.pdf", /198\.18\.0\.0\/15/i],
+      ["http://[::ffff:240.0.0.1]/paper.pdf", /240\.0\.0\.0\/4/i],
+      ["http://0.0.0.1/paper.pdf", /non-routable/i],
+      ["http://[fe80::1]/paper.pdf", /link-local IPv6/i],
+      ["http://[fc00::1]/paper.pdf", /ULA/i],
+      ["http://localhost/paper.pdf", /localhost/i],
+      ["http://localhost./paper.pdf", /localhost/i],
+      ["http://sub.localhost./paper.pdf", /localhost/i],
+      ["http://printer.local/paper.pdf", /\.local/i],
+      ["http://foo.local./paper.pdf", /\.local/i],
+      ["file:///etc/passwd", /Unsupported PDF URL protocol/i],
+    ];
+    for (const [badUrl, expectedPattern] of blockedCases) {
+      await assert.rejects(
+        () => fetchPdfBuffer(badUrl, 5000, 1024 * 1024, 2, async () => {}, 60000, { lookupFn: publicLookup }),
+        expectedPattern,
+        `Expected ${badUrl} to be rejected before fetch`
+      );
+    }
+    assert.equal(fetchCalls, 0, "Blocked literal/local URLs must never invoke fetch()");
+
+    // 2. Hostname resolving via DNS to private/reserved IP or failing DNS fails closed (no retry, zero fetch calls)
+    let sleepCalls = 0;
+    await assert.rejects(
+      () =>
+        fetchPdfBuffer("https://internal.example.org/a.pdf", 5000, 1024 * 1024, 2, async () => {
+          sleepCalls++;
+        }, 60000, {
+          lookupFn: async () => [
+            { address: "93.184.216.34", family: 4 },
+            { address: "127.0.0.1", family: 4 },
+          ],
+        }),
+      /DNS mengarah ke alamat loopback IPv4/i
+    );
+    await assert.rejects(
+      () =>
+        fetchPdfBuffer("https://reserved-dns.example.org/a.pdf", 5000, 1024 * 1024, 2, async () => {
+          sleepCalls++;
+        }, 60000, {
+          lookupFn: async () => [{ address: "198.18.0.5", family: 4 }],
+        }),
+      /198\.18\.0\.0\/15/i
+    );
+    await assert.rejects(
+      () =>
+        fetchPdfBuffer("https://mapped-reserved-dns.example.org/a.pdf", 5000, 1024 * 1024, 2, async () => {
+          sleepCalls++;
+        }, 60000, {
+          lookupFn: async () => [{ address: "::ffff:240.0.0.1", family: 6 }],
+        }),
+      /240\.0\.0\.0\/4/i
+    );
+    await assert.rejects(
+      () =>
+        fetchPdfBuffer("https://missing.example.org/a.pdf", 5000, 1024 * 1024, 2, async () => {
+          sleepCalls++;
+        }, 60000, {
+          lookupFn: async () => {
+            const e = new Error("getaddrinfo ENOTFOUND missing.example.org");
+            e.code = "ENOTFOUND";
+            throw e;
+          },
+        }),
+      /fail-closed/i
+    );
+    assert.equal(fetchCalls, 0);
+    assert.equal(sleepCalls, 0, "SSRF/DNS rejection must not trigger retry sleeps");
+
+    // 3. Public URL still passes validation and uses redirect: "manual"
+    const validated = await assertPublicHttpUrl("https://example.org/public.pdf", { lookupFn: publicLookup });
+    assert.equal(validated.hostname, "example.org");
+    const okBuf = await fetchPdfBuffer("https://example.org/public.pdf", 5000, 1024 * 1024, 2, async () => {}, 60000, {
+      lookupFn: publicLookup,
+    });
+    assert.equal(okBuf.subarray(0, 5).toString("latin1"), "%PDF-");
+    assert.equal(fetchedUrls[0].redirect, "manual");
+
+    // 3b. Public hostname with trailing dot normalizes hostname for DNS lookup while preserving fetched URL
+    const lookedUpHosts = [];
+    const trailingDotLookup = async (hostname) => {
+      lookedUpHosts.push(hostname);
+      return [{ address: "93.184.216.34", family: 4 }];
+    };
+    const validatedDot = await assertPublicHttpUrl("https://example.org./paper.pdf", {
+      lookupFn: trailingDotLookup,
+    });
+    assert.equal(validatedDot.toString(), "https://example.org./paper.pdf");
+    assert.deepEqual(lookedUpHosts, ["example.org"]);
+    const trailingDotBuf = await fetchPdfBuffer(
+      "https://example.org./paper.pdf",
+      5000,
+      1024 * 1024,
+      2,
+      async () => {},
+      60000,
+      { lookupFn: trailingDotLookup }
+    );
+    assert.equal(trailingDotBuf.subarray(0, 5).toString("latin1"), "%PDF-");
+    assert.equal(fetchedUrls[fetchedUrls.length - 1].url, "https://example.org./paper.pdf");
+    assert.deepEqual(lookedUpHosts, ["example.org", "example.org"]);
+
+    // 4. Relative redirect across public hops succeeds; redirect to loopback rejected on hop 2 without fetching 127.0.0.1
+    const redirOkBuf = await fetchPdfBuffer("https://example.org/redir-ok.pdf", 5000, 1024 * 1024, 2, async () => {}, 60000, {
+      lookupFn: publicLookup,
+    });
+    assert.equal(redirOkBuf.subarray(0, 5).toString("latin1"), "%PDF-");
+
+    fetchedUrls.length = 0;
+    await assert.rejects(
+      () =>
+        fetchPdfBuffer("https://example.org/redir-to-local.pdf", 5000, 1024 * 1024, 2, async () => {}, 60000, {
+          lookupFn: publicLookup,
+        }),
+      /loopback IPv4/i
+    );
+    assert.equal(fetchedUrls.length, 1);
+    assert.equal(fetchedUrls[0].url, "https://example.org/redir-to-local.pdf");
+    assert.ok(!fetchedUrls.some((item) => item.url.includes("127.0.0.1")));
+
+    // 5. Redirect count > 5 is rejected
+    await assert.rejects(
+      () =>
+        fetchPdfBuffer("https://example.org/loop-0.pdf", 5000, 1024 * 1024, 2, async () => {}, 60000, {
+          lookupFn: publicLookup,
+        }),
+      /Terlalu banyak redirect PDF/i
+    );
+
+    // 6. fetchOaText with blocked pdfUrl refuses cleanly before fetch
+    fetchCalls = 0;
+    const oaBlocked = await fetchOaText({
+      pdfUrl: "http://127.0.0.1/secret.pdf",
+      withPdf: true,
+      _lookupFn: publicLookup,
+    });
+    assert.equal(fetchCalls, 0);
+    assert.equal(oaBlocked.scope, "UNAVAILABLE");
+    assert.match(oaBlocked.pdfFallbackNote || "", /loopback IPv4/i);
+
+    // 6b. Upstream OpenAlex metadata oaPdfUrl pointing to private RFC1918 IP is blocked without fetching PDF
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      fetchedUrls.push({ url: u, redirect: init?.redirect });
+      if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Foa-ssrf")) {
+        return new Response(
+          JSON.stringify({
+            id: "https://openalex.org/W557",
+            title: "Upstream SSRF Paper",
+            publication_year: 2025,
+            type: "article",
+            doi: "https://doi.org/10.1000/oa-ssrf",
+            best_oa_location: { pdf_url: "http://192.168.1.1/internal.pdf" },
+            abstract_inverted_index: { Safe: [0], abstract: [1] },
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Fssrf-seed")) {
+        return new Response(
+          JSON.stringify({
+            id: "https://openalex.org/W555",
+            title: "Seed With Untrusted Cited-By",
+            publication_year: 2025,
+            type: "article",
+            doi: "https://doi.org/10.1000/ssrf-seed",
+            cited_by_api_url: "https://127.0.0.1/internal-steal",
+            referenced_works: ["https://openalex.org/W100"],
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.includes("api.openalex.org/works/https://doi.org/10.1000%2Fhttp-seed")) {
+        return new Response(
+          JSON.stringify({
+            id: "https://openalex.org/W556",
+            title: "Seed With HTTP Cited-By",
+            publication_year: 2025,
+            type: "article",
+            doi: "https://doi.org/10.1000/http-seed",
+            cited_by_api_url: "http://api.openalex.org/works?filter=cites:W556",
+            referenced_works: ["https://openalex.org/W100"],
+          }),
+          { status: 200 }
+        );
+      }
+      if (decodeURIComponent(u).includes("filter=openalex:W100")) {
+        return new Response(
+          JSON.stringify({
+            results: [{ id: "https://openalex.org/W100", title: "Valid Backward Ref", publication_year: 2024 }],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("Unexpected fetch URL", { status: 404 });
+    };
+    fetchedUrls.length = 0;
+    const oaUpstreamBlocked = await fetchOaText({
+      doi: "10.1000/oa-ssrf",
+      withPdf: true,
+      _lookupFn: publicLookup,
+    });
+    assert.equal(oaUpstreamBlocked.scope, "ABSTRACT_ONLY");
+    assert.match(oaUpstreamBlocked.pdfFallbackNote || "", /RFC1918/i);
+    assert.ok(!fetchedUrls.some((item) => item.url.includes("192.168.1.1")));
+
+    // 7. traceCitations rejects off-host or non-https cited_by_api_url without fetching it, while still fetching references
+    fetchedUrls.length = 0;
+    const citSsrf = await traceCitations({ doi: "10.1000/ssrf-seed", direction: "both", limit: 2 });
+    assert.equal(citSsrf.citedBy.length, 0);
+    assert.equal(citSsrf.references.length, 1);
+    assert.equal(citSsrf.errors.length, 1);
+    assert.equal(citSsrf.errors[0].direction, "cited-by");
+    assert.match(citSsrf.errors[0].error, /hanya https:\/\/api\.openalex\.org/i);
+    assert.ok(!fetchedUrls.some((item) => item.url.includes("127.0.0.1")));
+
+    fetchedUrls.length = 0;
+    const citHttp = await traceCitations({ doi: "10.1000/http-seed", direction: "both", limit: 2 });
+    assert.equal(citHttp.citedBy.length, 0);
+    assert.equal(citHttp.references.length, 1);
+    assert.equal(citHttp.errors.length, 1);
+    assert.match(citHttp.errors[0].error, /hanya https:\/\/api\.openalex\.org/i);
+    assert.ok(!fetchedUrls.some((item) => item.url.startsWith("http://api.openalex.org")));
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

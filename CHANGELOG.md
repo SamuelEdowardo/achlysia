@@ -2,6 +2,15 @@
 
 All notable changes to Achlysia are documented in this file.
 
+## [1.0.7] - 2026-12-13
+
+Security patch release adding SSRF guards for open-access PDF retrieval and upstream OpenAlex `cited_by_api_url` fetching. Zero npm dependencies added; CLI, output schemas, MCP tool names, and Scout thresholds remain unchanged.
+
+### Fixed
+- **SSRF guard (`scripts/scholarly_search.mjs`):** `fetchPdfBuffer` (called by `fetchOaText` on upstream or caller PDF URLs) now validates every outbound URL via `assertPublicHttpUrl`: blocks non-`http:`/`https:` protocols, `localhost` and `.local` hostnames (with trailing-dot normalization), literal private/loopback/link-local/CGNAT/reserved IPv4 (`0.0.0.0/8`, `10.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `198.18.0.0/15`, `240.0.0.0/4` incl. `255.255.255.255`) and IPv6 (`::1`, `::`, `fe80::/10`, `fc00::/7`, plus IPv4-mapped `::ffff:*`) ranges, resolves non-literal hostnames via `dns/promises` `lookup(..., { all: true })` (fail-closed on lookup failure or any private address), and handles redirects manually (`redirect: "manual"`, max 5 hops on `301/302/303/307/308`), re-validating every redirect hop before fetching.
+- **OpenAlex cited-by host restriction:** `traceCitations` now validates that `seed.cited_by_api_url` uses `https:` and exact host `api.openalex.org` before fetching; disallowed or malformed URLs are recorded in `errors[]` without calling `fetch`, while backward `references` continue normally.
+- **Scope note:** Validating DNS separately before `fetch()` blocks literal private URLs, local hostnames, private DNS responses, and redirects to private addresses, while retaining a theoretical TOCTOU / DNS-rebinding window between lookup and socket connect.
+
 ## [1.0.6] - 2026-12-13
 
 Patch release fixing a critical Crossref retraction detection bug, false-green `doctor` checks, Scout academic citation/reference routing gaps, Claude marketplace/MCPB packaging, and consolidating the bilingual README. Zero npm dependencies added; CLI, output schemas, and MCP tool names remain backward-compatible.

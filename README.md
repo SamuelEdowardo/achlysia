@@ -4,7 +4,7 @@ Think. Research. Challenge. Create.
 
 **English** | **Bahasa Indonesia** (single bilingual file, zero drift between languages)
 
-**EN:** Achlysia (`v1.0.6`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
+**EN:** Achlysia (`v1.0.7`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
 
 - **Forge:** Evaluates ideas from first principles (market, competitors, feasibility, tech stack, architecture) and outputs a weighted score and decision gate.
 - **Argus:** Red-teams ideas, arguments, or designs to expose flaws, assumptions, and failure risks before you build.
@@ -13,7 +13,7 @@ Think. Research. Challenge. Create.
 - **Lens:** Inspects and extracts PDFs or open-access papers by section (`--section`, `--pages`, `--brief`) to avoid wasting tokens.
 - **Enchant + Paraphrasing:** Refines drafts structurally and rewrites academic prose cleanly without changing meaning, qualifiers, or citations.
 
-**ID:** Achlysia (`v1.0.6`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
+**ID:** Achlysia (`v1.0.7`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
 
 - **Forge:** Nilai ide dari prinsip dasar (pasar, kompetitor, feasibility, pilihan tech/stack, arsitektur) lalu dikasih skor dan gate keputusan.
 - **Argus:** Kritik ide, argumen, atau desain untuk mencari kelemahan, asumsi tersembunyi, dan risiko sebelum dibangun.
@@ -120,13 +120,13 @@ npx skills add SamuelEdowardo/achlysia --all -g
 ```
 
 ### 3. Claude Desktop One-Click Extension (`.mcpb`)
-- **EN:** Download `achlysia-v1.0.6.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
-- **ID:** Unduh `achlysia-v1.0.6.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
+- **EN:** Download `achlysia-v1.0.7.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
+- **ID:** Unduh `achlysia-v1.0.7.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
 
 ```bash
 npm run pack:mcpb:validate
 npm run pack:mcpb
-# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.0.6.mcpb
+# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.0.7.mcpb
 ```
 
 ### 4. Claude Web & Chat-Only Hosts (Manual ZIP / Prompt Adapters)
@@ -246,7 +246,7 @@ node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 
 ```text
 achlysia/
-├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.6)
+├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.7)
 ├── package.json                      # Metadata, npm scripts, and CLI entry points
 ├── manifest.json                     # MCPB v0.3 desktop extension manifest for Claude Desktop
 ├── .mcpbignore                       # Exclusions when packing .mcpb bundle
@@ -273,5 +273,5 @@ achlysia/
 
 ## Releases, Changelog & License / Rilis, Changelog & Lisensi
 
-- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.0.6`). Released under the [MIT License](./LICENSE). Requires Node.js 18+.
-- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.0.6`). Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.
+- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.0.7`). Released under the [MIT License](./LICENSE). Requires Node.js 18+.
+- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.0.7`). Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.
