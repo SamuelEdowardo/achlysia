@@ -187,3 +187,34 @@ test("Claude plugin, marketplace, and MCPB manifest schemas match package.json v
     fs.rmSync(tmpOutDir, { recursive: true, force: true });
   }
 });
+
+test("Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links", () => {
+  assert.equal(fs.existsSync(path.join(ROOT, "README.id.md")), false, "README.id.md must be removed");
+  const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
+  assert.doesNotMatch(readme, /README\.id\.md/, "README.md must not link to deleted README.id.md");
+
+  // Both EN and ID blocks must cover key sections and all 7 modules
+  assert.match(readme, /\*\*EN:\*\*/);
+  assert.match(readme, /\*\*ID:\*\*/);
+  for (const mod of ["Forge", "Scholar", "Lens", "Argus", "Enchant", "Paraphrasing", "Scout"]) {
+    assert.ok(readme.includes(mod), `README.md missing module ${mod}`);
+  }
+  assert.match(readme, /When to use:/);
+  assert.match(readme, /Kapan dipakai:/);
+  assert.match(readme, /Example prompt:/);
+  assert.match(readme, /Contoh prompt:/);
+  assert.match(readme, /Expected output:/);
+  assert.match(readme, /Keluaran yang diharapkan:/);
+  assert.match(readme, /npx skills add SamuelEdowardo\/achlysia/);
+  assert.match(readme, /marketplace add SamuelEdowardo\/achlysia/);
+  assert.match(readme, /\.mcpb/);
+  assert.match(readme, /MIT License/);
+
+  // Relative markdown links inside README.md (except CHANGELOG.md added in Butir 6 or skip? Wait: check existing targets!)
+  const linkRe = /\[[^\]]+\]\((\.\/[^)#\s]+)\)/g;
+  for (const m of readme.matchAll(linkRe)) {
+    if (m[1] === "./CHANGELOG.md") continue; // CHANGELOG.md created in release step (Butir 6)
+    const target = path.resolve(ROOT, m[1]);
+    assert.ok(fs.existsSync(target), `Broken relative link in README.md: ${m[1]}`);
+  }
+});

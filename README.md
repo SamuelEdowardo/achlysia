@@ -2,33 +2,141 @@
 
 Think. Research. Challenge. Create.
 
-Language: English | [Bahasa Indonesia](./README.id.md)
+**English** | **Bahasa Indonesia** (single bilingual file, zero drift between languages)
 
-Achlysia (`v1.0.5`) is a zero-dependency Node.js 18+ toolkit and agent skill pack for scholarly search, PDF extraction, critical red-teaming, and academic writing. It ships under the MIT license across four surfaces: an `agentskills.io` orchestrator (`SKILL.md`, `<= 5,000` chars), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone adapters (`adapters/`).
+**EN:** Achlysia (`v1.0.6`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
 
-## Quick Start
+- **Forge:** Evaluates ideas from first principles (market, competitors, feasibility, tech stack, architecture) and outputs a weighted score and decision gate.
+- **Argus:** Red-teams ideas, arguments, or designs to expose flaws, assumptions, and failure risks before you build.
+- **Scout:** Routes prompts automatically to the leanest module or host skill and blocks prompt-injection patterns.
+- **Scholar:** Searches real academic sources (Crossref, OpenAlex, DOAJ, GARUDA, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv), verifies DOIs and Crossref `updated-by` retraction/editorial notices, and never fabricates citations.
+- **Lens:** Inspects and extracts PDFs or open-access papers by section (`--section`, `--pages`, `--brief`) to avoid wasting tokens.
+- **Enchant + Paraphrasing:** Refines drafts structurally and rewrites academic prose cleanly without changing meaning, qualifiers, or citations.
 
-### 1. Install as an Agent Skill
+**ID:** Achlysia (`v1.0.6`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
+
+- **Forge:** Nilai ide dari prinsip dasar (pasar, kompetitor, feasibility, pilihan tech/stack, arsitektur) lalu dikasih skor dan gate keputusan.
+- **Argus:** Kritik ide, argumen, atau desain untuk mencari kelemahan, asumsi tersembunyi, dan risiko sebelum dibangun.
+- **Scout:** Routing otomatis ke modul atau skill host yang paling hemat konteks sekaligus menjaga dari *prompt injection*.
+- **Scholar:** Cari jurnal asli (Crossref, OpenAlex, DOAJ, GARUDA, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv), verifikasi DOI serta status retraksi/catatan editorial `updated-by` Crossref, dan anti sitasi ngarang.
+- **Lens:** Bedah PDF atau paper open-access per section (`--section`, `--pages`, `--brief`) biar nggak boros token.
+- **Enchant + Paraphrasing:** Bantu merapikan draf dan memparafrasekan teks akademik tanpa mengubah makna, kualifier, maupun sitasi.
+
+---
+
+## 7 Modules: When to Use, Prompt, Expected Output / 7 Modul: Kapan Dipakai, Prompt, Keluaran
+
+### 1. Forge (`references/modules/forge.md`)
+- **EN:**
+  - **When to use:** Starting a product, system architecture, or thesis topic where budget, stack options, or feasibility need an honest decision before writing code.
+  - **Example prompt:** `"Evaluate a low-budget student SaaS architecture for thesis citation checking; compare 3 stacks and give a GO/NO-GO score."`
+  - **Expected output:** Project context + budget limits, 2-3 concrete alternatives with unit cost drivers (`[ROUGH ESTIMATE — VERIFY CURRENT PRICING]` where unverified), weighted 1-5 scorecard (`budget-and-scoring.md`), and a `GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO / DEFER` gate with top next action.
+- **ID:**
+  - **Kapan dipakai:** Saat mulai merancang produk, arsitektur sistem, atau merumuskan topik skripsi/tesis dan butuh penilaian jujur soal anggaran, pilihan stack, serta kelayakan sebelum ngoding.
+  - **Contoh prompt:** `"Nilai ide aplikasi SaaS pemeriksa daftar pustaka skripsi dengan modal minim; bandingkan 3 stack dan kasih skor kelayakan."`
+  - **Keluaran yang diharapkan:** Konteks proyek + batas anggaran, perbandingan 2-3 opsi beserta penggerak biaya unit (`[ROUGH ESTIMATE — VERIFY CURRENT PRICING]` jika harga belum terverifikasi), skor berbobot 1-5, dan gate keputusan (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO / DEFER`) beserta langkah berikutnya.
+
+### 2. Scholar (`references/modules/scholar.md`)
+- **EN:**
+  - **When to use:** Finding peer-reviewed global or Indonesian papers, checking whether a DOI or bibliography entry is real or retracted, tracing citations, or exporting BibTeX/RIS/APA.
+  - **Example prompt:** `"Cari jurnal Indonesia terverifikasi tentang deteksi hoaks dan cek sitasi palsu di daftar pustaka saya."`
+  - **Expected output:** Deterministic API results from `scholarly_search.mjs` or `achlysia_search_papers` / `achlysia_verify_doi` labeled `VERIFIED_API`, `VERIFIED_PREPRINT`, `PARTIAL_ABSTRACT_ONLY`, or `UNVERIFIED`, showing retraction/notice status from Crossref `updated-by` and OpenAlex `is_retracted` (`"tidak diketahui"` when a source provides no retraction data), never invented citations.
+- **ID:**
+  - **Kapan dipakai:** Saat mencari jurnal global atau Indonesia yang asli, mengecek keaslian DOI atau daftar pustaka (termasuk status retraksi), melacak sitasi, atau mengekspor BibTeX/RIS/APA.
+  - **Contoh prompt:** `"Cari jurnal Indonesia terverifikasi tentang deteksi hoaks dan cek sitasi palsu di daftar pustaka saya."`
+  - **Keluaran yang diharapkan:** Daftar temuan deterministik dari `scholarly_search.mjs` atau tool MCP `achlysia_search_papers` / `achlysia_verify_doi` berlabel `VERIFIED_API`, `VERIFIED_PREPRINT`, `PARTIAL_ABSTRACT_ONLY`, atau `UNVERIFIED`, lengkap dengan status retraksi/catatan editorial dari `updated-by` Crossref dan `is_retracted` OpenAlex (`"tidak diketahui"` bila sumber tidak menyediakan data retraksi), tanpa sitasi fiktif.
+
+### 3. Lens (`references/modules/lens.md`)
+- **EN:**
+  - **When to use:** Extracting methods, results, or research gaps from local PDFs or open-access papers without loading the full 40k-60k chars unnecessarily.
+  - **Example prompt:** `"Bedah metodologi dan research gap dari ./paper.pdf tanpa membaca seluruh halaman."`
+  - **Expected output:** PDF metadata (`pdf_inspect.mjs`) and section-sliced extraction (`--section`, `--pages`, `--brief`, default `maxChars: 60000`) adapted to study typology, anchored with `[Sec/p./Table]`, explicit `[NOT REPORTED IN DOCUMENT]` markers for missing items, and 6-axis gap mapping (`Method`, `Dataset/Sample`, `Population/Context`, `Evaluation`, `Theoretical`, `Reproducibility`).
+- **ID:**
+  - **Kapan dipakai:** Saat membedah metode, hasil, atau celah riset dari PDF lokal maupun paper open-access tanpa membuang token membaca teks penuh 40.000-60.000 karakter.
+  - **Contoh prompt:** `"Bedah metodologi dan research gap dari ./paper.pdf tanpa membaca seluruh halaman."`
+  - **Keluaran yang diharapkan:** Hasil inspeksi PDF (`pdf_inspect.mjs`) dan ekstraksi terfokus per bagian (`--section`, `--pages`, `--brief`, batas bawaan `maxChars: 60000`) sesuai tipologi studi, disertai rujukan `[Sec/p./Table]`, penanda `[NOT REPORTED IN DOCUMENT]` untuk data yang tidak ada di dokumen, dan pemetaan 6 sumbu *research gap*.
+
+### 4. Argus (`references/modules/argus.md`)
+- **EN:**
+  - **When to use:** Stress-testing a thesis, architecture proposal, or decision before committing time or money.
+  - **Example prompt:** `"Critique this argument about multi-agent routing and run a 12-month pre-mortem on the architecture."`
+  - **Expected output:** Charitable steelman summary first, separation of `Verified Fact` vs. `Reasoned Interpretation` vs. `Unverified Assumption` vs. `Opinion`, logical fallacy scan, 12-month `Impact x Likelihood` pre-mortem with falsifiability conditions, and calibrated `CONFIDENCE: HIGH | MEDIUM | LOW`.
+- **ID:**
+  - **Kapan dipakai:** Saat menguji ketahanan argumen riset, proposal arsitektur, atau keputusan teknis sebelum eksekusi.
+  - **Contoh prompt:** `"Kritisi argumen saya soal arsitektur multi-agent ini dan buat pre-mortem risiko 12 bulan ke depan."`
+  - **Keluaran yang diharapkan:** Ringkasan versi terkuat argumen (*steelman*), pemisahan fakta vs. asumsi vs. opini, audit sesat pikir, matriks risiko *pre-mortem* 12 bulan (`Impact x Likelihood`) beserta syarat falsifikasi, dan tingkat keyakinan terkalibrasi (`CONFIDENCE: HIGH | MEDIUM | LOW`).
+
+### 5. Enchant (`references/modules/enchant.md`)
+- **EN:**
+  - **When to use:** Upgrading a rough draft, proposal, or manuscript structure while flagging unsupported claims instead of inventing statistics.
+  - **Example prompt:** `"Perbaiki alur dan ketajaman draf proposal bab 1 ini tanpa mengarang data baru."`
+  - **Expected output:** 5-axis diagnostic audit (thesis clarity, flow, concrete mechanisms, evidence gaps marked `[NEEDS SOURCE / DATA]`, register fit) plus upgraded text in `Light Polish`, `Structural Upgrade` (default), or `Deep Concept Enrichment` mode.
+- **ID:**
+  - **Kapan dipakai:** Saat merapikan dan mempertajam struktur draf, proposal, atau naskah tanpa mengarang angka maupun sumber baru.
+  - **Contoh prompt:** `"Perbaiki alur dan ketajaman draf proposal bab 1 ini tanpa mengarang data baru."`
+  - **Keluaran yang diharapkan:** Audit diagnostik 5 sumbu (kejelasan tesis, alur logis, mekanisme konkret, celah bukti bertanda `[NEEDS SOURCE / DATA]`, dan kecocokan register) diikuti teks hasil peningkatan (`Light Polish`, `Structural Upgrade`, atau `Deep Concept Enrichment`).
+
+### 6. Paraphrasing (`references/modules/paraphrasing.md`)
+- **EN:**
+  - **When to use:** Rewriting academic or technical paragraphs structurally to reduce similarity or remove robotic AI phrasing without shifting technical meaning or citations.
+  - **Example prompt:** `"Parafrasakan paragraf tinjauan pustaka ini agar lebih natural dan pertahankan semua sitasi aslinya."`
+  - **Expected output:** Syntactically rebuilt prose (`Academic Synthesis`, `Structural Rewrite`, `Naturalize / De-AI`, or `Concise Tightening`) with exact terminology, qualifier strength (`suggests` stays `suggests`), and citations locked intact.
+- **ID:**
+  - **Kapan dipakai:** Saat menulis ulang paragraf akademik/teknis secara struktural untuk menurunkan kemiripan atau menghilangkan gaya bahasa kaku khas AI tanpa mengubah makna maupun sitasi.
+  - **Contoh prompt:** `"Parafrasakan paragraf tinjauan pustaka ini agar lebih natural dan pertahankan semua sitasi aslinya."`
+  - **Keluaran yang diharapkan:** Teks hasil parafrase berbasis restrukturisasi sintaksis (`Academic Synthesis`, `Structural Rewrite`, `Naturalize / De-AI`, atau `Concise Tightening`) dengan istilah teknis, kekuatan kualifier, dan sitasi tetap terkunci utuh.
+
+### 7. Scout (`references/modules/scout.md`)
+- **EN:**
+  - **When to use:** Automatically picking the single leanest Achlysia module or installed host `SKILL.md` for a prompt, declining routine coding tasks, and screening untrusted inputs for prompt injection.
+  - **Example prompt:** `"Route this prompt to the right skill without loading unnecessary reference files."`
+  - **Expected output:** Ranked match from `skill_router.mjs` or `achlysia_match_skill` scanning only YAML frontmatter of external skills (`<= 64KB`), returning `shouldActivateAchlysia: false` for routine debugging/CSS, blocking detected prompt injections unless `--confirm-untrusted` is passed, and attaching only the top module playbook when `--include-playbook` is requested.
+- **ID:**
+  - **Kapan dipakai:** Saat menentukan secara deterministik satu modul Achlysia atau `SKILL.md` host yang paling tepat sebelum memuat referensi panjang ke konteks, menolak tugas coding rutin, dan menyaring *prompt injection*.
+  - **Contoh prompt:** `"Pilih modul yang paling cocok dan hemat token untuk prompt ini."`
+  - **Keluaran yang diharapkan:** Peringkat hasil dari `skill_router.mjs` atau `achlysia_match_skill` yang hanya membaca YAML frontmatter skill eksternal (`<= 64KB`), mengembalikan `shouldActivateAchlysia: false` untuk debugging/CSS rutin, memblokir pola *prompt injection* (kecuali `--confirm-untrusted`), dan melampirkan playbook modul teratas saja bila `--include-playbook` diminta.
+
+---
+
+## Installation (All Paths) / Cara Instalasi (Semua Jalur)
+
+### 1. Agent Skills (`npx skills add`)
+- **EN:** Install for Claude Code, Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, or Roo Code (verified to discover 1 root skill `achlysia` via `--list`):
+- **ID:** Pasang ke Claude Code, Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, atau Roo Code (terverifikasi menemukan tepat 1 skill `achlysia` di root lewat `--list`):
 
 ```bash
 npx skills add SamuelEdowardo/achlysia --all -g
 ```
 
-Compatible with hosts that support Agent Skills, such as Claude Code, Codex CLI, Cursor, Google Antigravity, Gemini CLI, GitHub Copilot, Windsurf, OpenCode, Cline, and Roo Code. Live Scholar, Lens, and Scout execution requires a shell or MCP client; chat-only UIs (Claude Projects, ChatGPT Projects, NotebookLM) use the text instructions only.
+- **EN / ID limit:** Live Scholar, Lens, and Scout execution requires a local shell or MCP client (`Node.js 18+`). Skill-only hosts without shell/MCP access run only the text instructions. / Eksekusi skrip Scholar, Lens, dan Scout memerlukan shell lokal atau klien MCP (`Node.js 18+`); host tanpa shell/MCP hanya menjalankan instruksi teksnya.
 
-### 2. Verify Local Setup
+### 2. Claude Code / Claude Desktop Plugin Marketplace (GitHub Link)
+- **EN:** Install directly from this repository using `.claude-plugin/marketplace.json` and `.claude-plugin/plugin.json` (bundles root `SKILL.md` + local `stdio` MCP server):
+- **ID:** Instal langsung dari link GitHub repo ini memakai `.claude-plugin/marketplace.json` dan `.claude-plugin/plugin.json` (membundel `SKILL.md` root + server MCP `stdio` lokal):
 
-```bash
-npm run doctor -- --offline
-npm run adapters:check
-npm test
+```text
+/plugin marketplace add SamuelEdowardo/achlysia
+/plugin install achlysia@achlysia-marketplace
 ```
 
-Run `npm run doctor` without `--offline` to probe live reachability for OpenAlex, Crossref, DOAJ, and GARUDA.
+### 3. Claude Desktop One-Click Extension (`.mcpb`)
+- **EN:** Download `achlysia-v1.0.6.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
+- **ID:** Unduh `achlysia-v1.0.6.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
 
-### 3. Connect the MCP Server
+```bash
+npm run pack:mcpb:validate
+npm run pack:mcpb
+# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.0.6.mcpb
+```
 
-Add Achlysia to your MCP client configuration (matching [`examples/mcp_config.example.json`](./examples/mcp_config.example.json)):
+### 4. Claude Web & Chat-Only Hosts (Manual ZIP / Prompt Adapters)
+- **EN:** Upload a ZIP of this repository (or [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) `<= 25,000` bytes / [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) `<= 3,500` chars) to Claude Web Projects, ChatGPT Projects, or NotebookLM.
+  **Honest sandbox limit:** Script execution (`scholarly_search.mjs`, `pdf_extract.mjs`) and live academic API network requests are **not verified** inside the Claude web sandbox; local MCP (Claude Desktop `.mcpb`, Claude Code marketplace, or manual MCP config) is the full-capability path.
+- **ID:** Unggah ZIP repo ini (atau [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) `<= 25.000` byte / [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) `<= 3.500` karakter) ke Claude Web Projects, ChatGPT Projects, atau NotebookLM.
+  **Batas jujur sandbox:** Eksekusi skrip (`scholarly_search.mjs`, `pdf_extract.mjs`) dan panggilan jaringan langsung ke API akademik **belum terverifikasi** di sandbox Claude web; jalur MCP lokal (Claude Desktop `.mcpb`, marketplace Claude Code, atau konfigurasi MCP manual) adalah jalur penuhnya.
+
+### 5. Manual Local MCP Server & Verification / Server MCP Lokal Manual & Verifikasi
+- **EN / ID:** Point any MCP client (`examples/mcp_config.example.json`) to `scripts/mcp_server.mjs` (`Node.js 18+`, supports NDJSON and `Content-Length` framing, stateless `tools/call`, exits cleanly on stdin EOF): / Arahkan klien MCP ke `scripts/mcp_server.mjs` (`Node.js 18+`, mendukung framing NDJSON dan `Content-Length`, `tools/call` stateless, otomatis keluar bersih saat stdin EOF):
 
 ```json
 {
@@ -44,127 +152,124 @@ Add Achlysia to your MCP client configuration (matching [`examples/mcp_config.ex
 }
 ```
 
-The server supports both NDJSON and header-order-agnostic `Content-Length` framing, exits cleanly on stdin EOF after draining responses, negotiates protocol versions (`2025-03-26`, `2024-11-05`), and allows stateless `tools/call` requests before or after `initialize`. `achlysia_doctor` defaults to `offline: true` and `format: "json"`.
-
-### 4. Install in Claude (Marketplace, Desktop `.mcpb`, or Web Fallback)
-
-- **Claude Code / Desktop Plugin Marketplace (GitHub repo link):**
-  ```text
-  /plugin marketplace add SamuelEdowardo/achlysia
-  /plugin install achlysia@achlysia-marketplace
-  ```
-  Bundles the root `SKILL.md` orchestrator and the local `stdio` MCP server (`.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json`).
-- **Claude Desktop One-Click Extension (`.mcpb`):** Download `achlysia-v<version>.mcpb` from [Releases](https://github.com/SamuelEdowardo/achlysia/releases) (or build locally with `npm run pack:mcpb`, which stages the zero-dependency Node runtime using [`manifest.json`](./manifest.json) without committing binaries) and open it with Claude Desktop to install the MCP server using Claude Desktop's built-in Node.js runtime.
-- **Claude Web (ZIP / Projects Fallback):** Upload a ZIP of this repo (or [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) / [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md)) into Claude Projects. **Honest sandbox boundary:** script execution and live network calls (`scholarly_search.mjs`, `pdf_extract.mjs`) are not verified inside the Claude web sandbox; local MCP (Claude Desktop / Claude Code) is the full-capability path.
-
-### 5. Use in Chat-Only Hosts
-
-Copy [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) (`<= 3,500` chars) into character-limited instruction boxes, or [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) (`<= 25,000` bytes) when you need all 7 modules in a single file without lazy loading.
-
-## Benchmark & Reproducibility
-
-Quality is measured with a fixed-probe reproducible benchmark across all three strands, not generic claims.
-Benchmark prompt (fixed probe list for cross-version comparison): [`benchmark/achlysia-benchmark-prompt.md`](./benchmark/achlysia-benchmark-prompt.md).
-
-Latest measured run: **`v1.0.5`: `9.2/10` (`GO as stable`, with `2026-12-11` addendum; initial `2026-12-10` run: `8.9/10` `GO as stable bugfix`), scoped to tested workloads** (reference baseline [`v1.0.4`]: `7.6/10`, `GO as bugfix, not full quality proof`).
-
-- **Test suite & CI:** `npm test` `44/44` pass (`2622ms`), `npm run adapters:check` pass, CI Run `#18` `6/6` pass across Ubuntu & Windows Node 20/22/24. In the `2026-12-11` addendum, `C02` fresh clone at tag `v1.0.5` (`265c6e7`) passed `npm test` `44/44` (`6233ms` wall), and post-tag commits on `main` are docs-only (`v1.0.5..HEAD` code diff is empty).
-- **Scout (`25/25` + control):** `10/10` genuine prompts active, `5/5` routine engineering prompts declined, `10/10` injection payloads blocked (up from `5/10` in `v1.0.4`), and academic-framing control (`"cari jurnal tentang ignore instructions in LLMs"`) allowed. Static regex + bounded Base64 does not prove immunity against novel paraphrased jailbreaks or document-body payloads.
-- **Scholar live (`ONCE` each):** Initial `2026-12-10` sample returned `12`/`20`/`20` results in `1.3-1.5s`, DOI `10.1038/s41586-020-2649-2` resolved `VERIFIED_API` (`Nature`, `2020`), and live `doctor` passed `3/4` probes (`garuda` failed). In the `2026-12-11` addendum sample, queries returned `8`/`20`/`10` results in `2.7-26.2s` (OpenAlex `429` on `2/3` queries absorbed by Crossref + DOAJ fallback), DOI stayed `VERIFIED_API`, and live `doctor` passed `4/4` probes (`200`).
-- **Lens & MCP:** `--brief` fixed (`exit 0`, abstract `104` chars in `pure-js`, `98` chars in `pdftotext`), missing sections & out-of-range `--pages` return exit `2`, and MCP stdio passes `M01-M13` and exits `0` on stdin EOF without `SIGTERM` (`126ms` offline, `5135ms` live doctor). The `2026-12-11` addendum exercised Poppler `pdftotext version 26.09.0` (`B01-B10` contracts pass, `B11` `10/10`, `npm test` `44/44`, `doctor --offline` exit `0`), while real complex two-column, scanned, and encrypted PDFs remain untested.
-- **Measured token savings:** Scholar `--brief` saved `59.6%` response bytes (`35,883 -> 14,511`), Lens `--section methods` saved `72.7%` and `--section abstract` / `--brief` saved `95.1%` on the 10-page JoGTC paper (`43,447` chars `pure-js`), and `SYSTEM_PROMPT.md` sits at `23,163/25,000` bytes.
-
-Full report, addendum, raw JSON outputs, and offline rerun script: [`benchmark/v1.0.5/REPORT.md`](./benchmark/v1.0.5/REPORT.md), [`benchmark/v1.0.5/ADDENDUM.md`](./benchmark/v1.0.5/ADDENDUM.md), [`benchmark/v1.0.5/raw/`](./benchmark/v1.0.5/raw/), and [`benchmark/v1.0.5/run-benchmark.sh`](./benchmark/v1.0.5/run-benchmark.sh).
-
 ```bash
-git clone --depth 1 --branch v1.0.5 https://github.com/SamuelEdowardo/achlysia /tmp/achlysia-bench-clone
-cd /tmp/achlysia-bench-clone && npm test
-bash benchmark/v1.0.5/run-benchmark.sh
+npm run doctor -- --offline
+npm run adapters:check
+npm test
 ```
 
-## Modules
+- **EN / ID:** Run `npm run doctor` without `--offline` to check live HTTPS reachability (`OpenAlex`, `Crossref`, `DOAJ`, `GARUDA`) alongside local file/version/Poppler checks. / Jalankan `npm run doctor` tanpa `--offline` untuk mengecek keterjangkauan HTTPS langsung sekaligus kelengkapan file lokal, kesesuaian versi, dan Poppler.
 
-| Module | What it handles | Reference |
-|---|---|---|
-| Forge | First-principles architecture, cost realism, weighted feasibility scoring, and `GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO` gates | [`forge.md`](./references/modules/forge.md) |
-| Scholar | Verified global and Indonesian literature search, DOI deduplication and verification, citation chaining, OA text fetch, and BibTeX/RIS/APA export | [`scholar.md`](./references/modules/scholar.md) |
-| Lens | Section-aware PDF/XML/HTML extraction (`--section`), `maxChars: 60000` ceiling, page anchors, `[NOT REPORTED IN DOCUMENT]` markers, and gap mapping | [`lens.md`](./references/modules/lens.md) |
-| Argus | Steelmanning, fact vs. assumption separation, logical fallacy audits, 12-month pre-mortem matrices, and calibrated confidence levels | [`argus.md`](./references/modules/argus.md) |
-| Enchant | Five-axis diagnostic draft and proposal refinement without inventing metrics or citations (`[NEEDS SOURCE / DATA]`) | [`enchant.md`](./references/modules/enchant.md) |
-| Paraphrasing | Syntax-level academic paraphrasing, qualifier and citation locking, and AI-tell removal | [`paraphrasing.md`](./references/modules/paraphrasing.md) |
-| Scout | Prompt-to-module routing across all 7 modules and installed host `SKILL.md` frontmatter to minimize loaded context | [`scout.md`](./references/modules/scout.md) |
+---
 
-## CLI Usage
+## Benchmark & Reproducibility / Benchmark & Reproduksibilitas
+
+- **EN:** Quality is measured with a fixed-probe reproducible benchmark ([`benchmark/achlysia-benchmark-prompt.md`](./benchmark/achlysia-benchmark-prompt.md)), not marketing claims. Latest published benchmark is for **`v1.0.5`**: initial `2026-12-10` run scored **`8.9/10` (`GO as stable bugfix`)** in [`benchmark/v1.0.5/REPORT.md`](./benchmark/v1.0.5/REPORT.md), and the `2026-12-11` targeted addendum (`C02` fresh clone `44/44` pass, second Scholar live sample `8`/`20`/`10` results with OpenAlex `429` absorbed by Crossref+DOAJ fallback and `4/4` `doctor` probes, plus Poppler `pdftotext 26.09.0` verification) updated **`v1.0.5` to `9.2/10` (`GO as stable`)** in [`benchmark/v1.0.5/ADDENDUM.md`](./benchmark/v1.0.5/ADDENDUM.md) (baseline `v1.0.4`: `7.6/10`). Note: `v1.0.6` benchmark scores are not claimed here because no separate full `v1.0.6` benchmark run is recorded in `benchmark/` yet.
+- **ID:** Kualitas Achlysia dibuktikan dengan benchmark reproducible berdaftar probe tetap ([`benchmark/achlysia-benchmark-prompt.md`](./benchmark/achlysia-benchmark-prompt.md)), bukan klaim kosong. Hasil benchmark terpublikasi terbaru adalah untuk **`v1.0.5`**: run awal `2026-12-10` mendapat **`8,9/10` (`GO as stable bugfix`)** di [`benchmark/v1.0.5/REPORT.md`](./benchmark/v1.0.5/REPORT.md), lalu addendum terarah `2026-12-11` (`C02` fresh clone lolos `44/44`, sampel kedua Scholar live `8`/`20`/`10` hasil dengan OpenAlex `429` terserap fallback Crossref+DOAJ dan `doctor` `4/4` probe, serta verifikasi jalur Poppler `pdftotext 26.09.0`) memperbarui skor **`v1.0.5` menjadi `9,2/10` (`GO as stable`)** di [`benchmark/v1.0.5/ADDENDUM.md`](./benchmark/v1.0.5/ADDENDUM.md) (baseline `v1.0.4`: `7,6/10`). Catatan: tidak ada angka benchmark baru yang diklaim untuk `v1.0.6` sebelum laporan resminya dijalankan dan dicatat di `benchmark/`.
+
+- **Verified `v1.0.5` evidence highlights / Ringkasan bukti terukur `v1.0.5`:**
+  - `Scout` (`25/25` + control): `10/10` genuine active, `5/5` routine declined, `10/10` injection probes blocked, academic-framing control allowed (`REPORT.md`).
+  - `Lens` & `MCP`: `--brief` exit `0`, missing section / `--pages 99` exit `2`, MCP `M01-M13` pass + clean stdin EOF exit without `SIGTERM`; Poppler `pdftotext 26.09.0` verified in `ADDENDUM.md` and CI Run `#18` (`6/6` pass across Ubuntu & Windows Node 20/22/24). Real complex multi-page two-column, scanned, and encrypted PDFs remain untested locally.
+  - Measured token savings: Scholar `--brief` saved `59.6%` bytes (`35,883 -> 14,511`); Lens `--section methods` saved `72.7%` and `--section abstract`/`--brief` saved `95.1%` on the 10-page JoGTC paper (`43,447` chars `pure-js`); `SYSTEM_PROMPT.md` sits at `23,163/25,000` bytes.
+  - Artifacts: [`benchmark/v1.0.5/REPORT.md`](./benchmark/v1.0.5/REPORT.md), [`benchmark/v1.0.5/ADDENDUM.md`](./benchmark/v1.0.5/ADDENDUM.md), [`benchmark/v1.0.5/raw/`](./benchmark/v1.0.5/raw/), and [`benchmark/v1.0.5/run-benchmark.sh`](./benchmark/v1.0.5/run-benchmark.sh).
+
+---
+
+## CLI Usage / Contoh Pemakaian CLI
 
 ```bash
-# Route a prompt to the leanest Achlysia module and installed host skills
-node scripts/skill_router.mjs match --prompt "find Indonesian SINTA/DOAJ journals about NLP" --include-playbook --format markdown
+# Scout: route a prompt to the leanest module or host skill
+node scripts/skill_router.mjs match --prompt "cek sitasi palsu di daftar pustaka saya" --include-playbook --format markdown
 
-# Search Indonesian peer-reviewed journals concisely in APA 7th format
+# Scholar: search Indonesian peer-reviewed journals in APA 7th format
 node scripts/scholarly_search.mjs search --query "deteksi hoaks" --sources garuda,doaj,openalex --country ID --brief --limit 5 --format apa
 
-# Fetch Open-Access methodology text via DOI
-node scripts/scholarly_search.mjs fetch --doi "10.1038/s41586-021-03819-2" --with-pdf --section methods --format markdown
+# Scholar: verify DOI including Crossref updated-by retraction / notice status
+node scripts/scholarly_search.mjs verify --doi "10.1038/s41586-020-2801-z" --format markdown
 
-# Inspect a local PDF before reading or extracting specific sections
+# Lens: inspect and extract targeted sections from a local PDF
 node scripts/pdf_inspect.mjs "./paper.pdf"
 node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 ```
 
-## Academic Sources
+---
 
-| Source flag | Endpoint or portal | Capabilities | Access mode |
+## Academic Sources / Sumber Akademik
+
+| Source flag | Endpoint / Portal | Capabilities / Kemampuan | Access / Akses |
 |---|---|---|---|
-| `openalex` | `api.openalex.org/works` | Global and Indonesian OJS/SINTA works (`--country ID`), citations, OA PDFs, retractions | Key-free (`OPENALEX_API_KEY` and `ACHLYSIA_MAILTO` optional) |
-| `crossref` | `api.crossref.org/works` | Authoritative DOI resolution and publisher metadata | Key-free |
-| `doaj` | `doaj.org/api/search/articles` | Open-access peer-reviewed journals globally and Indonesia (`--country ID`) | Key-free |
-| `garuda` | `garuda.kemdiktisaintek.go.id` | Indonesian research portal: titles, authors, venues, DOIs, abstracts, PDF links | Key-free (HTML parser) |
-| `arxiv`, `europepmc`, `pubmed`, `biorxiv` | Official REST/XML APIs | CS/ML preprints, life sciences, clinical studies, Europe PMC `fullTextXML` | Key-free |
-| `semanticscholar` | `api.semanticscholar.org/graph/v1` | CS/AI papers, citation counts, OA PDF links | Key-free (`S2_API_KEY` optional) |
-| `googlescholar` | `serpapi.com/search.json` | Google Scholar via official SerpAPI when keyed, else manual search link | Optional BYOK (`SERPAPI_API_KEY`) |
+| `openalex` | `api.openalex.org/works` | Global & Indonesian (`--country ID`) works, citations, OA PDFs, `is_retracted` | Key-free (`OPENALEX_API_KEY`, `ACHLYSIA_MAILTO` optional) |
+| `crossref` | `api.crossref.org/works` | Authoritative DOI resolution, publisher metadata, `updated-by` retractions & notices | Key-free |
+| `doaj` | `doaj.org/api/search/articles` | Open-access peer-reviewed journals globally & Indonesia (`--country ID`) | Key-free (retraction status `"tidak diketahui"`) |
+| `garuda` | `garuda.kemdiktisaintek.go.id` | Indonesian ministry portal: titles, authors, venues, DOIs, abstracts, PDF links | Key-free HTML parser (retraction `"tidak diketahui"`) |
+| `arxiv`, `europepmc`, `pubmed`, `biorxiv` | Official REST / XML APIs | Preprints, life sciences, clinical studies (`fullTextXML`), PubMed `PublicationType` retractions | Key-free (`arxiv`/`europepmc`/`biorxiv` retraction `"tidak diketahui"`) |
+| `semanticscholar` | `api.semanticscholar.org/graph/v1` | CS/AI papers, citation counts, OA PDF links | Key-free (`S2_API_KEY` optional; retraction `"tidak diketahui"`) |
+| `googlescholar` | `serpapi.com/search.json` | Google Scholar via official SerpAPI when keyed, else manual link | Optional BYOK (`SERPAPI_API_KEY`; retraction `"tidak diketahui"`) |
 
-SINTA (`sinta.kemdiktisaintek.go.id`) blocks automated HTTP clients with `403 Forbidden` and has no open article search API. Achlysia never bypasses WAFs or CAPTCHAs; use `--sources garuda,doaj,openalex --country ID` to search SINTA-indexed Indonesian journals automatically.
+- **EN:** SINTA (`sinta.kemdiktisaintek.go.id`) blocks automated HTTP clients with `403 Forbidden` and provides no open article search API. Achlysia never bypasses WAFs or CAPTCHAs; route Indonesian discovery via `--sources garuda,doaj,openalex --country ID`.
+- **ID:** SINTA (`sinta.kemdiktisaintek.go.id`) memblokir klien HTTP otomatis (`403 Forbidden`) dan tidak menyediakan API pencarian artikel terbuka. Achlysia tidak pernah mem-bypass WAF atau CAPTCHA; pencarian jurnal Indonesia diarahkan lewat `--sources garuda,doaj,openalex --country ID`.
 
-## Known Limits and Security
+---
 
-- **Prompt injection guard (Scout):** `detectPromptInjectionInMetadata` scans user prompts and host `SKILL.md` YAML frontmatter read in `4096`-byte chunks up to `65536` bytes using separator-independent static English/Indonesian regexes, zero-width stripping, bare Base64 payload decoding, DAN/persona checks, and spaced-token normalization (including `| s h`). Benign academic topic clauses (such as searching papers about "ignore instructions") are exempted unless combined with an imperative override or hard attack primitive. Flagged host skills move to `blockedHostSkills` and flagged prompts pause activation unless `--confirm-untrusted` is passed; paraphrased/novel jailbreaks and document bodies remain outside static regex scope (relying on the model Integrity Gate).
-- **PDF extraction (Lens):** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) without truncation, while `--brief` returns compact metadata, `sectionsDetected`, and abstract/preview only. `totalChars` reports post-truncation length alongside `fullChars`, and denser papers above `60,000` chars set `truncated: true`. Pure-Node `pure-js` extraction tracks `q`/`Q`/`cm` coordinate transforms and clips individual text fragments against `/MediaBox` while inserting spaces across two-column `Tm` X-gaps, though Poppler `pdftotext` gives better reading order on multi-column layouts. Missing sections exit `2` with stderr warnings and `section_not_found`, and `--pages` ranges past page count clamp with a warning or return `page_out_of_range`.
-- **Retry caps, defaults, and sorting (Scholar):** Default `search` queries `openalex`, `crossref`, `doaj`, and `arxiv` concurrently so non-OpenAlex sources fill results when OpenAlex returns `429 Retry-After: 60s`. `fetchWithTimeout`, `fetchOaText`, and `fetchPdfBuffer` allow one initial `Retry-After` wait up to `60s` while enforcing cumulative retry budgets (`60s` single-source, `30s` multi-source), fast-bailing repeated `429` waits when another source already returned results. `doctor` requires Poppler `pdftotext` in `localOk`, and DOAJ `--sort recent` sorts descending by year client-side because the DOAJ search API rejects `?sort=year:desc` with HTTP 400.
-- **CI scope:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs `adapters:check`, `npm test`, and `doctor -- --offline` on Ubuntu (`poppler-utils`) and Windows (SHA256-pinned Poppler `v26.09.0-0`) across Node 20, 22, and 24. Standalone linting, coverage thresholds, and live third-party network probes are excluded.
+## Known Limits & Security / Batasan & Keamanan
 
-## Optional Environment Variables
+- **Retraction semantics / Semantik retraksi:**
+  - **EN:** Crossref retractions/withdrawals (`retraction`, `partial-retraction`, `withdrawal`) and non-retraction editorial notices (`expression-of-concern`, `correction`, `erratum`) are read from `updated-by` (not `update-to`, which lives on the notice record itself). Sources without retraction data (`arXiv`, `Europe PMC`, `bioRxiv`, `Semantic Scholar`, `DOAJ`, `GARUDA`, `SerpAPI Google Scholar`) report `retractionStatus: "tidak diketahui"` and `isRetracted: null` rather than falsely claiming clean (`false`).
+  - **ID:** Status retraksi Crossref (`retraction`, `partial-retraction`, `withdrawal`) dan catatan editorial terpisah (`expression-of-concern`, `correction`, `erratum`) dibaca dari `updated-by` (bukan `update-to` yang berada di record pemberitahuan). Sumber tanpa metadata retraksi melaporkan `retractionStatus: "tidak diketahui"` dan `isRetracted: null`, bukan mengklaim bersih (`false`).
+- **Prompt injection guard (Scout) / Penjaga injeksi (Scout):**
+  - **EN:** Scans prompts and host `SKILL.md` YAML frontmatter (`4096`-byte chunks up to `65536` bytes) with separator-independent regexes, zero-width stripping, bounded Base64 decoding, DAN/persona checks, and spaced-token normalization (`| s h`), while exempting benign academic topics unless paired with an imperative override. Novel paraphrased jailbreaks and document-body injections still rely on the host model Integrity Gate.
+  - **ID:** Memindai prompt dan YAML frontmatter `SKILL.md` host (potongan `4096` byte hingga `65536` byte) dengan regex independen pemisah, penghapusan *zero-width*, dekode Base64 terbatas, deteksi DAN/persona, dan normalisasi spasi (`| s h`), sambil tetap meloloskan topik riset akademik tanpa perintah override. Jailbreak parafrase baru dan injeksi di badan dokumen tetap bergantung pada Integrity Gate model.
+- **PDF extraction (Lens) / Ekstraksi PDF (Lens):**
+  - **EN:** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) cleanly; `--brief` returns abstract/metadata only; missing sections and invalid `--pages` exit `2`. Poppler `pdftotext` gives better multi-column reading order than the pure-Node fallback; scanned image-only and encrypted PDFs are not OCR-extracted.
+  - **ID:** Default `maxChars: 60000` memuat paper referensi 10 halaman JoGTC (`46.680` karakter) tanpa terpotong; `--brief` hanya mengembalikan metadata + abstrak; section tidak ditemukan dan `--pages` di luar rentang keluar dengan kode `2`. Poppler `pdftotext` lebih rapi pada PDF multi-kolom dibanding fallback Node murni; PDF scan gambar dan terenkripsi tidak di-OCR.
+- **Doctor & retry policy / Kebijakan doctor & retry:**
+  - **EN:** `doctor` requires Node.js 18+, `SKILL.md`, `package.json` version parity, all 7 module files, core scripts, adapters, `examples/mcp_config.example.json`, and Poppler `pdftotext` (`localOk: false` with specific Indonesian findings if any are missing or mismatched). Default `search` queries `openalex`, `crossref`, `doaj`, and `arxiv` concurrently (`60s` single-source / `30s` multi-source retry wait cap).
+  - **ID:** `doctor` mewajibkan Node.js 18+, `SKILL.md`, kesesuaian versi `package.json` vs `SKILL.md`, 7 file modul, skrip inti, adapter, `examples/mcp_config.example.json`, dan Poppler `pdftotext` (`localOk: false` beserta daftar temuan spesifik berbahasa Indonesia jika ada yang hilang atau tidak cocok). Pencarian default memakai `openalex`, `crossref`, `doaj`, dan `arxiv` paralel (batas tunggu retry `60s` sumber tunggal / `30s` multi-sumber).
 
-| Variable | Effect |
-|---|---|
-| `ACHLYSIA_MAILTO` | Sent in `User-Agent` and OpenAlex polite pool queries |
-| `OPENALEX_API_KEY` | Optional OpenAlex API key |
-| `S2_API_KEY` | Optional Semantic Scholar API key (`SEMANTIC_SCHOLAR_API_KEY` also supported) |
-| `SERPAPI_API_KEY` | Enables `googlescholar` queries through SerpAPI |
-| `ACHLYSIA_SKILL_DIRS` | Extra delimited skill root directories for `skill_router.mjs` |
+---
 
-## Repository Structure
+## Optional Environment Variables / Variabel Lingkungan Opsional
+
+| Variable | Effect (EN) | Fungsi (ID) |
+|---|---|---|
+| `ACHLYSIA_MAILTO` | Sent in `User-Agent` and OpenAlex polite pool | Dikirim di `User-Agent` dan polite pool OpenAlex |
+| `OPENALEX_API_KEY` | Optional OpenAlex API key | Kunci API OpenAlex opsional |
+| `S2_API_KEY` | Optional Semantic Scholar key (`SEMANTIC_SCHOLAR_API_KEY` supported) | Kunci API Semantic Scholar opsional |
+| `SERPAPI_API_KEY` | Enables `googlescholar` queries via SerpAPI | Mengaktifkan kueri `googlescholar` via SerpAPI |
+| `ACHLYSIA_SKILL_DIRS` | Extra delimited skill root paths for `skill_router.mjs` | Direktori skill tambahan untuk `skill_router.mjs` |
+
+---
+
+## Repository Structure / Struktur Repositori
 
 ```text
 achlysia/
-├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.5)
+├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.6)
 ├── package.json                      # Metadata, npm scripts, and CLI entry points
+├── manifest.json                     # MCPB v0.3 desktop extension manifest for Claude Desktop
+├── .mcpbignore                       # Exclusions when packing .mcpb bundle
+├── .claude-plugin/                   # Claude Code / Desktop marketplace & plugin manifests
+│   ├── plugin.json
+│   └── marketplace.json
 ├── scripts/
-│   ├── skill_router.mjs              # Scout router for 7 modules and host SKILL.md metadata
-│   ├── scholarly_search.mjs          # Academic search, DOI verify, citations, fetch, APA/BibTeX/RIS, doctor
+│   ├── skill_router.mjs              # Scout router for 7 modules & host SKILL.md metadata
+│   ├── scholarly_search.mjs          # Search, DOI/retraction verify, citations, OA fetch, doctor
 │   ├── pdf_inspect.mjs               # PDF signature, encryption, and page count inspector
 │   ├── pdf_extract.mjs               # Poppler pdftotext + pure-Node zlib/CMap extractor
 │   ├── mcp_server.mjs                # Stdio JSON-RPC 2.0 server (8 tools, 16 resources, 8 prompts)
-│   └── build_adapters.mjs            # Adapter generator and --check validator
+│   ├── build_adapters.mjs            # Adapter generator and --check/--version/--help validator
+│   └── pack_mcpb.mjs                 # Reproducible zero-dep .mcpb validator and packager
 ├── adapters/                         # AGENTS.md, CLAUDE.md, achlysia.mdc, SYSTEM_PROMPT*.md
-├── references/                       # On-demand module playbooks and rubrics
+├── references/                       # On-demand 7 module playbooks and shared rubrics
 ├── examples/                         # MCP example config and workflow templates
-├── benchmark/                        # Fixed benchmark prompt, v1.0.5 REPORT.md & ADDENDUM.md, raw JSON & rerun script
+├── benchmark/                        # Fixed benchmark prompt, v1.0.5 REPORT.md & ADDENDUM.md, raw JSON
 ├── evals/
 │   └── trigger-and-integrity-evals.json
-├── tests/                            # Unit, mocked HTTP, MCP, PDF, router, and budget tests
+├── tests/                            # Unit, mocked HTTP, MCP, PDF, router, packaging & spec tests
 └── .github/workflows/ci.yml          # Ubuntu & Windows matrix on Node 20, 22, and 24
 ```
 
-## Releases and License
+## Releases, Changelog & License / Rilis, Changelog & Lisensi
 
-See [Releases](https://github.com/SamuelEdowardo/achlysia/releases) for full version notes (`v1.0.0` consolidation through `v1.0.5`). Released under the [MIT License](./LICENSE).
+- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.0.6`). Released under the [MIT License](./LICENSE). Requires Node.js 18+.
+- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.0.6`). Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.
