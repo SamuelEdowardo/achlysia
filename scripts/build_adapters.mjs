@@ -258,14 +258,48 @@ export function syncOrCheckAdapters({ rootDir = DEFAULT_ROOT, check = false } = 
   return { stale, written };
 }
 
+export function parseBuildAdaptersArgs(argv = []) {
+  const args = argv.slice(2);
+  const allowed = new Set(["--check", "--help", "-h", "--version", "-v"]);
+  const unknown = args.filter((a) => !allowed.has(a));
+  if (unknown.length > 0) {
+    return {
+      mode: "error",
+      error: `Unknown argument(s): ${unknown.join(", ")}`,
+    };
+  }
+  if (args.includes("--help") || args.includes("-h")) {
+    return { mode: "help" };
+  }
+  if (args.includes("--version") || args.includes("-v")) {
+    return { mode: "version" };
+  }
+  if (args.includes("--check")) {
+    return { mode: "check" };
+  }
+  return { mode: "write" };
+}
+
 const isDirectRun =
   process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectRun) {
-  const check = process.argv.includes("--check");
-  if (process.argv.includes("--help") || process.argv.includes("-h")) {
-    console.log("Usage: node scripts/build_adapters.mjs [--check]");
+  const parsed = parseBuildAdaptersArgs(process.argv);
+  if (parsed.mode === "help") {
+    console.log(
+      "Usage: node scripts/build_adapters.mjs [--check | --version | --help]\n" +
+        "  (default)   Regenerate adapters/ from SKILL.md and references/\n" +
+        "  --check     Verify adapters are in sync without writing files\n" +
+        "  --version   Print Achlysia adapter generator version and exit 0\n" +
+        "  --help      Show this help message and exit 0"
+    );
+  } else if (parsed.mode === "version") {
+    console.log(`achlysia-adapters v${readSkillVersion(DEFAULT_ROOT)}`);
+  } else if (parsed.mode === "error") {
+    console.error(`${parsed.error}\nUsage: node scripts/build_adapters.mjs [--check | --version | --help]`);
+    process.exitCode = 1;
   } else {
+    const check = parsed.mode === "check";
     const { stale, written } = syncOrCheckAdapters({ check });
     if (check) {
       if (stale.length > 0) {

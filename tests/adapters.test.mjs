@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -78,4 +80,35 @@ test("All adapters include all 7 modules and mcp_config.example.json is valid", 
     fs.readFileSync(path.join(ROOT, "examples", "mcp_config.example.json"), "utf8")
   );
   assert.ok(mcpCfg.mcpServers?.achlysia?.command === "node");
+});
+
+test("build_adapters.mjs --version, --help, and unknown flags do not write adapter files", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "achlysia-build-adapters-"));
+  try {
+    fs.cpSync(path.join(ROOT, "scripts"), path.join(tmpDir, "scripts"), { recursive: true });
+    fs.cpSync(path.join(ROOT, "references"), path.join(tmpDir, "references"), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, "SKILL.md"), path.join(tmpDir, "SKILL.md"));
+    fs.copyFileSync(path.join(ROOT, "package.json"), path.join(tmpDir, "package.json"));
+
+    const script = path.join(tmpDir, "scripts/build_adapters.mjs");
+    const adaptersDir = path.join(tmpDir, "adapters");
+
+    const ver = spawnSync(process.execPath, [script, "--version"], { encoding: "utf8" });
+    assert.equal(ver.status, 0);
+    assert.match(ver.stdout, /achlysia-adapters v\d+\.\d+\.\d+/);
+    assert.equal(fs.existsSync(adaptersDir), false, "--version must not write adapters/");
+
+    const help = spawnSync(process.execPath, [script, "--help"], { encoding: "utf8" });
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /--check/);
+    assert.match(help.stdout, /--version/);
+    assert.equal(fs.existsSync(adaptersDir), false, "--help must not write adapters/");
+
+    const unknown = spawnSync(process.execPath, [script, "--bogus-flag"], { encoding: "utf8" });
+    assert.equal(unknown.status, 1);
+    assert.match(unknown.stderr, /Unknown argument\(s\): --bogus-flag/);
+    assert.equal(fs.existsSync(adaptersDir), false, "unknown flag must not write adapters/");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

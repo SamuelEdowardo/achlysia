@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import {
   UNKNOWN_RETRACTION_STATUS,
@@ -1569,5 +1574,78 @@ test("v1.0.6 Crossref updated-by retraction semantics, editorial notices, and no
     assert.match(toMarkdown(crVerify), /RETRACTED WARNING/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("v1.0.6 doctor rejects missing modules/adapters/scripts and version mismatch without crashing", async () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "achlysia-doctor-test-"));
+  try {
+    for (const dir of ["scripts", "references", "adapters", "examples"]) {
+      fs.cpSync(path.join(repoRoot, dir), path.join(tmpRoot, dir), { recursive: true });
+    }
+    for (const file of ["SKILL.md", "package.json"]) {
+      fs.copyFileSync(path.join(repoRoot, file), path.join(tmpRoot, file));
+    }
+
+    // 1. Healthy temp copy passes when pdftotext override is present
+    const healthy = await runDoctor({
+      offline: true,
+      _rootDir: tmpRoot,
+      _pdftotextOverride: { installed: true, detail: "mock pdftotext" },
+    });
+    assert.equal(healthy.ok, true);
+    assert.equal(healthy.localOk, true);
+    assert.deepEqual(healthy.findings, []);
+
+    // 2. Delete one module -> ok:false with Indonesian finding naming that exact file
+    fs.rmSync(path.join(tmpRoot, "references/modules/lens.md"));
+    const missingModule = await runDoctor({
+      offline: true,
+      _rootDir: tmpRoot,
+      _pdftotextOverride: { installed: true, detail: "mock pdftotext" },
+    });
+    assert.equal(missingModule.ok, false);
+    assert.equal(missingModule.localOk, false);
+    assert.equal(missingModule.checks.modules, false);
+    assert.ok(
+      missingModule.findings.some((f) => f.includes("references/modules/lens.md") && /tidak ditemukan|hilang/i.test(f)),
+      `Expected Indonesian finding naming lens.md, got: ${JSON.stringify(missingModule.findings)}`
+    );
+
+    // 3. Delete an adapter and mismatch package.json vs SKILL.md version
+    fs.rmSync(path.join(tmpRoot, "adapters/AGENTS.md"));
+    const pkgPath = path.join(tmpRoot, "package.json");
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    pkg.version = "9.9.9";
+    fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2), "utf8");
+    const missingAdapterAndMismatch = await runDoctor({
+      offline: true,
+      _rootDir: tmpRoot,
+      _pdftotextOverride: { installed: true, detail: "mock pdftotext" },
+    });
+    assert.equal(missingAdapterAndMismatch.ok, false);
+    assert.equal(missingAdapterAndMismatch.checks.adapters, false);
+    assert.equal(missingAdapterAndMismatch.checks.versionMatch, false);
+    assert.ok(missingAdapterAndMismatch.findings.some((f) => f.includes("adapters/AGENTS.md")));
+    assert.ok(
+      missingAdapterAndMismatch.findings.some((f) => /Ketidakcocokan versi/i.test(f) && f.includes("9.9.9"))
+    );
+
+    // 4. Delete scripts/pdf_extract.mjs -> CLI doctor --offline must NOT crash (ERR_MODULE_NOT_FOUND)
+    fs.rmSync(path.join(tmpRoot, "scripts/pdf_extract.mjs"));
+    const cliNoPdfExtract = spawnSync(
+      process.execPath,
+      [path.join(tmpRoot, "scripts/scholarly_search.mjs"), "doctor", "--offline"],
+      { encoding: "utf8" }
+    );
+    assert.equal(cliNoPdfExtract.status, 2, `Expected clean doctor exit 2, stderr: ${cliNoPdfExtract.stderr}`);
+    assert.doesNotMatch(cliNoPdfExtract.stderr, /ERR_MODULE_NOT_FOUND/);
+    const parsedCli = JSON.parse(cliNoPdfExtract.stdout);
+    assert.equal(parsedCli.ok, false);
+    assert.equal(parsedCli.checks.scripts, false);
+    assert.ok(parsedCli.findings.some((f) => f.includes("scripts/pdf_extract.mjs")));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

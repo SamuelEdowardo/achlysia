@@ -9,8 +9,15 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { extractPdfTextFromBuffer, sliceTextBySection } from "./pdf_extract.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+let _pdfExtractModulePromise = null;
+async function loadPdfExtractModule() {
+  if (!_pdfExtractModulePromise) {
+    _pdfExtractModulePromise = import("./pdf_extract.mjs");
+  }
+  return _pdfExtractModulePromise;
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -1634,7 +1641,8 @@ export function extractTextFromHtml(html) {
   return extractBlocksFromHtmlFragment(raw);
 }
 
-function buildOaTextResponse({ doi, pmcid, arxivId, title, oaPdfUrl, scope, rawText, section, maxChars }) {
+async function buildOaTextResponse({ doi, pmcid, arxivId, title, oaPdfUrl, scope, rawText, section, maxChars }) {
+  const { sliceTextBySection } = await loadPdfExtractModule();
   const sliced = sliceTextBySection(rawText, section, maxChars);
   return {
     doi,
@@ -1720,7 +1728,7 @@ export async function fetchOaText(rawOpts) {
       );
       const text = extractTextFromEuropePmcXml(xml);
       if (text.length >= 50) {
-        return buildOaTextResponse({
+        return await buildOaTextResponse({
           doi: doi || metadata?.doi || null,
           pmcid,
           arxivId,
@@ -1747,7 +1755,7 @@ export async function fetchOaText(rawOpts) {
       );
       const htmlText = extractTextFromHtml(html);
       if (htmlText.length >= 200) {
-        return buildOaTextResponse({
+        return await buildOaTextResponse({
           doi: doi || `10.48550/arXiv.${arxivId.replace(/v\d+$/i, "")}`,
           pmcid,
           arxivId,
@@ -1795,6 +1803,7 @@ export async function fetchOaText(rawOpts) {
         opts._sleepFn || sleep,
         oaReqOpts.maxTotalRetryWaitMs
       );
+      const { extractPdfTextFromBuffer } = await loadPdfExtractModule();
       const extracted = extractPdfTextFromBuffer(pdfBuf, {
         filePath: candidatePdfUrl,
         section: opts.section,
@@ -2103,6 +2112,10 @@ export function toMarkdown(payload) {
       `- **MCP Example Config:** ${payload.mcpConfig.ok ? "Valid JSON" : payload.mcpConfig.detail}`,
       `- **Optional API Env:** \`ACHLYSIA_MAILTO\`=${payload.env.ACHLYSIA_MAILTO}, \`OPENALEX_API_KEY\`=${payload.env.OPENALEX_API_KEY}, \`S2_API_KEY\`=${payload.env.S2_API_KEY}, \`SERPAPI_API_KEY\`=${payload.env.SERPAPI_API_KEY}`,
     ];
+    if (Array.isArray(payload.findings) && payload.findings.length > 0) {
+      lines.push("", "**Temuan:**");
+      for (const f of payload.findings) lines.push(`- ${f}`);
+    }
     if (Array.isArray(payload.warnings) && payload.warnings.length > 0) {
       lines.push("", "**Warnings:**");
       for (const w of payload.warnings) lines.push(`- ${w}`);
@@ -2281,14 +2294,54 @@ export async function searchPapers(rawOpts) {
   };
 }
 
+const DOCTOR_REQUIRED_MODULES = [
+  "references/modules/forge.md",
+  "references/modules/scholar.md",
+  "references/modules/lens.md",
+  "references/modules/argus.md",
+  "references/modules/enchant.md",
+  "references/modules/paraphrasing.md",
+  "references/modules/scout.md",
+];
+
+const DOCTOR_REQUIRED_SCRIPTS = [
+  "scripts/scholarly_search.mjs",
+  "scripts/skill_router.mjs",
+  "scripts/pdf_inspect.mjs",
+  "scripts/pdf_extract.mjs",
+  "scripts/mcp_server.mjs",
+  "scripts/build_adapters.mjs",
+];
+
+const DOCTOR_REQUIRED_ADAPTERS = [
+  "adapters/AGENTS.md",
+  "adapters/CLAUDE.md",
+  "adapters/.cursor/rules/achlysia.mdc",
+  "adapters/SYSTEM_PROMPT_COMPACT.md",
+  "adapters/SYSTEM_PROMPT.md",
+];
+
+function extractSkillFrontmatterVersion(skillMarkdown) {
+  const fm = String(skillMarkdown || "").match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!fm) return null;
+  const verMatch = fm[1].match(/^\s*version:\s*["']?([^"'\r\n#]+?)["']?\s*$/m);
+  return verMatch ? verMatch[1].trim() : null;
+}
+
 /**
  * Inspect local Achlysia runtime prerequisites and optional live academic endpoints.
  */
 export async function runDoctor(rawOpts = {}) {
+  const rootDir = rawOpts._rootDir ? path.resolve(rawOpts._rootDir) : ROOT;
   const offline = Boolean(rawOpts.offline);
   const timeoutMs = Math.max(1000, Math.min(15000, Number(rawOpts.timeoutMs) || 5000));
   const majorNode = Number.parseInt(process.versions.node.split(".")[0], 10);
   const nodeOk = Number.isFinite(majorNode) && majorNode >= 18;
+  const findings = [];
+
+  if (!nodeOk) {
+    findings.push(`Versi Node.js ${process.version} belum memenuhi syarat minimum >= 18.`);
+  }
 
   let pdftotext = { installed: false, detail: "not found" };
   if (rawOpts._pdftotextOverride) {
@@ -2311,17 +2364,104 @@ export async function runDoctor(rawOpts = {}) {
   let mcpConfig = { ok: false, detail: "missing examples/mcp_config.example.json" };
   try {
     const cfg = JSON.parse(
-      fs.readFileSync(path.join(ROOT, "examples", "mcp_config.example.json"), "utf8")
+      fs.readFileSync(path.join(rootDir, "examples", "mcp_config.example.json"), "utf8")
     );
     mcpConfig = {
       ok: Boolean(cfg?.mcpServers?.achlysia?.command),
       detail: "examples/mcp_config.example.json valid",
     };
+    if (!mcpConfig.ok) {
+      findings.push("Konfigurasi contoh MCP tidak valid: field mcpServers.achlysia.command hilang di examples/mcp_config.example.json.");
+    }
   } catch (err) {
     mcpConfig = { ok: false, detail: err?.message || String(err) };
+    findings.push(`File contoh konfigurasi MCP bermasalah (examples/mcp_config.example.json): ${mcpConfig.detail}`);
   }
 
-  const skillExists = fs.existsSync(path.join(ROOT, "SKILL.md"));
+  const skillPath = path.join(rootDir, "SKILL.md");
+  const skillExists = fs.existsSync(skillPath);
+  if (!skillExists) {
+    findings.push("File wajib tidak ditemukan: SKILL.md.");
+  }
+
+  const pkgPath = path.join(rootDir, "package.json");
+  let packageJsonOk = false;
+  let pkgVersion = null;
+  if (!fs.existsSync(pkgPath)) {
+    findings.push("File wajib tidak ditemukan: package.json.");
+  } else {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      pkgVersion = pkg?.version ? String(pkg.version).trim() : null;
+      packageJsonOk = Boolean(pkgVersion);
+      if (!packageJsonOk) {
+        findings.push("Field version pada package.json kosong atau tidak ditemukan.");
+      }
+    } catch (err) {
+      findings.push(`File package.json tidak valid: ${err?.message || String(err)}`);
+    }
+  }
+
+  let skillVersion = null;
+  let skillTitleVersion = null;
+  if (skillExists) {
+    try {
+      const skillContent = fs.readFileSync(skillPath, "utf8");
+      skillVersion = extractSkillFrontmatterVersion(skillContent);
+      const titleMatch = skillContent.match(/^#\s+Achlysia\s+v([0-9]+\.[0-9]+\.[0-9]+[^\s]*)/m);
+      skillTitleVersion = titleMatch ? titleMatch[1].trim() : null;
+      if (!skillVersion) {
+        findings.push("Versi metadata pada SKILL.md tidak ditemukan.");
+      }
+    } catch (err) {
+      findings.push(`Gagal membaca SKILL.md: ${err?.message || String(err)}`);
+    }
+  }
+
+  let versionMatchOk = Boolean(pkgVersion && skillVersion && pkgVersion === skillVersion);
+  if (pkgVersion && skillVersion && pkgVersion !== skillVersion) {
+    findings.push(
+      `Ketidakcocokan versi: package.json (${pkgVersion}) != SKILL.md (${skillVersion}).`
+    );
+  }
+  if (pkgVersion && skillTitleVersion && pkgVersion !== skillTitleVersion) {
+    versionMatchOk = false;
+    findings.push(
+      `Ketidakcocokan versi judul SKILL.md (v${skillTitleVersion}) dengan package.json (v${pkgVersion}).`
+    );
+  }
+
+  const missingFiles = [];
+  const checkRequiredGroup = (pathsList, label) => {
+    const missing = [];
+    for (const rel of pathsList) {
+      if (!fs.existsSync(path.join(rootDir, rel))) {
+        missing.push(rel);
+        missingFiles.push(rel);
+        findings.push(`${label} wajib tidak ditemukan: ${rel}`);
+      }
+    }
+    return missing;
+  };
+
+  const missingModules = checkRequiredGroup(DOCTOR_REQUIRED_MODULES, "Modul");
+  const missingScripts = checkRequiredGroup(DOCTOR_REQUIRED_SCRIPTS, "Script inti");
+  const missingAdapters = checkRequiredGroup(DOCTOR_REQUIRED_ADAPTERS, "Adapter");
+
+  let pdfExtractImportOk = true;
+  if (!missingScripts.includes("scripts/pdf_extract.mjs")) {
+    try {
+      await import(pathToFileURL(path.join(rootDir, "scripts/pdf_extract.mjs")).href);
+    } catch (err) {
+      pdfExtractImportOk = false;
+      findings.push(
+        `Gagal memuat script inti scripts/pdf_extract.mjs: ${err?.message || String(err)}`
+      );
+    }
+  } else {
+    pdfExtractImportOk = false;
+  }
+
   const env = {
     ACHLYSIA_MAILTO: process.env.ACHLYSIA_MAILTO ? "set" : "unset",
     OPENALEX_API_KEY: process.env.OPENALEX_API_KEY ? "set" : "unset",
@@ -2358,19 +2498,36 @@ export async function runDoctor(rawOpts = {}) {
     );
   }
 
+  const modulesOk = missingModules.length === 0;
+  const scriptsOk = missingScripts.length === 0 && pdfExtractImportOk;
+  const adaptersOk = missingAdapters.length === 0;
   const checks = {
     skillMd: skillExists,
+    packageJson: packageJsonOk,
+    modules: modulesOk,
+    scripts: scriptsOk,
+    adapters: adaptersOk,
+    versionMatch: versionMatchOk,
     node: nodeOk,
     mcpConfig: mcpConfig.ok,
     pdftotext: pdftotext.installed,
   };
-  const warnings = [];
+  const warnings = [...findings];
   if (!pdftotext.installed) {
     warnings.push(
       "Poppler pdftotext is not installed; Lens falls back to pure-Node zlib extraction (localOk: false)."
     );
   }
-  const localOk = nodeOk && skillExists && mcpConfig.ok && pdftotext.installed;
+  const localOk =
+    nodeOk &&
+    skillExists &&
+    packageJsonOk &&
+    modulesOk &&
+    scriptsOk &&
+    adaptersOk &&
+    versionMatchOk &&
+    mcpConfig.ok &&
+    pdftotext.installed;
   let networkOk = null;
   let degraded = false;
   let probesPassed = null;
@@ -2400,6 +2557,9 @@ export async function runDoctor(rawOpts = {}) {
     node: { ok: nodeOk, version: process.version },
     pdftotext,
     mcpConfig,
+    version: { packageJson: pkgVersion, skillMd: skillVersion, match: versionMatchOk },
+    missingFiles,
+    findings,
     env,
     checks,
     warnings,
