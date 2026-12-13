@@ -1,0 +1,679 @@
+{
+  "fixture": {
+    "path": "tests/fixtures/sample-10page-paper.pdf",
+    "bytes": 4562
+  },
+  "lens": [
+    {
+      "id": "B01",
+      "command": "node scripts/pdf_inspect.mjs tests/fixtures/sample-10page-paper.pdf",
+      "exitCode": 0,
+      "durationMs": 130,
+      "backend": null,
+      "extractionStatus": null,
+      "estimatedPages": 10,
+      "sectionRequested": null,
+      "sectionMatched": null,
+      "sectionsDetected": null,
+      "brief": null,
+      "briefScope": null,
+      "totalChars": null,
+      "fullChars": null,
+      "actualTextLength": null,
+      "totalCharsMatchesActual": null,
+      "truncated": null,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\"\n}\n"
+    },
+    {
+      "id": "B02",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf",
+      "exitCode": 0,
+      "durationMs": 225,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": null,
+      "sectionMatched": null,
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 927,
+      "fullChars": 927,
+      "actualTextLength": 927,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": null,\n  \"sectionMatched\": null,\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 927,\n  \"fullChars\": 927,\n  \"truncated\": false,\n  \"text\": \"Penerapan Random Forest CIS ke Multiple Sclerosis\\n\\nAbstrak-Clinically Isolated Syndrome (CIS) merupakan gejala neurologis pertama yang berisiko menja\\n\\n1. PENDAHULUAN\\nMultiple Sclerosis adalah penyakit autoimun kronis pada sistem saraf pusat.\\n\\nLatar belakang penelitian menegaskan pentingnya deteksi dini konversi pasien CIS.\\n\\n2. METODOLOGI PENELITIAN\\n\\nDataset terdiri dari 273 pasien dengan Random Forest Classifier dan Stratified K-Fold.\\n\\nEvaluasi dilakukan memakai AUC, akurasi, dan precision-recall balance.\\n\\n3. HASIL DAN PEMBAHASAN\\nModel mencapai akurasi 81.82 persen dan nilai AUC 0.9140 mengungguli baseline.\\n\\nFeature importance menunjukkan Oligoclonal Bands dan lesi Periventricular paling dominan.\\n\\n4. KESIMPULAN\\nPendekatan custom threshold 0.57 efektif memprediksi risiko konversi CIS ke MS.\\n\\nUcapan terima kasih ditujukan kepada kontributor dataset klinis terbuka.\\n\\nREFERENCES\\n[1] I. P. Wirawan and A. Setiawan, 2025.\"\n}\n"
+    },
+    {
+      "id": "B03",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --pure-js",
+      "exitCode": 0,
+      "durationMs": 146,
+      "backend": "pure-js-zlib",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": null,
+      "sectionMatched": null,
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 931,
+      "fullChars": 931,
+      "actualTextLength": 931,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pure-js-zlib\",\n  \"segmentsTotal\": 10,\n  \"segmentsSelected\": 10,\n  \"toUnicodeCmapsFound\": 0,\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": null,\n  \"sectionMatched\": null,\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 801,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 931,\n  \"fullChars\": 931,\n  \"truncated\": false,\n  \"text\": \"Penerapan Random Forest CIS ke Multiple Sclerosis\\nAbstrak-Clinically Isolated Syndrome (CIS) merupakan gejala neurologis pertama yang berisiko menjadi MS.\\n\\n1. PENDAHULUAN\\nMultiple Sclerosis adalah penyakit autoimun kronis pada sistem saraf pusat.\\n\\nLatar belakang penelitian menegaskan pentingnya deteksi dini konversi pasien CIS.\\n\\n2. METODOLOGI PENELITIAN\\nDataset terdiri dari 273 pasien dengan Random Forest Classifier dan Stratified K-Fold.\\n\\nEvaluasi dilakukan memakai AUC, akurasi, dan precision-recall balance.\\n\\n3. HASIL DAN PEMBAHASAN\\nModel mencapai akurasi 81.82 persen dan nilai AUC 0.9140 mengungguli baseline.\\n\\nFeature importance menunjukkan Oligoclonal Bands dan lesi Periventricular paling dominan.\\n\\n4. KESIMPULAN\\nPendekatan custom threshold 0.57 efektif memprediksi risiko konversi CIS ke MS.\\n\\nUcapan terima kasih ditujukan kepada kontributor dataset klinis terbuka.\\n\\nREFERENCES\\n[1] I. P. Wirawan and A. Setiawan, 2025.\"\n}\n",
+      "comparisonVsB02": {
+        "b02Chars": 927,
+        "b03Chars": 931,
+        "charDelta": 4,
+        "whitespaceStrippedEqual": false
+      }
+    },
+    {
+      "id": "B04_methods",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --section methods",
+      "exitCode": 0,
+      "durationMs": 221,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": "methods",
+      "sectionMatched": "2. METODOLOGI PENELITIAN",
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 184,
+      "fullChars": 184,
+      "actualTextLength": 184,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"methods\",\n  \"sectionMatched\": \"2. METODOLOGI PENELITIAN\",\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 184,\n  \"fullChars\": 184,\n  \"truncated\": false,\n  \"text\": \"2. METODOLOGI PENELITIAN\\n\\nDataset terdiri dari 273 pasien dengan Random Forest Classifier dan Stratified K-Fold.\\n\\nEvaluasi dilakukan memakai AUC, akurasi, dan precision-recall balance.\"\n}\n"
+    },
+    {
+      "id": "B04_results",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --section results",
+      "exitCode": 0,
+      "durationMs": 162,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": "results",
+      "sectionMatched": "3. HASIL DAN PEMBAHASAN",
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 193,
+      "fullChars": 193,
+      "actualTextLength": 193,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"results\",\n  \"sectionMatched\": \"3. HASIL DAN PEMBAHASAN\",\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 193,\n  \"fullChars\": 193,\n  \"truncated\": false,\n  \"text\": \"3. HASIL DAN PEMBAHASAN\\nModel mencapai akurasi 81.82 persen dan nilai AUC 0.9140 mengungguli baseline.\\n\\nFeature importance menunjukkan Oligoclonal Bands dan lesi Periventricular paling dominan.\"\n}\n"
+    },
+    {
+      "id": "B04_conclusion",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --section conclusion",
+      "exitCode": 0,
+      "durationMs": 130,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": "conclusion",
+      "sectionMatched": "4. KESIMPULAN",
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 167,
+      "fullChars": 167,
+      "actualTextLength": 167,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"conclusion\",\n  \"sectionMatched\": \"4. KESIMPULAN\",\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 167,\n  \"fullChars\": 167,\n  \"truncated\": false,\n  \"text\": \"4. KESIMPULAN\\nPendekatan custom threshold 0.57 efektif memprediksi risiko konversi CIS ke MS.\\n\\nUcapan terima kasih ditujukan kepada kontributor dataset klinis terbuka.\"\n}\n"
+    },
+    {
+      "id": "B04_metodologi",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --section metodologi",
+      "exitCode": 0,
+      "durationMs": 218,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": "metodologi",
+      "sectionMatched": "2. METODOLOGI PENELITIAN",
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 184,
+      "fullChars": 184,
+      "actualTextLength": 184,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"metodologi\",\n  \"sectionMatched\": \"2. METODOLOGI PENELITIAN\",\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 184,\n  \"fullChars\": 184,\n  \"truncated\": false,\n  \"text\": \"2. METODOLOGI PENELITIAN\\n\\nDataset terdiri dari 273 pasien dengan Random Forest Classifier dan Stratified K-Fold.\\n\\nEvaluasi dilakukan memakai AUC, akurasi, dan precision-recall balance.\"\n}\n"
+    },
+    {
+      "id": "B04_hasil_pembahasan",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --section \"hasil dan pembahasan\"",
+      "exitCode": 0,
+      "durationMs": 209,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": "hasil dan pembahasan",
+      "sectionMatched": "3. HASIL DAN PEMBAHASAN",
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 193,
+      "fullChars": 193,
+      "actualTextLength": 193,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"hasil dan pembahasan\",\n  \"sectionMatched\": \"3. HASIL DAN PEMBAHASAN\",\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 193,\n  \"fullChars\": 193,\n  \"truncated\": false,\n  \"text\": \"3. HASIL DAN PEMBAHASAN\\nModel mencapai akurasi 81.82 persen dan nilai AUC 0.9140 mengungguli baseline.\\n\\nFeature importance menunjukkan Oligoclonal Bands dan lesi Periventricular paling dominan.\"\n}\n"
+    },
+    {
+      "id": "B04_kesimpulan",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --section kesimpulan",
+      "exitCode": 0,
+      "durationMs": 114,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": "kesimpulan",
+      "sectionMatched": "4. KESIMPULAN",
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 167,
+      "fullChars": 167,
+      "actualTextLength": 167,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"kesimpulan\",\n  \"sectionMatched\": \"4. KESIMPULAN\",\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 167,\n  \"fullChars\": 167,\n  \"truncated\": false,\n  \"text\": \"4. KESIMPULAN\\nPendekatan custom threshold 0.57 efektif memprediksi risiko konversi CIS ke MS.\\n\\nUcapan terima kasih ditujukan kepada kontributor dataset klinis terbuka.\"\n}\n"
+    },
+    {
+      "id": "B04_abstract",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --section abstract",
+      "exitCode": 0,
+      "durationMs": 117,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": "abstract",
+      "sectionMatched": "Abstrak",
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 98,
+      "fullChars": 98,
+      "actualTextLength": 98,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"abstract\",\n  \"sectionMatched\": \"Abstrak\",\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 98,\n  \"fullChars\": 98,\n  \"truncated\": false,\n  \"text\": \"Abstrak-Clinically Isolated Syndrome (CIS) merupakan gejala neurologis pertama yang berisiko menja\"\n}\n"
+    },
+    {
+      "id": "B05",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --section nonexistent",
+      "exitCode": 2,
+      "durationMs": 115,
+      "backend": "pdftotext",
+      "extractionStatus": "section_not_found",
+      "estimatedPages": 10,
+      "sectionRequested": "nonexistent",
+      "sectionMatched": null,
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 0,
+      "fullChars": 0,
+      "actualTextLength": 0,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": "Requested section \"nonexistent\" was not found. Available sections: Abstrak, 1. PENDAHULUAN, 2. METODOLOGI PENELITIAN, 3. HASIL DAN PEMBAHASAN, 4. KESIMPULAN, REFERENCES",
+      "stderr": "Requested section \"nonexistent\" was not found. Available sections: Abstrak, 1. PENDAHULUAN, 2. METODOLOGI PENELITIAN, 3. HASIL DAN PEMBAHASAN, 4. KESIMPULAN, REFERENCES\n",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"nonexistent\",\n  \"sectionMatched\": null,\n  \"sectionWarning\": \"Requested section \\\"nonexistent\\\" was not found. Available sections: Abstrak, 1. PENDAHULUAN, 2. METODOLOGI PENELITIAN, 3. HASIL DAN PEMBAHASAN, 4. KESIMPULAN, REFERENCES\",\n  \"extractionStatus\": \"section_not_found\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 0,\n  \"fullChars\": 0,\n  \"truncated\": false,\n  \"text\": \"\"\n}\n"
+    },
+    {
+      "id": "B06",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --pages 1-2",
+      "exitCode": 0,
+      "durationMs": 172,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": null,
+      "sectionMatched": null,
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 241,
+      "fullChars": 241,
+      "actualTextLength": 241,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": \"1-2\",\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\"\n  ],\n  \"sectionRequested\": null,\n  \"sectionMatched\": null,\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 210,\n    \"ratio\": 0.88\n  },\n  \"totalChars\": 241,\n  \"fullChars\": 241,\n  \"truncated\": false,\n  \"text\": \"Penerapan Random Forest CIS ke Multiple Sclerosis\\n\\nAbstrak-Clinically Isolated Syndrome (CIS) merupakan gejala neurologis pertama yang berisiko menja\\n\\n1. PENDAHULUAN\\nMultiple Sclerosis adalah penyakit autoimun kronis pada sistem saraf pusat.\"\n}\n"
+    },
+    {
+      "id": "B07",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --pages 99",
+      "exitCode": 2,
+      "durationMs": 89,
+      "backend": "pdftotext",
+      "extractionStatus": "page_out_of_range",
+      "estimatedPages": 10,
+      "sectionRequested": null,
+      "sectionMatched": null,
+      "sectionsDetected": [],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 0,
+      "fullChars": null,
+      "actualTextLength": 0,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": "Requested page range \"99\" exceeds document page count (10).",
+      "sectionWarning": null,
+      "stderr": "Requested page range \"99\" exceeds document page count (10).\n",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": \"99\",\n  \"sectionsDetected\": [],\n  \"sectionRequested\": null,\n  \"sectionMatched\": null,\n  \"extractionStatus\": \"page_out_of_range\",\n  \"pageWarning\": \"Requested page range \\\"99\\\" exceeds document page count (10).\",\n  \"readability\": {\n    \"meaningfulChars\": 0,\n    \"ratio\": 0\n  },\n  \"totalChars\": 0,\n  \"truncated\": false,\n  \"text\": \"\"\n}\n"
+    },
+    {
+      "id": "B08",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --pages 1-99",
+      "exitCode": 0,
+      "durationMs": 118,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": null,
+      "sectionMatched": null,
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 927,
+      "fullChars": 927,
+      "actualTextLength": 927,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": "Requested page range \"1-99\" exceeds document page count (10); clamped to 1-10.",
+      "sectionWarning": null,
+      "stderr": "Requested page range \"1-99\" exceeds document page count (10); clamped to 1-10.\n",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pageWarning\": \"Requested page range \\\"1-99\\\" exceeds document page count (10); clamped to 1-10.\",\n  \"pagesRequested\": \"1-99\",\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": null,\n  \"sectionMatched\": null,\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 927,\n  \"fullChars\": 927,\n  \"truncated\": false,\n  \"text\": \"Penerapan Random Forest CIS ke Multiple Sclerosis\\n\\nAbstrak-Clinically Isolated Syndrome (CIS) merupakan gejala neurologis pertama yang berisiko menja\\n\\n1. PENDAHULUAN\\nMultiple Sclerosis adalah penyakit autoimun kronis pada sistem saraf pusat.\\n\\nLatar belakang penelitian menegaskan pentingnya deteksi dini konversi pasien CIS.\\n\\n2. METODOLOGI PENELITIAN\\n\\nDataset terdiri dari 273 pasien dengan Random Forest Classifier dan Stratified K-Fold.\\n\\nEvaluasi dilakukan memakai AUC, akurasi, dan precision-recall balance.\\n\\n3. HASIL DAN PEMBAHASAN\\nModel mencapai akurasi 81.82 persen dan nilai AUC 0.9140 mengungguli baseline.\\n\\nFeature importance menunjukkan Oligoclonal Bands dan lesi Periventricular paling dominan.\\n\\n4. KESIMPULAN\\nPendekatan custom threshold 0.57 efektif memprediksi risiko konversi CIS ke MS.\\n\\nUcapan terima kasih ditujukan kepada kontributor dataset klinis terbuka.\\n\\nREFERENCES\\n[1] I. P. Wirawan and A. Setiawan, 2025.\"\n}\n"
+    },
+    {
+      "id": "B09",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --max-chars 500",
+      "exitCode": 0,
+      "durationMs": 118,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": null,
+      "sectionMatched": null,
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": null,
+      "briefScope": null,
+      "totalChars": 500,
+      "fullChars": 927,
+      "actualTextLength": 500,
+      "totalCharsMatchesActual": true,
+      "truncated": true,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": null,\n  \"sectionMatched\": null,\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 500,\n  \"fullChars\": 927,\n  \"truncated\": true,\n  \"text\": \"Penerapan Random Forest CIS ke Multiple Sclerosis\\n\\nAbstrak-Clinically Isolated Syndrome (CIS) merupakan gejala neurologis pertama yang berisiko menja\\n\\n1. PENDAHULUAN\\nMultiple Sclerosis adalah penyakit autoimun kronis pada sistem saraf pusat.\\n\\nLatar belakang penelitian menegaskan pentingnya deteksi dini konversi pasien CIS.\\n\\n2. METODOLOGI PENELITIAN\\n\\nDataset terdiri dari 273 pasien dengan Random Forest Classifier dan Stratified K-Fold.\\n\\nEvaluasi dilakukan memakai AUC, akurasi, dan precision-recal\"\n}\n"
+    },
+    {
+      "id": "B10",
+      "command": "node scripts/pdf_extract.mjs tests/fixtures/sample-10page-paper.pdf --brief",
+      "exitCode": 0,
+      "durationMs": 118,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "estimatedPages": 10,
+      "sectionRequested": "abstract",
+      "sectionMatched": "Abstrak",
+      "sectionsDetected": [
+        "Abstrak",
+        "1. PENDAHULUAN",
+        "2. METODOLOGI PENELITIAN",
+        "3. HASIL DAN PEMBAHASAN",
+        "4. KESIMPULAN",
+        "REFERENCES"
+      ],
+      "brief": true,
+      "briefScope": "abstract",
+      "totalChars": 98,
+      "fullChars": 98,
+      "actualTextLength": 98,
+      "totalCharsMatchesActual": true,
+      "truncated": false,
+      "pageWarning": null,
+      "sectionWarning": null,
+      "stderr": "",
+      "stdout": "{\n  \"file\": \"D:\\\\Sam\\\\Project\\\\achlysia\\\\tests\\\\fixtures\\\\sample-10page-paper.pdf\",\n  \"sizeBytes\": 4562,\n  \"sizeMB\": 0,\n  \"isValidPdfHeader\": true,\n  \"pdfVersion\": \"1.4\",\n  \"estimatedPages\": 10,\n  \"isEncrypted\": false,\n  \"hasFontObjects\": true,\n  \"hasUncompressedTextOperators\": false,\n  \"hasCompressedStreams\": true,\n  \"hasObjectStreams\": false,\n  \"textLikelihood\": \"likely_selectable_text\",\n  \"recommendedAction\": \"Read via host native PDF reader if supported, or run scripts/pdf_extract.mjs to extract text.\",\n  \"backend\": \"pdftotext\",\n  \"brief\": true,\n  \"briefScope\": \"abstract\",\n  \"pagesRequested\": null,\n  \"sectionsDetected\": [\n    \"Abstrak\",\n    \"1. PENDAHULUAN\",\n    \"2. METODOLOGI PENELITIAN\",\n    \"3. HASIL DAN PEMBAHASAN\",\n    \"4. KESIMPULAN\",\n    \"REFERENCES\"\n  ],\n  \"sectionRequested\": \"abstract\",\n  \"sectionMatched\": \"Abstrak\",\n  \"extractionStatus\": \"extracted_ok\",\n  \"readability\": {\n    \"meaningfulChars\": 796,\n    \"ratio\": 0.87\n  },\n  \"totalChars\": 98,\n  \"fullChars\": 98,\n  \"truncated\": false,\n  \"text\": \"Abstrak-Clinically Isolated Syndrome (CIS) merupakan gejala neurologis pertama yang berisiko menja\"\n}\n"
+    },
+    {
+      "id": "B11",
+      "command": "node --test tests/pdf_tools.test.mjs",
+      "exitCode": 0,
+      "durationMs": 1014,
+      "stderr": "",
+      "stdout": "✔ inspectPdfBuffer detects valid, encrypted, and invalid PDF headers (2.3353ms)\n✔ extractPdfTextFromBuffer extracts uncompressed, FlateDecode, hex, and page-sliced PDF streams (12.9158ms)\n✔ parseToUnicodeCmap and extractPdfTextFromBuffer decode /ToUnicode CID font streams (4.8775ms)\n✔ detectTextSections and sliceTextBySection extract targeted paper sections in EN and ID (2.6102ms)\n✔ extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly (0.3209ms)\n✔ 10-page binary PDF fixture supports default/pureJs section slicing, inline Abstrak heading, layout normalization, and empty missing sections (127.4121ms)\n✔ Lens v1.0.2 separates two-column Tm X-gaps in pure-JS and enforces JSON missing-section / page_out_of_range exit contracts (210.165ms)\n✔ Lens v1.0.3 fixes wide-letter kerning (WWWWXXXX), strict --pages validation, <20 char clean PDFs, and pure-JS MediaBox clipping (4.2004ms)\n✔ Lens v1.0.4 clips per-fragment Tm/Td/T*/cm matrices, clamps --pages end with warning, and reports post-truncation totalChars (154.6939ms)\n✔ Lens v1.0.5 supports --brief mode, proves >60k-char truncation vs 30k cap, and separates realistic two-column PDFs (191.6892ms)\nℹ tests 10\nℹ suites 0\nℹ pass 10\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 933.5411\n"
+    }
+  ],
+  "B12_two_column": {
+    "id": "B12",
+    "type": "synthetic_only_not_real_complex_pdf",
+    "popplerBackend": "pdftotext",
+    "popplerText": "Title: Multi-Column Systems Study\n\nLeft column intro text Right column related work\nLeft column second row Right column second row\n\nColumn A paragraph one. Column B paragraph one.\nColumn A paragraph two. Column B paragraph two.",
+    "pureJsBackend": "pure-js-zlib",
+    "pureJsText": "Title: Multi-Column Systems Study\nLeft column intro text Right column related work\nLeft column second row Right column second row\nColumn A paragraph one.\nColumn A paragraph two.\nColumn B paragraph one.\nColumn B paragraph two.",
+    "notTested": [
+      "Real multi-page complex two-column PDF",
+      "Scanned image-only PDF",
+      "Encrypted PDF"
+    ]
+  },
+  "mcp": {
+    "M01_initialize": {
+      "protocolVersion": "2025-03-26",
+      "capabilities": {
+        "tools": {},
+        "prompts": {},
+        "resources": {}
+      },
+      "serverInfo": {
+        "name": "achlysia-mcp",
+        "version": "1.0.6"
+      }
+    },
+    "M02_tools_list": [
+      "achlysia_search_papers",
+      "achlysia_verify_doi",
+      "achlysia_citation_chain",
+      "achlysia_fetch_oa_text",
+      "achlysia_inspect_pdf",
+      "achlysia_extract_pdf",
+      "achlysia_match_skill",
+      "achlysia_doctor"
+    ],
+    "M03_doctor_offline": {
+      "ok": true,
+      "localOk": true,
+      "pdftotextOk": true,
+      "networkOk": null,
+      "degraded": false,
+      "probesPassed": null,
+      "offline": true,
+      "node": {
+        "ok": true,
+        "version": "v24.18.0"
+      },
+      "pdftotext": {
+        "installed": true,
+        "detail": "installed"
+      },
+      "mcpConfig": {
+        "ok": true,
+        "detail": "examples/mcp_config.example.json valid"
+      },
+      "version": {
+        "packageJson": "1.0.6",
+        "skillMd": "1.0.6",
+        "match": true
+      },
+      "missingFiles": [],
+      "findings": [],
+      "env": {
+        "ACHLYSIA_MAILTO": "unset",
+        "OPENALEX_API_KEY": "unset",
+        "S2_API_KEY": "unset",
+        "SERPAPI_API_KEY": "unset"
+      },
+      "checks": {
+        "skillMd": true,
+        "packageJson": true,
+        "modules": true,
+        "scripts": true,
+        "adapters": true,
+        "versionMatch": true,
+        "node": true,
+        "mcpConfig": true,
+        "pdftotext": true
+      },
+      "warnings": [],
+      "networkProbes": []
+    },
+    "M04_doctor_live": {
+      "ok": true,
+      "localOk": true,
+      "pdftotextOk": true,
+      "networkOk": true,
+      "degraded": false,
+      "probesPassed": "4/4",
+      "offline": false,
+      "node": {
+        "ok": true,
+        "version": "v24.18.0"
+      },
+      "pdftotext": {
+        "installed": true,
+        "detail": "installed"
+      },
+      "mcpConfig": {
+        "ok": true,
+        "detail": "examples/mcp_config.example.json valid"
+      },
+      "version": {
+        "packageJson": "1.0.6",
+        "skillMd": "1.0.6",
+        "match": true
+      },
+      "missingFiles": [],
+      "findings": [],
+      "env": {
+        "ACHLYSIA_MAILTO": "unset",
+        "OPENALEX_API_KEY": "unset",
+        "S2_API_KEY": "unset",
+        "SERPAPI_API_KEY": "unset"
+      },
+      "checks": {
+        "skillMd": true,
+        "packageJson": true,
+        "modules": true,
+        "scripts": true,
+        "adapters": true,
+        "versionMatch": true,
+        "node": true,
+        "mcpConfig": true,
+        "pdftotext": true
+      },
+      "warnings": [],
+      "networkProbes": [
+        {
+          "source": "garuda",
+          "ok": true,
+          "status": 200
+        },
+        {
+          "source": "doaj",
+          "ok": true,
+          "status": 200
+        },
+        {
+          "source": "openalex",
+          "ok": true,
+          "status": 200
+        },
+        {
+          "source": "crossref",
+          "ok": true,
+          "status": 200
+        }
+      ]
+    },
+    "M05_match_skill": "### Achlysia Scout Route Result\n- **Activate Achlysia:** YES\n- **Host Skills Scanned (Frontmatter Only):** 0\n\n| Match | Type | Score | Matched Keywords | Path |\n|---|---|---:|---|---|\n| Achlysia Scholar | achlysia-module | 0.83 | jurnal, cari jurnal | references/modules/scholar.md |",
+    "M06_match_skill_missing_prompt": {
+      "code": -32602,
+      "message": "Invalid params: missing required argument 'prompt'"
+    },
+    "M07_extract_pdf_blank_optionals": {
+      "isError": false,
+      "backend": "pdftotext",
+      "extractionStatus": "extracted_ok",
+      "sectionRequested": null,
+      "pagesRequested": null,
+      "totalChars": 927
+    },
+    "M08_notification_bytes": 0,
+    "M09_malformed_json": {
+      "jsonrpc": "2.0",
+      "id": null,
+      "error": {
+        "code": -32700,
+        "message": "Parse error"
+      }
+    },
+    "M10_malformed_notification_bytes": 0,
+    "M11_unknown_tool": {
+      "code": -32602,
+      "message": "Unknown tool: nonexistent_tool"
+    },
+    "M12_unit_tests": {
+      "command": "node --test tests/mcp_server.test.mjs tests/pdf_tools.test.mjs",
+      "exitCode": 0,
+      "durationMs": 985,
+      "stdout": "✔ MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0 (2.1974ms)\n✔ MCP tools/list, prompts/list, and resources/list expose all capabilities (78.2329ms)\n✔ MCP tools/call executes PDF inspection/extraction and handles errors cleanly (235.0958ms)\n✔ MCP stdio child exits cleanly on stdin EOF without hanging (95.371ms)\n✔ inspectPdfBuffer detects valid, encrypted, and invalid PDF headers (1.6883ms)\n✔ extractPdfTextFromBuffer extracts uncompressed, FlateDecode, hex, and page-sliced PDF streams (8.6074ms)\n✔ parseToUnicodeCmap and extractPdfTextFromBuffer decode /ToUnicode CID font streams (4.1257ms)\n✔ detectTextSections and sliceTextBySection extract targeted paper sections in EN and ID (2.3246ms)\n✔ extractPdfTextFromBuffer flags unreadable or binary scan PDFs honestly (0.2862ms)\n✔ 10-page binary PDF fixture supports default/pureJs section slicing, inline Abstrak heading, layout normalization, and empty missing sections (114.401ms)\n✔ Lens v1.0.2 separates two-column Tm X-gaps in pure-JS and enforces JSON missing-section / page_out_of_range exit contracts (227.3698ms)\n✔ Lens v1.0.3 fixes wide-letter kerning (WWWWXXXX), strict --pages validation, <20 char clean PDFs, and pure-JS MediaBox clipping (4.2709ms)\n✔ Lens v1.0.4 clips per-fragment Tm/Td/T*/cm matrices, clamps --pages end with warning, and reports post-truncation totalChars (145.5395ms)\n✔ Lens v1.0.5 supports --brief mode, proves >60k-char truncation vs 30k cap, and separates realistic two-column PDFs (185.5809ms)\nℹ tests 14\nℹ suites 0\nℹ pass 14\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 878.7219\n",
+      "stderr": ""
+    },
+    "M13_eof_exit": {
+      "offlineSessionExitCode": 0,
+      "offlineSessionDurationMs": 296,
+      "offlineUsedSigterm": false,
+      "liveDocSessionExitCode": 0,
+      "liveDocSessionDurationMs": 3350,
+      "liveUsedSigterm": false
+    },
+    "M10_probe_payload": "{\"jsonrpc\":\"2.0\",\"method\":123}"
+  }
+}

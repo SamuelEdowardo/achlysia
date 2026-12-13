@@ -1,0 +1,210 @@
+{
+  "C01_npm_test": {
+    "command": "npm test",
+    "exitCode": 0,
+    "durationMs": 4047,
+    "testsTotal": 50,
+    "testsPass": 50,
+    "testsFail": 0,
+    "stdoutTail": "✔ v1.0 token-budget guardrails keep SKILL.md and modules lean (2.5437ms)\n✔ All relative markdown links in SKILL.md and references resolve on disk (3.4ms)\n✔ Core skill and modules remain tool-agnostic without Antigravity-only tool names (1.9856ms)\n✔ evals/trigger-and-integrity-evals.json is valid and complete (1.3068ms)\n✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (155.6035ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (3.747ms)\nℹ tests 50\nℹ suites 0\nℹ pass 50\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 2488.7879\n",
+    "stderr": ""
+  },
+  "C02_fresh_clone": {
+    "cloneCommand": "git clone --depth 1 --branch v1.0.6 https://github.com/SamuelEdowardo/achlysia \"C:\\Users\\samue\\.gemini\\antigravity\\brain\\e2176b11-2d92-4ae8-a926-1322b7bec140\\scratch\\achlysia-v106-clone\"",
+    "cloneExitCode": 0,
+    "cloneDurationMs": 1308,
+    "cloneHead": "adaad10105544be8607bc2a31d219cc62b2e9828",
+    "npmTestCommand": "npm test",
+    "exitCode": 0,
+    "durationMs": 3042,
+    "testsTotal": 50,
+    "testsPass": 50,
+    "testsFail": 0,
+    "stdoutTail": "✔ v1.0 token-budget guardrails keep SKILL.md and modules lean (34.5119ms)\n✔ All relative markdown links in SKILL.md and references resolve on disk (30.6186ms)\n✔ Core skill and modules remain tool-agnostic without Antigravity-only tool names (14.3806ms)\n✔ evals/trigger-and-integrity-evals.json is valid and complete (2.148ms)\n✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (404.8946ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (4.564ms)\nℹ tests 50\nℹ suites 0\nℹ pass 50\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 2235.6173\n",
+    "stderr": "",
+    "byteComparison": {
+      "identicalCount": 57,
+      "identical": [
+        ".claude-plugin/marketplace.json",
+        ".claude-plugin/plugin.json",
+        ".gitattributes",
+        ".github/workflows/ci.yml",
+        ".gitignore",
+        ".mcpbignore",
+        "CHANGELOG.md",
+        "LICENSE",
+        "README.md",
+        "SKILL.md",
+        "adapters/.cursor/rules/achlysia.mdc",
+        "adapters/AGENTS.md",
+        "adapters/CLAUDE.md",
+        "adapters/SYSTEM_PROMPT.md",
+        "adapters/SYSTEM_PROMPT_COMPACT.md",
+        "benchmark/achlysia-benchmark-prompt.md",
+        "benchmark/v1.0.5/ADDENDUM.md",
+        "benchmark/v1.0.5/REPORT.md",
+        "benchmark/v1.0.5/raw/addendum-hygiene.json",
+        "benchmark/v1.0.5/raw/addendum-lens-poppler.json",
+        "benchmark/v1.0.5/raw/addendum-scholar-live.json",
+        "benchmark/v1.0.5/raw/fresh-clone-npm-test.json",
+        "benchmark/v1.0.5/raw/strand-a-scout-scholar.json",
+        "benchmark/v1.0.5/raw/strand-b-lens-mcp.json",
+        "benchmark/v1.0.5/raw/strand-c-repro-token.json",
+        "benchmark/v1.0.5/run-benchmark.sh",
+        "examples/argus-critique-example.md",
+        "examples/forge-feasibility-example.md",
+        "examples/mcp_config.example.json",
+        "examples/scholar-lens-workflow-example.md",
+        "manifest.json",
+        "package.json",
+        "references/budget-and-scoring.md",
+        "references/modules/argus.md",
+        "references/modules/enchant.md",
+        "references/modules/forge.md",
+        "references/modules/lens.md",
+        "references/modules/paraphrasing.md",
+        "references/modules/scholar.md",
+        "references/modules/scout.md",
+        "references/reasoning-frameworks.md",
+        "references/source-verification.md",
+        "references/writing-standards.md",
+        "scripts/build_adapters.mjs",
+        "scripts/mcp_server.mjs",
+        "scripts/pack_mcpb.mjs",
+        "scripts/pdf_extract.mjs",
+        "scripts/pdf_inspect.mjs",
+        "scripts/scholarly_search.mjs",
+        "scripts/skill_router.mjs",
+        "tests/adapters.test.mjs",
+        "tests/fixtures/sample-10page-paper.pdf",
+        "tests/mcp_server.test.mjs",
+        "tests/pdf_tools.test.mjs",
+        "tests/scholarly_search.test.mjs",
+        "tests/skill_router.test.mjs",
+        "tests/spec-validation.test.mjs"
+      ],
+      "differing": [
+        {
+          "file": "evals/trigger-and-integrity-evals.json",
+          "cloneSha256": "a760464b6d0bbf9f3bbf7422eea56f2459f593fcaef03b7aabc9274b8ea9ed85",
+          "workingSha256": "33b51c01be56ec1638c83573742c91f597f844dadba134e000907b05f8ab4956",
+          "lfNormalizedEqual": true
+        },
+        {
+          "file": "examples/enchant-paraphrasing-example.md",
+          "cloneSha256": "4f349a0417cf39e53ef352fdfefca4327ae26442e7a1271bffaf6692c536a796",
+          "workingSha256": "7b379d09d4f5639aa4b12f4366b27b4e94e3e406346dc7963f609bd50b5ed583",
+          "lfNormalizedEqual": true
+        }
+      ],
+      "onlyInClone": [],
+      "onlyInWorkingCopy": []
+    },
+    "byteComparisonSummary": {
+      "identicalCount": 57,
+      "differing": [
+        {
+          "file": "evals/trigger-and-integrity-evals.json",
+          "cloneSha256": "a760464b6d0bbf9f3bbf7422eea56f2459f593fcaef03b7aabc9274b8ea9ed85",
+          "workingSha256": "33b51c01be56ec1638c83573742c91f597f844dadba134e000907b05f8ab4956",
+          "lfNormalizedEqual": true
+        },
+        {
+          "file": "examples/enchant-paraphrasing-example.md",
+          "cloneSha256": "4f349a0417cf39e53ef352fdfefca4327ae26442e7a1271bffaf6692c536a796",
+          "workingSha256": "7b379d09d4f5639aa4b12f4366b27b4e94e3e406346dc7963f609bd50b5ed583",
+          "lfNormalizedEqual": true
+        }
+      ],
+      "onlyInClone": [],
+      "onlyInWorkingCopy": []
+    }
+  },
+  "C03_adapters_check": {
+    "command": "npm run adapters:check",
+    "exitCode": 0,
+    "durationMs": 936,
+    "stdout": "\n> achlysia@1.0.6 adapters:check\n> node scripts/build_adapters.mjs --check\n\nAll adapters are in sync.\n"
+  },
+  "C04_sizes": {
+    "skillMdBytes": 4420,
+    "systemPromptBytes": 23171,
+    "systemPromptCapBytes": 25000,
+    "systemPromptHeadroomBytes": 1829,
+    "systemPromptCompactBytes": 2010,
+    "moduleFiles": [
+      {
+        "file": "references/modules/argus.md",
+        "bytes": 1417
+      },
+      {
+        "file": "references/modules/enchant.md",
+        "bytes": 1332
+      },
+      {
+        "file": "references/modules/forge.md",
+        "bytes": 1560
+      },
+      {
+        "file": "references/modules/lens.md",
+        "bytes": 1987
+      },
+      {
+        "file": "references/modules/paraphrasing.md",
+        "bytes": 1566
+      },
+      {
+        "file": "references/modules/scholar.md",
+        "bytes": 1871
+      },
+      {
+        "file": "references/modules/scout.md",
+        "bytes": 1661
+      }
+    ],
+    "totalModulesBytes": 11394,
+    "maxCharsDefaultsObserved": {
+      "scholarly_search_mjs": 60000,
+      "pdf_extract_mjs": 60000
+    }
+  },
+  "C05_token_savings": {
+    "scholar_federated_learning": {
+      "fullExitCode": 0,
+      "briefExitCode": 0,
+      "fullBytes": 26310,
+      "briefBytes": 11302,
+      "savedPct": 57
+    },
+    "lens_jogtc_10page": {
+      "available": true,
+      "pdfBytes": 1007619,
+      "backend": "pdftotext",
+      "estimatedPages": 10,
+      "fullChars": 43433,
+      "methodsChars": 11854,
+      "methodsSavedPct": 72.7,
+      "abstractChars": 2132,
+      "abstractSavedPct": 95.1,
+      "briefChars": 2132,
+      "briefSavedPct": 95.1
+    }
+  },
+  "C06_release_hygiene": {
+    "licensePresent": true,
+    "licenseIsMit": true,
+    "readmeIdRemoved": true,
+    "readmeSingleBilingualHasV106": true,
+    "changelogHasV106": true,
+    "versionParity": {
+      "packageJson": "1.0.6",
+      "pluginJson": "1.0.6",
+      "marketplaceJson": "1.0.6",
+      "manifestMcpb": "1.0.6",
+      "allMatch106": true
+    },
+    "packMcpbValidateExit": 0,
+    "ciMatrixWindowsPopplerPinned": true,
+    "ciMatrixWindowsPopplerSha256": true
+  }
+}
