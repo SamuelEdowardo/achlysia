@@ -46,7 +46,18 @@ Add Achlysia to your MCP client configuration (matching [`examples/mcp_config.ex
 
 The server supports both NDJSON and header-order-agnostic `Content-Length` framing, exits cleanly on stdin EOF after draining responses, negotiates protocol versions (`2025-03-26`, `2024-11-05`), and allows stateless `tools/call` requests before or after `initialize`. `achlysia_doctor` defaults to `offline: true` and `format: "json"`.
 
-### 4. Use in Chat-Only Hosts
+### 4. Install in Claude (Marketplace, Desktop `.mcpb`, or Web Fallback)
+
+- **Claude Code / Desktop Plugin Marketplace (GitHub repo link):**
+  ```text
+  /plugin marketplace add SamuelEdowardo/achlysia
+  /plugin install achlysia@achlysia-marketplace
+  ```
+  Bundles the root `SKILL.md` orchestrator and the local `stdio` MCP server (`.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json`).
+- **Claude Desktop One-Click Extension (`.mcpb`):** Download `achlysia-v<version>.mcpb` from [Releases](https://github.com/SamuelEdowardo/achlysia/releases) (or build locally with `npm run pack:mcpb`, which stages the zero-dependency Node runtime using [`manifest.json`](./manifest.json) without committing binaries) and open it with Claude Desktop to install the MCP server using Claude Desktop's built-in Node.js runtime.
+- **Claude Web (ZIP / Projects Fallback):** Upload a ZIP of this repo (or [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) / [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md)) into Claude Projects. **Honest sandbox boundary:** script execution and live network calls (`scholarly_search.mjs`, `pdf_extract.mjs`) are not verified inside the Claude web sandbox; local MCP (Claude Desktop / Claude Code) is the full-capability path.
+
+### 5. Use in Chat-Only Hosts
 
 Copy [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) (`<= 3,500` chars) into character-limited instruction boxes, or [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) (`<= 25,000` bytes) when you need all 7 modules in a single file without lazy loading.
 

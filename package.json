@@ -15,7 +15,9 @@
     "route": "node scripts/skill_router.mjs match",
     "doctor": "node scripts/scholarly_search.mjs doctor",
     "adapters": "node scripts/build_adapters.mjs",
-    "adapters:check": "node scripts/build_adapters.mjs --check"
+    "adapters:check": "node scripts/build_adapters.mjs --check",
+    "pack:mcpb": "node scripts/pack_mcpb.mjs",
+    "pack:mcpb:validate": "node scripts/pack_mcpb.mjs --validate"
   },
   "repository": {
     "type": "git",

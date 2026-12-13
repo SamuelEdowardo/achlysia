@@ -1,0 +1,11 @@
+.git/
+.github/
+.claude-plugin/
+benchmark/
+dist/
+evals/
+tests/
+*.mcpb
+*.pdf
+!tests/fixtures/*.pdf
+achlysia.md

@@ -46,7 +46,18 @@ Tambahkan konfigurasi berikut ke klien MCP Anda (sesuai [`examples/mcp_config.ex
 
 Server mendukung framing NDJSON maupun `Content-Length` dengan urutan header bebas, otomatis keluar bersih saat stdin EOF setelah respons selesai dikirim, menegosiasikan `protocolVersion` (`2025-03-26`, `2024-11-05`), dan menerima `tools/call` baik sebelum maupun sesudah `initialize`. `achlysia_doctor` menggunakan default `offline: true` dan `format: "json"`.
 
-### 4. Pemakaian di UI Chat Saja
+### 4. Instal di Claude (Marketplace, Desktop `.mcpb`, atau Fallback Web)
+
+- **Claude Code / Desktop Plugin Marketplace (dari link GitHub):**
+  ```text
+  /plugin marketplace add SamuelEdowardo/achlysia
+  /plugin install achlysia@achlysia-marketplace
+  ```
+  Membundel skill `SKILL.md` di root sekaligus server MCP `stdio` lokal (`.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json`).
+- **Claude Desktop Sekali Klik (`.mcpb`):** Unduh `achlysia-v<version>.mcpb` dari [Releases](https://github.com/SamuelEdowardo/achlysia/releases) (atau pack secara lokal lewat `npm run pack:mcpb` dari [`manifest.json`](./manifest.json) tanpa dependensi npm dan tanpa meng-commit biner ke git), lalu buka di Claude Desktop untuk menjalankan MCP server dengan runtime Node.js bawaan Claude Desktop.
+- **Claude Web (Fallback ZIP / Projects):** Unggah ZIP repo ini (atau [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) / [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md)) ke Claude Projects. **Batas jujur sandbox web:** eksekusi skrip dan akses jaringan langsung (`scholarly_search.mjs`, `pdf_extract.mjs`) belum terverifikasi di sandbox Claude web; jalur MCP lokal di Claude Desktop / Claude Code adalah jalur penuhnya.
+
+### 5. Pemakaian di UI Chat Saja
 
 Salin [`adapters/SYSTEM_PROMPT_COMPACT.md`](./adapters/SYSTEM_PROMPT_COMPACT.md) (`<= 3.500` karakter) untuk kolom instruksi dengan batas karakter ketat, atau [`adapters/SYSTEM_PROMPT.md`](./adapters/SYSTEM_PROMPT.md) (`<= 25.000` byte) jika Anda ingin memuat seluruh 7 modul sekaligus tanpa *lazy loading*.
 

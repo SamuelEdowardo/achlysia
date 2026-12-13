@@ -1,0 +1,32 @@
+{
+  "name": "achlysia",
+  "displayName": "Achlysia",
+  "version": "1.0.5",
+  "description": "Token-optimized intelligence & research orchestrator (7 modules: Forge, Scholar, Lens, Argus, Enchant, Paraphrasing, Scout) with zero-dependency scholarly & PDF MCP server",
+  "author": {
+    "name": "SamuelEdowardo",
+    "url": "https://github.com/SamuelEdowardo"
+  },
+  "homepage": "https://github.com/SamuelEdowardo/achlysia",
+  "repository": "https://github.com/SamuelEdowardo/achlysia",
+  "license": "MIT",
+  "keywords": [
+    "research",
+    "academic",
+    "scholar",
+    "citations",
+    "doi",
+    "pdf",
+    "critical-thinking",
+    "skill-router",
+    "mcp"
+  ],
+  "mcpServers": {
+    "achlysia": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/mcp_server.mjs"
+      ]
+    }
+  }
+}

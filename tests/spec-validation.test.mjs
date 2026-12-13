@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { TOOLS } from "../scripts/mcp_server.mjs";
+import { packMcpb, validateMcpbManifest } from "../scripts/pack_mcpb.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -115,5 +118,72 @@ test("evals/trigger-and-integrity-evals.json is valid and complete", () => {
   for (const c of parsed.cases) {
     assert.ok(c.id && c.category && c.prompt);
     assert.ok(Array.isArray(c.assertions) && c.assertions.length > 0);
+  }
+});
+
+test("Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  const plugin = JSON.parse(fs.readFileSync(path.join(ROOT, ".claude-plugin", "plugin.json"), "utf8"));
+  const marketplace = JSON.parse(fs.readFileSync(path.join(ROOT, ".claude-plugin", "marketplace.json"), "utf8"));
+  const mcpb = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+
+  // Version parity across all packaging surfaces
+  assert.equal(plugin.version, pkg.version, "plugin.json version must match package.json");
+  assert.equal(marketplace.version, pkg.version, "marketplace.json version must match package.json");
+  assert.equal(mcpb.version, pkg.version, "manifest.json (.mcpb) version must match package.json");
+
+  // Claude plugin manifest checks (single skill at root SKILL.md, no skills/ conflict)
+  assert.equal(plugin.name, "achlysia");
+  assert.match(plugin.name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  assert.doesNotMatch(plugin.name, /^(?:claude|anthropic|anthropics|cc-plugin)-/);
+  assert.equal(plugin.license, "MIT");
+  assert.equal(fs.existsSync(path.join(ROOT, "skills")), false, "Keep root SKILL.md without duplicate skills/ folder");
+  assert.equal("skills" in plugin, false, "Do not override single-skill root layout with plugin.json skills key");
+  assert.equal(plugin.mcpServers?.achlysia?.command, "node");
+  assert.deepEqual(plugin.mcpServers?.achlysia?.args, ["${CLAUDE_PLUGIN_ROOT}/scripts/mcp_server.mjs"]);
+
+  // Marketplace manifest checks
+  assert.match(marketplace.name, /^[A-Za-z0-9][A-Za-z0-9._-]*$/);
+  assert.ok(marketplace.owner?.name);
+  assert.equal(marketplace.plugins?.length, 1);
+  assert.equal(marketplace.plugins[0].name, "achlysia");
+  assert.equal(marketplace.plugins[0].source, "./");
+  assert.equal("version" in marketplace.plugins[0], false, "Avoid duplicating plugin version in marketplace entry");
+
+  // MCPB manifest + reproducible pack roundtrip
+  const check = validateMcpbManifest(ROOT);
+  assert.equal(check.valid, true, check.errors.join("; "));
+  assert.equal(mcpb.manifest_version, "0.3");
+  assert.equal(mcpb.server?.type, "node");
+  assert.equal(mcpb.server?.entry_point, "scripts/mcp_server.mjs");
+  assert.deepEqual(mcpb.tools.map((t) => t.name), TOOLS.map((t) => t.name));
+
+  const tmpOutDir = fs.mkdtempSync(path.join(os.tmpdir(), "achlysia-mcpb-test-"));
+  try {
+    const outFile = path.join(tmpOutDir, `achlysia-v${pkg.version}.mcpb`);
+    const packed = packMcpb({ rootDir: ROOT, outPath: outFile });
+    assert.ok(fs.existsSync(outFile));
+    assert.ok(packed.files.includes("manifest.json"));
+    assert.ok(packed.files.includes("scripts/mcp_server.mjs"));
+    assert.ok(packed.files.includes("SKILL.md"));
+    const zipBytes = fs.readFileSync(outFile);
+    assert.equal(zipBytes.subarray(0, 4).toString("hex"), "504b0304", "Output .mcpb must have PKZIP signature");
+    assert.ok(zipBytes.includes(Buffer.from("scripts/mcp_server.mjs")), "ZIP must contain scripts/mcp_server.mjs");
+
+    // Version drift detection in isolated copy
+    fs.cpSync(path.join(ROOT, ".claude-plugin"), path.join(tmpOutDir, ".claude-plugin"), { recursive: true });
+    for (const dir of ["scripts", "references", "adapters", "examples"]) {
+      fs.cpSync(path.join(ROOT, dir), path.join(tmpOutDir, dir), { recursive: true });
+    }
+    for (const f of ["package.json", "manifest.json", "SKILL.md", "LICENSE", "README.md"]) {
+      fs.copyFileSync(path.join(ROOT, f), path.join(tmpOutDir, f));
+    }
+    const driftedManifest = { ...mcpb, version: "9.9.9" };
+    fs.writeFileSync(path.join(tmpOutDir, "manifest.json"), JSON.stringify(driftedManifest, null, 2));
+    const driftCheck = validateMcpbManifest(tmpOutDir);
+    assert.equal(driftCheck.valid, false);
+    assert.ok(driftCheck.errors.some((e) => e.includes("9.9.9")));
+  } finally {
+    fs.rmSync(tmpOutDir, { recursive: true, force: true });
   }
 });

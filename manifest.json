@@ -1,0 +1,84 @@
+{
+  "manifest_version": "0.3",
+  "name": "achlysia",
+  "display_name": "Achlysia",
+  "version": "1.0.5",
+  "description": "Zero-dependency scholarly discovery, DOI & retraction verification, section-aware PDF analysis, and skill routing MCP server.",
+  "author": {
+    "name": "SamuelEdowardo",
+    "url": "https://github.com/SamuelEdowardo"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SamuelEdowardo/achlysia.git"
+  },
+  "homepage": "https://github.com/SamuelEdowardo/achlysia",
+  "documentation": "https://github.com/SamuelEdowardo/achlysia#readme",
+  "support": "https://github.com/SamuelEdowardo/achlysia/issues",
+  "license": "MIT",
+  "keywords": [
+    "research",
+    "academic",
+    "scholar",
+    "citations",
+    "doi",
+    "pdf",
+    "mcp"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "scripts/mcp_server.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/scripts/mcp_server.mjs"
+      ]
+    }
+  },
+  "tools": [
+    {
+      "name": "achlysia_search_papers",
+      "description": "Search open scholarly databases (OpenAlex, Crossref, DOAJ, arXiv, GARUDA, Europe PMC, PubMed, Semantic Scholar, bioRxiv) with DOI deduplication."
+    },
+    {
+      "name": "achlysia_verify_doi",
+      "description": "Deterministically verify a DOI against Crossref and OpenAlex, including updated-by retraction/notice status."
+    },
+    {
+      "name": "achlysia_citation_chain",
+      "description": "Trace forward (cited-by) and backward (referenced) papers from a seed DOI via OpenAlex."
+    },
+    {
+      "name": "achlysia_fetch_oa_text",
+      "description": "Retrieve open-access full text from Europe PMC XML, arXiv HTML, or OA PDF fallback with section slicing."
+    },
+    {
+      "name": "achlysia_inspect_pdf",
+      "description": "Inspect a local PDF file for valid signature, encryption, estimated page count, and selectable text likelihood."
+    },
+    {
+      "name": "achlysia_extract_pdf",
+      "description": "Extract readable text from a local PDF via pdftotext or built-in Node.js zlib fallback, supporting pages and sections."
+    },
+    {
+      "name": "achlysia_match_skill",
+      "description": "Match a user prompt to the leanest Achlysia module or installed host SKILL.md (frontmatter only)."
+    },
+    {
+      "name": "achlysia_doctor",
+      "description": "Check Achlysia local prerequisites, module integrity, version sync, Poppler pdftotext, and optional live reachability."
+    }
+  ],
+  "prompts_generated": true,
+  "compatibility": {
+    "claude_desktop": ">=0.10.0",
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  }
+}

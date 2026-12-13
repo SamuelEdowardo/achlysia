@@ -17,3 +17,7 @@ node_modules/
 
 # Internal planning / PRD document (keep local only)
 achlysia.md
+
+# Packaged desktop extension artifacts (attached to GitHub Releases, not committed)
+*.mcpb
+dist/
