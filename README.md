@@ -2,6 +2,11 @@
 
 Think. Research. Challenge. Create.
 
+[![Latest release](https://img.shields.io/github/v/release/SamuelEdowardo/achlysia)](https://github.com/SamuelEdowardo/achlysia/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/SamuelEdowardo/achlysia)](LICENSE)
+[![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![M8ven Score](https://m8ven.ai/badge/mcp/samueledowardo/achlysia)](https://m8ven.ai/mcp/samueledowardo/achlysia?s=readme)
+
 **English** | **Bahasa Indonesia** (single bilingual file, zero drift between languages)
 
 **EN:** Achlysia (`v1.0.7`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
