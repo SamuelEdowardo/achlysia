@@ -1,15 +1,32 @@
 {
   "name": "achlysia",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Token-optimized multi-surface AI intelligence & research system (7 modules incl. Scout skill discovery, MCP stdio server, & self-contained adapters).",
+  "homepage": "https://github.com/SamuelEdowardo/achlysia",
   "type": "module",
   "license": "MIT",
+  "main": "./scripts/mcp_server.mjs",
+  "engines": {
+    "node": ">=18"
+  },
   "bin": {
     "achlysia-mcp": "./scripts/mcp_server.mjs",
     "achlysia-scholar": "./scripts/scholarly_search.mjs",
     "achlysia-router": "./scripts/skill_router.mjs"
   },
+  "files": [
+    "LICENSE",
+    "PRIVACY.md",
+    "README.md",
+    "SKILL.md",
+    "manifest.json",
+    "scripts/",
+    "references/",
+    "examples/",
+    "adapters/"
+  ],
   "scripts": {
+    "start": "node scripts/mcp_server.mjs",
     "test": "node --test",
     "mcp": "node scripts/mcp_server.mjs",
     "route": "node scripts/skill_router.mjs match",

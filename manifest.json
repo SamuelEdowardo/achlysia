@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "achlysia",
   "display_name": "Achlysia",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Zero-dependency scholarly discovery, DOI & retraction verification, section-aware PDF analysis, and skill routing MCP server.",
   "author": {
     "name": "SamuelEdowardo",

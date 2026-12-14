@@ -5,8 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  LATEST_LEGACY_PROTOCOL_VERSION,
+  LEGACY_PROTOCOL_VERSIONS,
+  MODERN_PROTOCOL_VERSIONS,
   RESOURCES,
   TOOLS,
+  TOOL_REGISTRY,
+  createMcpSession,
   drainStdioMessages,
   handleJsonRpcMessage,
   handleJsonRpcPayload,
@@ -22,7 +27,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "1.0.7");
+  assert.equal(init.result.serverInfo.version, "1.0.8");
   assert.equal(init.result.protocolVersion, "2025-03-26");
   assert.ok(init.result.capabilities.resources);
 
@@ -32,7 +37,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
     method: "initialize",
     params: { protocolVersion: "1999-01-01" },
   });
-  assert.equal(legacyInit.result.protocolVersion, "2025-03-26");
+  assert.equal(legacyInit.result.protocolVersion, "2025-11-25");
 
   const notif = await handleJsonRpcMessage({
     jsonrpc: "2.0",
@@ -447,6 +452,290 @@ test("MCP stdio child exits cleanly on stdin EOF without hanging", async () => {
   const lines = stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2);
   assert.equal(lines[0].id, 1);
-  assert.equal(lines[0].result.serverInfo.version, "1.0.7");
+  assert.equal(lines[0].result.serverInfo.version, "1.0.8");
   assert.equal(lines[1].error.code, -32700);
+});
+
+test("Unified TOOL_REGISTRY binds each tool declaration to one handler and strips handler from public metadata", async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
+  assert.equal(TOOL_REGISTRY.length, 8);
+  assert.equal(TOOLS.length, 8);
+
+  const expectedOrder = [
+    "achlysia_search_papers",
+    "achlysia_verify_doi",
+    "achlysia_citation_chain",
+    "achlysia_fetch_oa_text",
+    "achlysia_inspect_pdf",
+    "achlysia_extract_pdf",
+    "achlysia_match_skill",
+    "achlysia_doctor",
+  ];
+  assert.deepEqual(TOOL_REGISTRY.map((t) => t.name), expectedOrder);
+  assert.deepEqual(TOOLS.map((t) => t.name), expectedOrder);
+
+  const seenNames = new Set();
+  for (let i = 0; i < TOOL_REGISTRY.length; i++) {
+    const regEntry = TOOL_REGISTRY[i];
+    const pubEntry = TOOLS[i];
+    assert.ok(!seenNames.has(regEntry.name), `Duplicate tool name: ${regEntry.name}`);
+    seenNames.add(regEntry.name);
+    assert.equal(typeof regEntry.handler, "function", `${regEntry.name} must define an inline handler function`);
+    assert.equal("handler" in pubEntry, false, `Public TOOLS[${i}] must not expose handler`);
+    assert.equal(pubEntry.name, regEntry.name);
+    assert.equal(pubEntry.description, regEntry.description);
+    assert.deepEqual(pubEntry.annotations, regEntry.annotations);
+    assert.deepEqual(pubEntry.inputSchema, regEntry.inputSchema);
+  }
+
+  const listLegacy = await handleJsonRpcMessage({ jsonrpc: "2.0", id: 201, method: "tools/list" });
+  const listModern = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: 202,
+    method: "tools/list",
+    params: {
+      _meta: {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+      },
+    },
+  });
+  for (const listed of [...listLegacy.result.tools, ...listModern.result.tools]) {
+    assert.equal("handler" in listed, false, `tools/list must strip handler from ${listed.name}`);
+    assert.equal(Object.values(listed).some((v) => typeof v === "function"), false);
+  }
+  assert.equal(pkg.version, listLegacy.result.tools ? "1.0.8" : "");
+});
+
+test("Dual-era MCP handles modern 2026-07-28 discovery/_meta/-32022/-32602 and legacy 2025-11-25/2025-06-18/2025-03-26/2024-11-05", async () => {
+  assert.deepEqual(MODERN_PROTOCOL_VERSIONS, ["2026-07-28"]);
+  assert.deepEqual(LEGACY_PROTOCOL_VERSIONS, ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]);
+  assert.equal(LATEST_LEGACY_PROTOCOL_VERSION, "2025-11-25");
+
+  const validMeta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/clientInfo": { name: "TestModernClient", version: "1.0.0" },
+  };
+
+  // Modern server/discover
+  const discover = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: "d1",
+    method: "server/discover",
+    params: { _meta: validMeta },
+  });
+  assert.equal(discover.id, "d1");
+  assert.equal(discover.result.resultType, "complete");
+  assert.deepEqual(discover.result.supportedVersions, ["2026-07-28"]);
+  assert.ok(discover.result.capabilities.tools);
+  assert.ok(discover.result.capabilities.prompts);
+  assert.ok(discover.result.capabilities.resources);
+  assert.equal(typeof discover.result.ttlMs, "number");
+  assert.ok(discover.result.ttlMs >= 0);
+  assert.equal(discover.result.cacheScope, "public");
+  assert.deepEqual(discover.result._meta["io.modelcontextprotocol/serverInfo"], {
+    name: "achlysia-mcp",
+    version: "1.0.8",
+  });
+  assert.ok(discover.result.instructions);
+
+  // Modern tools/list & tools/call work without prior initialize
+  const modernTools = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: "d2",
+    method: "tools/list",
+    params: { _meta: validMeta },
+  });
+  assert.equal(modernTools.result.resultType, "complete");
+  assert.equal(modernTools.result.tools.length, 8);
+  assert.equal(modernTools.result.cacheScope, "public");
+  assert.equal(modernTools.result._meta["io.modelcontextprotocol/serverInfo"].name, "achlysia-mcp");
+
+  const modernCall = await handleJsonRpcMessage({
+    jsonrpc: "2.0",
+    id: "d3",
+    method: "tools/call",
+    params: {
+      name: "achlysia_doctor",
+      arguments: { offline: true, format: "json" },
+      _meta: validMeta,
+    },
+  });
+  assert.equal(modernCall.result.resultType, "complete");
+  assert.equal(modernCall.result.isError, false);
+  assert.equal(JSON.parse(modernCall.result.content[0].text).offline, true);
+
+  // Unsupported modern protocol version -> -32022 with supported & requested
+  for (const badVer of ["2099-01-01", "2025-11-25"]) {
+    const errDiscover = await handleJsonRpcMessage({
+      jsonrpc: "2.0",
+      id: `bad-${badVer}`,
+      method: "server/discover",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": badVer,
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    });
+    assert.equal(errDiscover.error.code, -32022);
+    assert.deepEqual(errDiscover.error.data, {
+      supported: ["2026-07-28"],
+      requested: badVer,
+    });
+  }
+
+  // Missing or malformed required modern _meta -> -32602
+  const malformedModernCases = [
+    { method: "server/discover" },
+    { method: "server/discover", params: {} },
+    { method: "server/discover", params: { _meta: "invalid" } },
+    { method: "server/discover", params: { _meta: { "io.modelcontextprotocol/clientCapabilities": {} } } },
+    { method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } },
+    {
+      method: "server/discover",
+      params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": [] } },
+    },
+    {
+      method: "tools/list",
+      params: { _meta: { "io.modelcontextprotocol/protocolVersion": 2026, "io.modelcontextprotocol/clientCapabilities": {} } },
+    },
+    {
+      method: "tools/list",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": { name: "" },
+        },
+      },
+    },
+  ];
+  for (let i = 0; i < malformedModernCases.length; i++) {
+    const res = await handleJsonRpcMessage({ jsonrpc: "2.0", id: `m-${i}`, ...malformedModernCases[i] });
+    assert.equal(res.error.code, -32602, `Case ${i} must reject with -32602`);
+  }
+
+  // Legacy initialize accepts all 4 supported legacy revisions
+  for (const ver of ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]) {
+    const session = createMcpSession();
+    const res = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: `init-${ver}`, method: "initialize", params: { protocolVersion: ver } },
+      session
+    );
+    assert.equal(res.result.protocolVersion, ver);
+    assert.equal(res.result.serverInfo.name, "achlysia-mcp");
+    assert.equal(session.era, "legacy");
+    // Legacy _meta progressToken after initialize must still be accepted cleanly
+    const afterTools = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: `tools-${ver}`, method: "tools/list", params: { _meta: { progressToken: "p1" } } },
+      session
+    );
+    assert.equal(afterTools.result.tools.length, 8);
+    assert.equal("resultType" in afterTools.result, false);
+  }
+
+  // Unknown legacy version (even "2026-07-28" on initialize) counter-offers latest legacy version, NOT 2026-07-28
+  for (const unknownVer of ["1999-01-01", "2026-07-28"]) {
+    const res = await handleJsonRpcMessage({
+      jsonrpc: "2.0",
+      id: `unk-${unknownVer}`,
+      method: "initialize",
+      params: { protocolVersion: unknownVer },
+    });
+    assert.equal(res.result.protocolVersion, "2025-11-25");
+  }
+});
+
+test("Real stdio child process supports modern 2026-07-28, legacy 2025-11-25, package main entrypoint, and valid JSON-RPC stdout only", async () => {
+  async function runStdioTranscript(args, linesToSend) {
+    const child = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (d) => { stdout += d; });
+    child.stderr.on("data", (d) => { stderr += d; });
+    child.stdin.end(linesToSend.join("\n") + "\n");
+    const exitCode = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        child.kill("SIGTERM");
+        reject(new Error(`Stdio child hung for args: ${args.join(" ")}`));
+      }, 5000);
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+    });
+    const rawLines = stdout.split(/\r?\n/).filter((l) => l.length > 0);
+    const parsed = rawLines.map((l) => JSON.parse(l));
+    for (const msg of parsed) {
+      assert.equal(msg.jsonrpc, "2.0", "Every stdout line must be a valid JSON-RPC 2.0 object");
+    }
+    return { exitCode, parsed, stderr };
+  }
+
+  // 1. Modern client flow on scripts/mcp_server.mjs (without initialize)
+  const modernRun = await runStdioTranscript([path.resolve("scripts/mcp_server.mjs")], [
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "server/discover",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    }),
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/list",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    }),
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/list",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2099-01-01",
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    }),
+    JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+  ]);
+  assert.equal(modernRun.exitCode, 0);
+  assert.equal(modernRun.parsed.length, 3);
+  assert.deepEqual(modernRun.parsed[0].result.supportedVersions, ["2026-07-28"]);
+  assert.equal(modernRun.parsed[1].result.tools.length, 8);
+  assert.equal(modernRun.parsed[2].error.code, -32022);
+
+  // 2. Legacy client flow on `node .` (verifying package.json `main` entrypoint safely runs server)
+  const legacyMainRun = await runStdioTranscript([path.resolve(".")], [
+    JSON.stringify({ jsonrpc: "2.0", id: 10, method: "initialize", params: { protocolVersion: "2025-11-25" } }),
+    JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    JSON.stringify({ jsonrpc: "2.0", id: 11, method: "tools/list" }),
+  ]);
+  assert.equal(legacyMainRun.exitCode, 0);
+  assert.equal(legacyMainRun.parsed.length, 2);
+  assert.equal(legacyMainRun.parsed[0].result.protocolVersion, "2025-11-25");
+  assert.equal(legacyMainRun.parsed[1].result.tools.length, 8);
+
+  // 3. Importing scripts/mcp_server.mjs directly must NOT start stdio loop or wait for stdin
+  const importRes = spawnSync(
+    process.execPath,
+    ["-e", "import('./scripts/mcp_server.mjs').then((m) => console.log(m.TOOLS.length))"],
+    { cwd: path.resolve("."), encoding: "utf8", timeout: 3000 }
+  );
+  assert.equal(importRes.status, 0);
+  assert.equal(importRes.stdout.trim(), "8");
 });

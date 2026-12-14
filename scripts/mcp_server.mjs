@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v1.0.7 — Zero-Dependency Stdio JSON-RPC 2.0 Server.
- * Exposes Achlysia Scout (dynamic skill discovery), Scholar, Lens, and Doctor deterministic
- * tools, Content-Length (any header order) + NDJSON stdio framing, 16 MCP Resources, and 8 Prompts.
- * Stateless lifecycle: `tools/call` works directly without requiring a prior `initialize` handshake.
+ * Achlysia MCP Server v1.0.8 — Zero-Dependency Dual-Era Stdio JSON-RPC 2.0 Server.
+ * Supports modern MCP (2026-07-28: `server/discover` + stateless per-request `_meta`) and
+ * legacy MCP (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` `initialize` handshake)
+ * over Content-Length (any header order) and NDJSON stdio framing, 8 tools, 16 resources, and 8 prompts.
  */
 
 import fs from "node:fs";
@@ -24,10 +24,32 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
 const SERVER_INFO = { name: "achlysia-mcp", version: SERVER_VERSION };
-const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
-const SUPPORTED_PROTOCOL_VERSIONS = ["2025-03-26", "2024-11-05"];
+const SERVER_CAPABILITIES = { tools: {}, prompts: {}, resources: {} };
+const SERVER_INSTRUCTIONS =
+  "Use achlysia_match_skill first to select only the relevant module; use achlysia_verify_doi and achlysia_search_papers for grounded citations; inspect PDFs with achlysia_inspect_pdf before slicing text with achlysia_extract_pdf (--section / --brief).";
 
-export const TOOLS = [
+export const MODERN_PROTOCOL_VERSIONS = ["2026-07-28"];
+export const LEGACY_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+export const LATEST_LEGACY_PROTOCOL_VERSION = "2025-11-25";
+export const SUPPORTED_PROTOCOL_VERSIONS = [
+  ...MODERN_PROTOCOL_VERSIONS,
+  ...LEGACY_PROTOCOL_VERSIONS,
+];
+
+const UNSUPPORTED_PROTOCOL_VERSION_CODE = -32022;
+const MODERN_CACHE_TTL_MS = 300000;
+const VALID_LOG_LEVELS = new Set([
+  "debug",
+  "info",
+  "notice",
+  "warning",
+  "error",
+  "critical",
+  "alert",
+  "emergency",
+]);
+
+export const TOOL_REGISTRY = [
   {
     name: "achlysia_search_papers",
     description:
@@ -86,6 +108,22 @@ export const TOOLS = [
       },
       required: ["query"],
     },
+    async handler(args) {
+      if (!args?.query) throw new Error("Missing required argument: query");
+      const payload = await searchPapers({
+        query: String(args.query),
+        sources: Array.isArray(args.sources) && args.sources.length > 0 ? args.sources : ["openalex", "crossref", "doaj", "arxiv"],
+        country: args.country ? String(args.country).toUpperCase() : null,
+        limit: args.limit ?? 5,
+        yearFrom: args.yearFrom,
+        yearTo: args.yearTo,
+        oaOnly: Boolean(args.oaOnly),
+        brief: Boolean(args.brief),
+        dedupe: args.dedupe !== false,
+        sort: args.sort || "relevance",
+      });
+      return formatPayload(payload, args.format || "markdown");
+    },
   },
   {
     name: "achlysia_verify_doi",
@@ -109,6 +147,11 @@ export const TOOLS = [
         },
       },
       required: ["doi"],
+    },
+    async handler(args) {
+      if (!args?.doi) throw new Error("Missing required argument: doi");
+      const result = await verifyDoi(String(args.doi));
+      return formatPayload(result, args.format || "json");
     },
   },
   {
@@ -139,6 +182,15 @@ export const TOOLS = [
         },
       },
       required: ["doi"],
+    },
+    async handler(args) {
+      if (!args?.doi) throw new Error("Missing required argument: doi");
+      const result = await traceCitations({
+        doi: String(args.doi),
+        direction: args.direction || "both",
+        limit: args.limit ?? 5,
+      });
+      return formatPayload(result, args.format || "markdown");
     },
   },
   {
@@ -174,6 +226,20 @@ export const TOOLS = [
         },
       },
     },
+    async handler(args) {
+      if (!args?.doi && !args?.pmcid && !args?.arxivId) {
+        throw new Error("Provide at least one of: doi, pmcid, or arxivId");
+      }
+      const result = await fetchOaText({
+        doi: args.doi,
+        pmcid: args.pmcid,
+        arxivId: args.arxivId,
+        section: args.section ? String(args.section) : null,
+        withPdf: Boolean(args.withPdf),
+        maxChars: args.maxChars ?? 60000,
+      });
+      return formatPayload(result, args.format || "markdown");
+    },
   },
   {
     name: "achlysia_inspect_pdf",
@@ -192,6 +258,10 @@ export const TOOLS = [
         filePath: { type: "string", description: "Path to the local PDF file." },
       },
       required: ["filePath"],
+    },
+    async handler(args) {
+      if (!args?.filePath) throw new Error("Missing required argument: filePath");
+      return JSON.stringify(inspectPdf(String(args.filePath)), null, 2);
     },
   },
   {
@@ -227,6 +297,22 @@ export const TOOLS = [
       },
       required: ["filePath"],
     },
+    async handler(args) {
+      if (!args?.filePath) throw new Error("Missing required argument: filePath");
+      const res = extractPdfText(String(args.filePath), {
+        pages: args.pages,
+        section: args.section ? String(args.section) : null,
+        maxChars: args.maxChars ?? 60000,
+        brief: Boolean(args.brief),
+        pureJs: Boolean(args.pureJs),
+      });
+      if ((args.format || "json") === "text") {
+        return res.extractionStatus === "extracted_ok"
+          ? res.text
+          : `Extraction status: ${res.extractionStatus} (${res.recommendedAction})`;
+      }
+      return JSON.stringify(res, null, 2);
+    },
   },
   {
     name: "achlysia_match_skill",
@@ -255,6 +341,19 @@ export const TOOLS = [
         format: { type: "string", enum: ["json", "markdown"], description: "Output formatting (default: markdown)." },
       },
       required: ["prompt"],
+    },
+    async handler(args) {
+      if (!args?.prompt) throw new Error("Missing required argument: prompt");
+      const out = matchPromptToSkills({
+        prompt: String(args.prompt),
+        includePlaybook: Boolean(args.includePlaybook),
+        includeGlobal: args.includeGlobal !== false,
+        limit: args.limit,
+        rootDir: ROOT,
+      });
+      return (args.format || "markdown") === "json"
+        ? JSON.stringify(out, null, 2)
+        : formatRouterMarkdown(out);
     },
   },
   {
@@ -288,8 +387,26 @@ export const TOOLS = [
         },
       },
     },
+    async handler(args) {
+      const out = await runDoctor({
+        offline: args?.offline !== false,
+        timeoutMs: args?.timeoutMs,
+      });
+      return formatPayload(out, args?.format || "json");
+    },
   },
 ];
+
+export function toPublicToolMetadata(entry) {
+  return {
+    name: entry.name,
+    description: entry.description,
+    annotations: entry.annotations,
+    inputSchema: entry.inputSchema,
+  };
+}
+
+export const TOOLS = TOOL_REGISTRY.map(toPublicToolMetadata);
 
 const MODULE_PROMPTS = [
   { name: "achlysia_orchestrator", file: "SKILL.md", description: "Token-first Achlysia 7-module orchestrator contract." },
@@ -320,93 +437,6 @@ export const RESOURCES = [
   { uri: "achlysia://examples/argus-critique-example.md", file: "examples/argus-critique-example.md", name: "Example: Argus Red-Teaming", mimeType: "text/markdown" },
   { uri: "achlysia://examples/enchant-paraphrasing-example.md", file: "examples/enchant-paraphrasing-example.md", name: "Example: Enchant & Paraphrasing", mimeType: "text/markdown" },
 ];
-
-const TOOL_HANDLERS = {
-  async achlysia_search_papers(args) {
-    if (!args?.query) throw new Error("Missing required argument: query");
-    const payload = await searchPapers({
-      query: String(args.query),
-      sources: Array.isArray(args.sources) && args.sources.length > 0 ? args.sources : ["openalex", "crossref", "doaj", "arxiv"],
-      country: args.country ? String(args.country).toUpperCase() : null,
-      limit: args.limit ?? 5,
-      yearFrom: args.yearFrom,
-      yearTo: args.yearTo,
-      oaOnly: Boolean(args.oaOnly),
-      brief: Boolean(args.brief),
-      dedupe: args.dedupe !== false,
-      sort: args.sort || "relevance",
-    });
-    return formatPayload(payload, args.format || "markdown");
-  },
-  async achlysia_verify_doi(args) {
-    if (!args?.doi) throw new Error("Missing required argument: doi");
-    const result = await verifyDoi(String(args.doi));
-    return formatPayload(result, args.format || "json");
-  },
-  async achlysia_citation_chain(args) {
-    if (!args?.doi) throw new Error("Missing required argument: doi");
-    const result = await traceCitations({
-      doi: String(args.doi),
-      direction: args.direction || "both",
-      limit: args.limit ?? 5,
-    });
-    return formatPayload(result, args.format || "markdown");
-  },
-  async achlysia_fetch_oa_text(args) {
-    if (!args?.doi && !args?.pmcid && !args?.arxivId) {
-      throw new Error("Provide at least one of: doi, pmcid, or arxivId");
-    }
-    const result = await fetchOaText({
-      doi: args.doi,
-      pmcid: args.pmcid,
-      arxivId: args.arxivId,
-      section: args.section ? String(args.section) : null,
-      withPdf: Boolean(args.withPdf),
-      maxChars: args.maxChars ?? 60000,
-    });
-    return formatPayload(result, args.format || "markdown");
-  },
-  async achlysia_inspect_pdf(args) {
-    if (!args?.filePath) throw new Error("Missing required argument: filePath");
-    return JSON.stringify(inspectPdf(String(args.filePath)), null, 2);
-  },
-  async achlysia_extract_pdf(args) {
-    if (!args?.filePath) throw new Error("Missing required argument: filePath");
-    const res = extractPdfText(String(args.filePath), {
-      pages: args.pages,
-      section: args.section ? String(args.section) : null,
-      maxChars: args.maxChars ?? 60000,
-      brief: Boolean(args.brief),
-      pureJs: Boolean(args.pureJs),
-    });
-    if ((args.format || "json") === "text") {
-      return res.extractionStatus === "extracted_ok"
-        ? res.text
-        : `Extraction status: ${res.extractionStatus} (${res.recommendedAction})`;
-    }
-    return JSON.stringify(res, null, 2);
-  },
-  async achlysia_match_skill(args) {
-    if (!args?.prompt) throw new Error("Missing required argument: prompt");
-    const out = matchPromptToSkills({
-      prompt: String(args.prompt),
-      includePlaybook: Boolean(args.includePlaybook),
-      includeGlobal: args.includeGlobal !== false,
-      limit: args.limit,
-      rootDir: ROOT,
-    });
-    return (args.format || "markdown") === "json"
-      ? JSON.stringify(out, null, 2)
-      : formatRouterMarkdown(out);
-  },
-  async achlysia_doctor(args) {
-    const out = await runDoctor({
-      offline: args?.offline !== false,
-      timeoutMs: args?.timeoutMs,
-    });
-    return formatPayload(out, args?.format || "json");
-  },
-};
 
 const REQUIRED_TRIMMED_STRING_KEYS = new Set(["query", "doi", "pmcid", "arxivId", "filePath", "prompt", "section"]);
 
@@ -503,20 +533,103 @@ function validateToolArguments(toolSpec, rawArgs) {
   return { args };
 }
 
+function isPlainObject(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
 function makeResponse(id, result) {
   return { jsonrpc: "2.0", id, result };
 }
 
-function makeError(id, code, message) {
-  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+function makeError(id, code, message, data) {
+  const error = { code, message };
+  if (data !== undefined) {
+    error.data = data;
+  }
+  return { jsonrpc: "2.0", id: id ?? null, error };
+}
+
+function validateModernMeta(id, params) {
+  if (!("_meta" in params)) {
+    return {
+      error: makeError(id, -32602, "Invalid params: missing required '_meta' object for modern MCP request"),
+    };
+  }
+  const meta = params._meta;
+  if (!isPlainObject(meta)) {
+    return {
+      error: makeError(id, -32602, "Invalid params: '_meta' must be an object"),
+    };
+  }
+  const requestedVersion = meta["io.modelcontextprotocol/protocolVersion"];
+  if (typeof requestedVersion !== "string" || requestedVersion.trim() === "") {
+    return {
+      error: makeError(id, -32602, "Invalid params: missing or invalid '_meta[\"io.modelcontextprotocol/protocolVersion\"]'"),
+    };
+  }
+  if (
+    "io.modelcontextprotocol/clientCapabilities" in meta &&
+    !isPlainObject(meta["io.modelcontextprotocol/clientCapabilities"])
+  ) {
+    return {
+      error: makeError(id, -32602, "Invalid params: '_meta[\"io.modelcontextprotocol/clientCapabilities\"]' must be an object"),
+    };
+  }
+  if (!MODERN_PROTOCOL_VERSIONS.includes(requestedVersion)) {
+    return {
+      error: makeError(id, UNSUPPORTED_PROTOCOL_VERSION_CODE, "Unsupported protocol version", {
+        supported: [...MODERN_PROTOCOL_VERSIONS],
+        requested: requestedVersion,
+      }),
+    };
+  }
+  if (!("io.modelcontextprotocol/clientCapabilities" in meta)) {
+    return {
+      error: makeError(id, -32602, "Invalid params: missing required '_meta[\"io.modelcontextprotocol/clientCapabilities\"]'"),
+    };
+  }
+  if ("io.modelcontextprotocol/clientInfo" in meta && meta["io.modelcontextprotocol/clientInfo"] !== undefined) {
+    const ci = meta["io.modelcontextprotocol/clientInfo"];
+    if (!isPlainObject(ci) || typeof ci.name !== "string" || ci.name.trim() === "" || typeof ci.version !== "string") {
+      return {
+        error: makeError(id, -32602, "Invalid params: '_meta[\"io.modelcontextprotocol/clientInfo\"]' must include string name and version"),
+      };
+    }
+  }
+  if ("io.modelcontextprotocol/logLevel" in meta && meta["io.modelcontextprotocol/logLevel"] !== undefined) {
+    const logLevel = meta["io.modelcontextprotocol/logLevel"];
+    if (typeof logLevel !== "string" || !VALID_LOG_LEVELS.has(logLevel)) {
+      return {
+        error: makeError(id, -32602, "Invalid params: unsupported '_meta[\"io.modelcontextprotocol/logLevel\"]'"),
+      };
+    }
+  }
+  return { protocolVersion: requestedVersion };
+}
+
+function formatEraResult(payload, { modern, cacheable = false }) {
+  if (!modern) return payload;
+  return {
+    ...payload,
+    resultType: "complete",
+    ...(cacheable ? { ttlMs: MODERN_CACHE_TTL_MS, cacheScope: "public" } : {}),
+    _meta: {
+      "io.modelcontextprotocol/serverInfo": SERVER_INFO,
+    },
+  };
+}
+
+export function createMcpSession() {
+  return { era: null, protocolVersion: null };
 }
 
 /**
- * Dispatch a single parsed JSON-RPC 2.0 request or notification.
+ * Dispatch a single parsed JSON-RPC 2.0 request or notification across both
+ * modern (2026-07-28 per-request `_meta`) and legacy (`initialize`) MCP eras.
  * Returns null for notifications (messages without `id`).
  */
-export async function handleJsonRpcMessage(msg) {
-  const isObj = Boolean(msg && typeof msg === "object" && !Array.isArray(msg));
+export async function handleJsonRpcMessage(msg, session = null) {
+  const isObj = isPlainObject(msg);
   const hasId = isObj && "id" in msg && msg.id !== undefined;
   if (!isObj || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     // Per JSON-RPC 2.0, malformed notifications (no `id`) receive zero reply bytes
@@ -527,99 +640,169 @@ export async function handleJsonRpcMessage(msg) {
   }
 
   const isNotification = !hasId;
-  const { id, method, params = {} } = msg;
+  const { id, method } = msg;
 
   // Per JSON-RPC 2.0, ONLY notifications (messages without an `id`) omit a response.
   if (isNotification) {
     return null;
   }
 
+  if ("params" in msg && msg.params !== undefined && !isPlainObject(msg.params)) {
+    return makeError(id, -32602, "Invalid params: params must be an object");
+  }
+  const params = msg.params === undefined ? {} : msg.params;
+
+  if (method === "initialize") {
+    const requestedVersion = params.protocolVersion;
+    const protocolVersion = LEGACY_PROTOCOL_VERSIONS.includes(requestedVersion)
+      ? requestedVersion
+      : LATEST_LEGACY_PROTOCOL_VERSION;
+    if (session) {
+      session.era = "legacy";
+      session.protocolVersion = protocolVersion;
+    }
+    return makeResponse(id, {
+      protocolVersion,
+      capabilities: SERVER_CAPABILITIES,
+      serverInfo: SERVER_INFO,
+    });
+  }
+
+  const hasMetaProp = "_meta" in params;
+  const metaObj = isPlainObject(params._meta) ? params._meta : null;
+  const hasMcpMetaKeys = Boolean(metaObj && Object.keys(metaObj).some((k) => k.startsWith("io.modelcontextprotocol/")));
+  const isModernRequest =
+    method === "server/discover" ||
+    (hasMetaProp && !(session?.era === "legacy" && metaObj && !hasMcpMetaKeys));
+
+  if (isModernRequest) {
+    const metaCheck = validateModernMeta(id, params);
+    if (metaCheck.error) {
+      return metaCheck.error;
+    }
+  }
+
   try {
     switch (method) {
-      case "initialize": {
-        const requestedVersion = params?.protocolVersion;
-        const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requestedVersion)
-          ? requestedVersion
-          : DEFAULT_PROTOCOL_VERSION;
-        return makeResponse(id, {
-          protocolVersion,
-          capabilities: { tools: {}, prompts: {}, resources: {} },
-          serverInfo: SERVER_INFO,
-        });
-      }
+      case "server/discover":
+        return makeResponse(
+          id,
+          formatEraResult(
+            {
+              supportedVersions: [...MODERN_PROTOCOL_VERSIONS],
+              capabilities: SERVER_CAPABILITIES,
+              instructions: SERVER_INSTRUCTIONS,
+            },
+            { modern: true, cacheable: true }
+          )
+        );
       case "ping":
-        return makeResponse(id, {});
+        return makeResponse(id, formatEraResult({}, { modern: isModernRequest }));
       case "tools/list":
-        return makeResponse(id, { tools: TOOLS });
+        return makeResponse(
+          id,
+          formatEraResult(
+            { tools: TOOL_REGISTRY.map(toPublicToolMetadata) },
+            { modern: isModernRequest, cacheable: true }
+          )
+        );
       case "tools/call": {
-        const toolName = params?.name;
-        const handler = TOOL_HANDLERS[toolName];
-        const toolSpec = TOOLS.find((t) => t.name === toolName);
-        if (!handler || !toolSpec) {
-          return isNotification ? null : makeError(id, -32602, `Unknown tool: ${toolName}`);
+        const toolName = params.name;
+        const toolEntry = TOOL_REGISTRY.find((entry) => entry.name === toolName);
+        if (!toolEntry || typeof toolEntry.handler !== "function") {
+          return makeError(id, -32602, `Unknown tool: ${toolName}`);
         }
-        const validation = validateToolArguments(toolSpec, params?.arguments);
+        const validation = validateToolArguments(toolEntry, params.arguments);
         if (validation.error) {
-          return isNotification ? null : makeError(id, -32602, validation.error);
+          return makeError(id, -32602, validation.error);
         }
         try {
-          const text = await handler(validation.args);
-          return makeResponse(id, { content: [{ type: "text", text }], isError: false });
+          const text = await toolEntry.handler(validation.args);
+          return makeResponse(
+            id,
+            formatEraResult(
+              { content: [{ type: "text", text }], isError: false },
+              { modern: isModernRequest }
+            )
+          );
         } catch (toolErr) {
-          return makeResponse(id, {
-            content: [{ type: "text", text: toolErr?.message || String(toolErr) }],
-            isError: true,
-          });
+          return makeResponse(
+            id,
+            formatEraResult(
+              { content: [{ type: "text", text: toolErr?.message || String(toolErr) }], isError: true },
+              { modern: isModernRequest }
+            )
+          );
         }
       }
       case "prompts/list":
-        return makeResponse(id, {
-          prompts: MODULE_PROMPTS.map(({ name, description }) => ({ name, description })),
-        });
+        return makeResponse(
+          id,
+          formatEraResult(
+            { prompts: MODULE_PROMPTS.map(({ name, description }) => ({ name, description })) },
+            { modern: isModernRequest, cacheable: true }
+          )
+        );
       case "prompts/get": {
-        const entry = MODULE_PROMPTS.find((p) => p.name === params?.name);
+        const entry = MODULE_PROMPTS.find((p) => p.name === params.name);
         if (!entry) {
-          return isNotification ? null : makeError(id, -32602, `Unknown prompt: ${params?.name}`);
+          return makeError(id, -32602, `Unknown prompt: ${params.name}`);
         }
         const text = fs.readFileSync(path.join(ROOT, entry.file), "utf8");
-        return makeResponse(id, {
-          description: entry.description,
-          messages: [{ role: "user", content: { type: "text", text } }],
-        });
+        return makeResponse(
+          id,
+          formatEraResult(
+            {
+              description: entry.description,
+              messages: [{ role: "user", content: { type: "text", text } }],
+            },
+            { modern: isModernRequest }
+          )
+        );
       }
       case "resources/list":
-        return makeResponse(id, {
-          resources: RESOURCES.map(({ uri, name, mimeType }) => ({ uri, name, mimeType })),
-        });
+        return makeResponse(
+          id,
+          formatEraResult(
+            { resources: RESOURCES.map(({ uri, name, mimeType }) => ({ uri, name, mimeType })) },
+            { modern: isModernRequest, cacheable: true }
+          )
+        );
       case "resources/read": {
-        const resEntry = RESOURCES.find((r) => r.uri === params?.uri);
+        const resEntry = RESOURCES.find((r) => r.uri === params.uri);
         if (!resEntry) {
-          return isNotification ? null : makeError(id, -32602, `Unknown resource URI: ${params?.uri}`);
+          return makeError(id, -32602, `Unknown resource URI: ${params.uri}`);
         }
         const text = fs.readFileSync(path.join(ROOT, resEntry.file), "utf8");
-        return makeResponse(id, {
-          contents: [{ uri: resEntry.uri, mimeType: resEntry.mimeType, text }],
-        });
+        return makeResponse(
+          id,
+          formatEraResult(
+            {
+              contents: [{ uri: resEntry.uri, mimeType: resEntry.mimeType, text }],
+            },
+            { modern: isModernRequest, cacheable: true }
+          )
+        );
       }
       default:
-        return isNotification ? null : makeError(id, -32601, `Method not found: ${method}`);
+        return makeError(id, -32601, `Method not found: ${method}`);
     }
   } catch (err) {
-    return isNotification ? null : makeError(id, -32603, err?.message || String(err));
+    return makeError(id, -32603, err?.message || String(err));
   }
 }
 
-export async function handleJsonRpcPayload(parsed) {
+export async function handleJsonRpcPayload(parsed, session = null) {
   if (Array.isArray(parsed)) {
     if (parsed.length === 0) return makeError(null, -32600, "Invalid Request");
     const replies = [];
     for (const item of parsed) {
-      const r = await handleJsonRpcMessage(item);
+      const r = await handleJsonRpcMessage(item, session);
       if (r !== null) replies.push(r);
     }
     return replies.length > 0 ? replies : null;
   }
-  return handleJsonRpcMessage(parsed);
+  return handleJsonRpcMessage(parsed, session);
 }
 
 /**
@@ -692,9 +875,10 @@ export function serializeStdioMessage(payload, framing = "ndjson") {
   return `${json}\n`;
 }
 
-function startStdioServer() {
+export function startStdioServer() {
   let pending = Buffer.alloc(0);
   let queue = Promise.resolve();
+  const session = createMcpSession();
 
   const processFrame = async ({ framing, body }) => {
     let parsed;
@@ -704,7 +888,7 @@ function startStdioServer() {
       process.stdout.write(serializeStdioMessage(makeError(null, -32700, "Parse error"), framing));
       return;
     }
-    const response = await handleJsonRpcPayload(parsed);
+    const response = await handleJsonRpcPayload(parsed, session);
     if (response !== null) {
       process.stdout.write(serializeStdioMessage(response, framing));
     }
@@ -746,13 +930,31 @@ function startStdioServer() {
   });
 }
 
-const isDirectRun =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const selfPath = fs.realpathSync(fileURLToPath(import.meta.url));
+const isDirectRun = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    const argvPath = fs.realpathSync(path.resolve(process.argv[1]));
+    if (argvPath === selfPath) return true;
+    if (fs.statSync(argvPath).isDirectory()) {
+      const pkgPath = path.join(argvPath, "package.json");
+      if (fs.existsSync(pkgPath)) {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+        if (pkg?.main) {
+          return fs.realpathSync(path.resolve(argvPath, pkg.main)) === selfPath;
+        }
+      }
+    }
+  } catch {
+    return path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+  return false;
+})();
 
 if (isDirectRun) {
   if (process.argv.includes("--help") || process.argv.includes("-h")) {
     console.log(
-      `Achlysia MCP Server v${SERVER_VERSION} (stdio JSON-RPC 2.0)\nRun via an MCP client with: node scripts/mcp_server.mjs`
+      `Achlysia MCP Server v${SERVER_VERSION} (dual-era stdio JSON-RPC 2.0: 2026-07-28 + legacy 2025-11-25/2025-06-18/2025-03-26/2024-11-05)\nRun via an MCP client with: npm start (or node scripts/mcp_server.mjs)`
     );
   } else {
     startStdioServer();

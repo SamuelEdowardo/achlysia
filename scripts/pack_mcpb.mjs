@@ -18,6 +18,7 @@ const RUNTIME_FILES = [
   "package.json",
   "SKILL.md",
   "LICENSE",
+  "PRIVACY.md",
   "README.md",
 ];
 

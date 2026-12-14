@@ -2,6 +2,19 @@
 
 All notable changes to Achlysia are documented in this file.
 
+## [1.0.8] - 2026-12-14
+
+Patch release adding dual-era MCP support (`2026-07-28` modern discovery alongside legacy `initialize` versions), a unified tool registry, npm entrypoint metadata, and a documented privacy policy (`PRIVACY.md`). Zero npm dependencies preserved; existing CLI flags, `maxChars` default (`60000`), and tool/resource/prompt behavior remain intact.
+
+### Added
+- **Dual-era MCP protocol support:** Added modern `2026-07-28` `server/discover` and stateless per-request `_meta` (`io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities`) validation in `scripts/mcp_server.mjs`, returning `-32022` with supported versions on unsupported revisions and `-32602` on missing or malformed required metadata.
+- **Legacy compatibility expanded:** Added `2025-11-25` and `2025-06-18` to legacy `initialize` alongside `2025-03-26` and `2024-11-05`, returning `2025-11-25` as the counter-offer for unknown legacy revisions.
+- **npm entrypoint and package metadata:** Added `main`, `start` script, `engines.node >= 18`, `homepage`, and `files` runtime whitelist to `package.json`, plus symlink/package-directory direct-run guarding and git executable mode (`100755`) on `scripts/mcp_server.mjs`.
+- **Privacy documentation:** Added bilingual [`PRIVACY.md`](./PRIVACY.md) audited against the codebase (local file handling, academic API queries/DOIs, OA PDF fetches, optional env API keys, and no accounts or telemetry), included it in `scripts/pack_mcpb.mjs` runtime staging, and linked it in `README.md`.
+
+### Changed
+- **Unified tool registry:** Consolidated each tool's declaration, annotations, and handler into a single `TOOL_REGISTRY` in `scripts/mcp_server.mjs`, deriving public `tools/list` metadata from the same source without exposing handler functions.
+
 ## [1.0.7] - 2026-12-13
 
 Security patch release adding SSRF guards for open-access PDF retrieval and upstream OpenAlex `cited_by_api_url` fetching. Zero npm dependencies added; CLI, output schemas, MCP tool names, and Scout thresholds remain unchanged.

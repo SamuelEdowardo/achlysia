@@ -9,7 +9,7 @@ Think. Research. Challenge. Create.
 
 **English** | **Bahasa Indonesia** (single bilingual file, zero drift between languages)
 
-**EN:** Achlysia (`v1.0.7`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
+**EN:** Achlysia (`v1.0.8`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
 
 - **Forge:** Evaluates ideas from first principles (market, competitors, feasibility, tech stack, architecture) and outputs a weighted score and decision gate.
 - **Argus:** Red-teams ideas, arguments, or designs to expose flaws, assumptions, and failure risks before you build.
@@ -18,7 +18,7 @@ Think. Research. Challenge. Create.
 - **Lens:** Inspects and extracts PDFs or open-access papers by section (`--section`, `--pages`, `--brief`) to avoid wasting tokens.
 - **Enchant + Paraphrasing:** Refines drafts structurally and rewrites academic prose cleanly without changing meaning, qualifiers, or citations.
 
-**ID:** Achlysia (`v1.0.7`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
+**ID:** Achlysia (`v1.0.8`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
 
 - **Forge:** Nilai ide dari prinsip dasar (pasar, kompetitor, feasibility, pilihan tech/stack, arsitektur) lalu dikasih skor dan gate keputusan.
 - **Argus:** Kritik ide, argumen, atau desain untuk mencari kelemahan, asumsi tersembunyi, dan risiko sebelum dibangun.
@@ -125,13 +125,13 @@ npx skills add SamuelEdowardo/achlysia --all -g
 ```
 
 ### 3. Claude Desktop One-Click Extension (`.mcpb`)
-- **EN:** Download `achlysia-v1.0.7.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
-- **ID:** Unduh `achlysia-v1.0.7.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
+- **EN:** Download `achlysia-v1.0.8.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
+- **ID:** Unduh `achlysia-v1.0.8.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
 
 ```bash
 npm run pack:mcpb:validate
 npm run pack:mcpb
-# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.0.7.mcpb
+# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.0.8.mcpb
 ```
 
 ### 4. Claude Web & Chat-Only Hosts (Manual ZIP / Prompt Adapters)
@@ -141,7 +141,8 @@ npm run pack:mcpb
   **Batas jujur sandbox:** Eksekusi skrip (`scholarly_search.mjs`, `pdf_extract.mjs`) dan panggilan jaringan langsung ke API akademik **belum terverifikasi** di sandbox Claude web; jalur MCP lokal (Claude Desktop `.mcpb`, marketplace Claude Code, atau konfigurasi MCP manual) adalah jalur penuhnya.
 
 ### 5. Manual Local MCP Server & Verification / Server MCP Lokal Manual & Verifikasi
-- **EN / ID:** Point any MCP client (`examples/mcp_config.example.json`) to `scripts/mcp_server.mjs` (`Node.js 18+`, supports NDJSON and `Content-Length` framing, stateless `tools/call`, exits cleanly on stdin EOF): / Arahkan klien MCP ke `scripts/mcp_server.mjs` (`Node.js 18+`, mendukung framing NDJSON dan `Content-Length`, `tools/call` stateless, otomatis keluar bersih saat stdin EOF):
+- **EN:** Start the local `stdio` JSON-RPC 2.0 MCP server with `npm start` (or `node scripts/mcp_server.mjs`, `Node.js >=18`, NDJSON and `Content-Length` framing, clean stdin EOF exit). Supports both **modern MCP** (`2026-07-28`: `server/discover` and stateless per-request `_meta`) and **legacy MCP** (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` `initialize` handshake), plus stateless operational requests (`examples/mcp_config.example.json`):
+- **ID:** Jalankan server MCP `stdio` JSON-RPC 2.0 lokal dengan `npm start` (atau `node scripts/mcp_server.mjs`, `Node.js >=18`, framing NDJSON dan `Content-Length`, keluar bersih saat stdin EOF). Mendukung **MCP modern** (`2026-07-28`: `server/discover` dan metadata per-request `_meta` stateless) maupun **MCP legacy** (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` handshake `initialize`), serta permintaan operasional stateless (`examples/mcp_config.example.json`):
 
 ```json
 {
@@ -252,9 +253,10 @@ node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 
 ```text
 achlysia/
-├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.7)
+├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.8)
 ├── package.json                      # Metadata, npm scripts, and CLI entry points
 ├── manifest.json                     # MCPB v0.3 desktop extension manifest for Claude Desktop
+├── PRIVACY.md                        # Local & outbound data-flow privacy policy
 ├── .mcpbignore                       # Exclusions when packing .mcpb bundle
 ├── .claude-plugin/                   # Claude Code / Desktop marketplace & plugin manifests
 │   ├── plugin.json
@@ -277,7 +279,7 @@ achlysia/
 └── .github/workflows/ci.yml          # Ubuntu & Windows matrix on Node 20, 22, and 24
 ```
 
-## Releases, Changelog & License / Rilis, Changelog & Lisensi
+## Releases, Changelog, Privacy & License / Rilis, Changelog, Privasi & Lisensi
 
-- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.0.7`). Released under the [MIT License](./LICENSE). Requires Node.js 18+.
-- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.0.7`). Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.
+- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.0.8`), and [`PRIVACY.md`](./PRIVACY.md) for local and outbound API data flows. Released under the [MIT License](./LICENSE). Requires Node.js 18+.
+- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.0.8`), serta [`PRIVACY.md`](./PRIVACY.md) untuk rincian aliran data lokal dan API eksternal. Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.
