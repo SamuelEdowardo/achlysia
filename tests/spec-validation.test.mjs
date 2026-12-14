@@ -218,3 +218,26 @@ test("Single bilingual README replaces README.id.md with parallel EN/ID coverage
     assert.ok(fs.existsSync(target), `Broken relative link in README.md: ${m[1]}`);
   }
 });
+
+test("PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants", () => {
+  const privacy = fs.readFileSync(path.join(ROOT, "PRIVACY.md"), "utf8");
+  const routerCode = fs.readFileSync(path.join(ROOT, "scripts/skill_router.mjs"), "utf8");
+  const scholarCode = fs.readFileSync(path.join(ROOT, "scripts/scholarly_search.mjs"), "utf8");
+
+  const chunkMatch = routerCode.match(/FRONTMATTER_CHUNK_BYTES\s*=\s*(\d+)/);
+  const maxMatch = routerCode.match(/FRONTMATTER_MAX_BYTES\s*=\s*(\d+)/);
+  assert.ok(chunkMatch && maxMatch, "skill_router.mjs must define FRONTMATTER_CHUNK_BYTES and FRONTMATTER_MAX_BYTES");
+  const chunkBytes = Number(chunkMatch[1]);
+  const maxBytes = Number(maxMatch[1]);
+  assert.equal(chunkBytes, 4096);
+  assert.equal(maxBytes, 65536);
+
+  assert.doesNotMatch(privacy, /up to [`']?4,096[`']?\s*bytes|maksimal [`']?4\.096[`']?\s*byte/i);
+  assert.match(privacy, /4,096[`']?-byte chunks/i);
+  assert.match(privacy, /65,536[`']?\s*bytes/i);
+  assert.match(privacy, /chunk [`']?4\.096[`']?\s*byte/i);
+  assert.match(privacy, /65\.536[`']?\s*byte/i);
+
+  assert.match(scholarCode, /MAX_OA_PDF_BYTES\s*=\s*15\s*\*\s*1024\s*\*\s*1024/);
+  assert.match(privacy, /15 MiB/);
+});

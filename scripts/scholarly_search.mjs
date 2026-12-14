@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v1.0.8 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v1.0.9 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
  * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
@@ -31,11 +31,11 @@ const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/1.0.8 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/1.0.9 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v1.0.8 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v1.0.9 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -84,6 +84,11 @@ Doctor Options:
   --offline               Skip live HTTPS reachability probes (environment & config checks only)
   --timeout <ms>          Probe timeout in ms (default: 5000)
   --format <fmt>          json | markdown (default: json)
+
+Doctor Exit Codes:
+  0  Healthy or usable degraded mode (core files/versions valid; optional pdftotext missing sets degraded: true and falls back to pure-js-zlib)
+  1  CLI syntax or unexpected runtime error (PowerShell '-Command' without 'exit $LASTEXITCODE' also maps non-zero exits like 2 to 1)
+  2  Hard failure (missing required files/modules/adapters/scripts, version mismatch, Node < 18, invalid mcp_config, or failed live network probes)
 
 Environment:
   ACHLYSIA_MAILTO         Optional contact email for OpenAlex/Crossref polite pool
@@ -2313,11 +2318,21 @@ function formatTableRows(items) {
 
 export function toMarkdown(payload) {
   if ("checks" in payload && "ok" in payload) {
-    const statusLabel = payload.degraded
-      ? `DEGRADED (${payload.probesPassed})`
-      : payload.ok
-        ? "HEALTHY"
-        : "ISSUES DETECTED";
+    const coreFailed = !payload.localOk || (Array.isArray(payload.findings) && payload.findings.length > 0);
+    const statusLabel = coreFailed
+      ? "ISSUES DETECTED"
+      : !payload.offline && !payload.networkOk
+        ? payload.degraded && payload.probesPassed && !payload.probesPassed.startsWith("0/")
+          ? `DEGRADED (${payload.probesPassed})`
+          : "ISSUES DETECTED"
+        : !payload.pdftotextOk
+          ? "DEGRADED (pdftotext missing; pure-js-zlib fallback)"
+          : "HEALTHY";
+    const localLabel = !payload.localOk
+      ? "FAILED"
+      : !payload.pdftotextOk
+        ? "DEGRADED (core OK; optional pdftotext missing, pure-js-zlib fallback active)"
+        : "OK";
     const netLabel = payload.offline
       ? "Skipped (offline)"
       : payload.networkOk
@@ -2327,7 +2342,7 @@ export function toMarkdown(payload) {
           : `FAILED (${payload.probesPassed || "0/0"})`;
     const lines = [
       `### Achlysia Doctor (${statusLabel})`,
-      `- **Local Prerequisites:** ${payload.localOk ? "OK" : "FAILED"} | **Network Reachability:** ${netLabel}`,
+      `- **Local Prerequisites:** ${localLabel} | **Network Reachability:** ${netLabel}`,
       `- **Node.js:** ${payload.node.version} (${payload.node.ok ? "OK" : "Requires >= 18"})`,
       `- **Poppler pdftotext:** ${payload.pdftotext.installed ? payload.pdftotext.detail : "Not installed (pure-Node zlib fallback active)"}`,
       `- **MCP Example Config:** ${payload.mcpConfig.ok ? "Valid JSON" : payload.mcpConfig.detail}`,
@@ -2736,10 +2751,10 @@ export async function runDoctor(rawOpts = {}) {
   const warnings = [...findings];
   if (!pdftotext.installed) {
     warnings.push(
-      "Poppler pdftotext is not installed; Lens falls back to pure-Node zlib extraction (localOk: false)."
+      "Optional dependency Poppler pdftotext is not installed; Lens falls back to pure-js-zlib extraction (degraded mode). Install Poppler (pdftotext) for best multi-column/CID layout extraction."
     );
   }
-  const localOk =
+  const coreLocalOk =
     nodeOk &&
     skillExists &&
     packageJsonOk &&
@@ -2747,17 +2762,18 @@ export async function runDoctor(rawOpts = {}) {
     scriptsOk &&
     adaptersOk &&
     versionMatchOk &&
-    mcpConfig.ok &&
-    pdftotext.installed;
+    mcpConfig.ok;
+  // Core installation integrity is required; missing optional pdftotext marks degraded, not hard failure.
+  const localOk = coreLocalOk;
   let networkOk = null;
-  let degraded = false;
+  let networkDegraded = false;
   let probesPassed = null;
   if (!offline) {
     const passedCount = networkProbes.filter((p) => p.ok).length;
     const totalCount = networkProbes.length;
     probesPassed = `${passedCount}/${totalCount}`;
     networkOk = totalCount > 0 && passedCount === totalCount;
-    degraded = passedCount > 0 && passedCount < totalCount;
+    networkDegraded = passedCount > 0 && passedCount < totalCount;
     if (!networkOk) {
       const failedList = networkProbes
         .filter((p) => !p.ok)
@@ -2767,8 +2783,11 @@ export async function runDoctor(rawOpts = {}) {
     }
   }
   const ok = offline ? localOk : localOk && networkOk;
+  const degraded = (!pdftotext.installed && coreLocalOk) || networkDegraded;
+  const status = !ok ? "failed" : degraded ? "degraded" : "healthy";
   return {
     ok,
+    status,
     localOk,
     pdftotextOk: pdftotext.installed,
     networkOk,

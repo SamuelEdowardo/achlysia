@@ -27,7 +27,7 @@ test("MCP initialize, notifications, batch payload, and ping follow JSON-RPC 2.0
   });
   assert.equal(init.id, 1);
   assert.equal(init.result.serverInfo.name, "achlysia-mcp");
-  assert.equal(init.result.serverInfo.version, "1.0.8");
+  assert.equal(init.result.serverInfo.version, "1.0.9");
   assert.equal(init.result.protocolVersion, "2025-03-26");
   assert.ok(init.result.capabilities.resources);
 
@@ -98,10 +98,19 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
   assert.equal(parsedDoc.offline, true);
   assert.equal(
     parsedDoc.localOk,
-    parsedDoc.checks.node && parsedDoc.checks.skillMd && parsedDoc.checks.mcpConfig && parsedDoc.checks.pdftotext
+    parsedDoc.checks.node &&
+      parsedDoc.checks.skillMd &&
+      parsedDoc.checks.packageJson &&
+      parsedDoc.checks.modules &&
+      parsedDoc.checks.scripts &&
+      parsedDoc.checks.adapters &&
+      parsedDoc.checks.versionMatch &&
+      parsedDoc.checks.mcpConfig
   );
   assert.equal(parsedDoc.ok, parsedDoc.localOk);
   assert.equal(parsedDoc.pdftotextOk, parsedDoc.checks.pdftotext);
+  assert.equal(parsedDoc.degraded, !parsedDoc.checks.pdftotext);
+  assert.equal(parsedDoc.status, parsedDoc.ok ? (parsedDoc.degraded ? "degraded" : "healthy") : "failed");
 
   const badArgsCall = await handleJsonRpcMessage({
     jsonrpc: "2.0",
@@ -164,10 +173,15 @@ test("MCP tools/list, prompts/list, and resources/list expose all capabilities",
     parsedDefaultDoc.localOk,
     parsedDefaultDoc.checks.node &&
       parsedDefaultDoc.checks.skillMd &&
-      parsedDefaultDoc.checks.mcpConfig &&
-      parsedDefaultDoc.checks.pdftotext
+      parsedDefaultDoc.checks.packageJson &&
+      parsedDefaultDoc.checks.modules &&
+      parsedDefaultDoc.checks.scripts &&
+      parsedDefaultDoc.checks.adapters &&
+      parsedDefaultDoc.checks.versionMatch &&
+      parsedDefaultDoc.checks.mcpConfig
   );
   assert.equal(parsedDefaultDoc.ok, parsedDefaultDoc.localOk);
+  assert.equal(parsedDefaultDoc.degraded, !parsedDefaultDoc.checks.pdftotext);
 
   const unknownKeyCall = await handleJsonRpcMessage({
     jsonrpc: "2.0",
@@ -452,7 +466,7 @@ test("MCP stdio child exits cleanly on stdin EOF without hanging", async () => {
   const lines = stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2);
   assert.equal(lines[0].id, 1);
-  assert.equal(lines[0].result.serverInfo.version, "1.0.8");
+  assert.equal(lines[0].result.serverInfo.version, "1.0.9");
   assert.equal(lines[1].error.code, -32700);
 });
 
@@ -504,7 +518,7 @@ test("Unified TOOL_REGISTRY binds each tool declaration to one handler and strip
     assert.equal("handler" in listed, false, `tools/list must strip handler from ${listed.name}`);
     assert.equal(Object.values(listed).some((v) => typeof v === "function"), false);
   }
-  assert.equal(pkg.version, listLegacy.result.tools ? "1.0.8" : "");
+  assert.equal(pkg.version, listLegacy.result.tools ? "1.0.9" : "");
 });
 
 test("Dual-era MCP handles modern 2026-07-28 discovery/_meta/-32022/-32602 and legacy 2025-11-25/2025-06-18/2025-03-26/2024-11-05", async () => {
@@ -536,7 +550,7 @@ test("Dual-era MCP handles modern 2026-07-28 discovery/_meta/-32022/-32602 and l
   assert.equal(discover.result.cacheScope, "public");
   assert.deepEqual(discover.result._meta["io.modelcontextprotocol/serverInfo"], {
     name: "achlysia-mcp",
-    version: "1.0.8",
+    version: "1.0.9",
   });
   assert.ok(discover.result.instructions);
 

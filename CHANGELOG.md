@@ -2,6 +2,17 @@
 
 All notable changes to Achlysia are documented in this file.
 
+## [1.0.9] - 2026-12-14
+
+Patch release fixing the two documentation and diagnostics findings surfaced by the `v1.0.8` benchmark (`PRIVACY.md` frontmatter limit accuracy and `doctor` degraded vs hard-failure contract). Zero npm dependencies preserved; MCP tool names, dual-era protocol behavior, and `maxChars` default (`60000`) remain backward-compatible.
+
+### Fixed
+- **`PRIVACY.md` frontmatter read ceiling (`4,096` vs `65,536` bytes):** Updated both English and Indonesian sections of [`PRIVACY.md`](./PRIVACY.md) to reflect actual `scripts/skill_router.mjs` behavior (`4,096`-byte chunks up to `65,536` bytes / `64 KB` maximum) and added a regression test in `tests/spec-validation.test.mjs` locking `PRIVACY.md` against `FRONTMATTER_CHUNK_BYTES`, `FRONTMATTER_MAX_BYTES`, and `MAX_OA_PDF_BYTES`.
+- **Doctor `degraded` semantics without optional Poppler:** In `scripts/scholarly_search.mjs`, missing `pdftotext` alone now sets `status: "degraded"`, `degraded: true`, `ok: true`, `localOk: true`, `pdftotextOk: false`, and an explicit warning naming the `pure-js-zlib` fallback and Poppler install step (exiting `0` in usable degraded mode rather than hard-failing offline checks), while missing required files, missing modules/adapters/scripts, version mismatches, Node `< 18`, invalid `mcp_config`, or failed live network probes continue failing with `ok: false` and exit `2`. Added `DEGRADED` status formatting in Markdown output when `pdftotext` is absent so degraded mode is never silent green.
+
+### Changed
+- **Documented doctor exit-code contract:** Documented `doctor` exit codes (`0` healthy or usable local `degraded`, `1` CLI usage/runtime errors and Windows PowerShell `-Command` non-zero flattening behavior, `2` hard failure / failed live probes) in `scripts/scholarly_search.mjs --help` and `README.md`, with end-to-end regression coverage in `tests/scholarly_search.test.mjs` and `tests/mcp_server.test.mjs`.
+
 ## [1.0.8] - 2026-12-14
 
 Patch release adding dual-era MCP support (`2026-07-28` modern discovery alongside legacy `initialize` versions), a unified tool registry, npm entrypoint metadata, and a documented privacy policy (`PRIVACY.md`). Zero npm dependencies preserved; existing CLI flags, `maxChars` default (`60000`), and tool/resource/prompt behavior remain intact.

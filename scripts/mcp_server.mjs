@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v1.0.8 — Zero-Dependency Dual-Era Stdio JSON-RPC 2.0 Server.
+ * Achlysia MCP Server v1.0.9 — Zero-Dependency Dual-Era Stdio JSON-RPC 2.0 Server.
  * Supports modern MCP (2026-07-28: `server/discover` + stateless per-request `_meta`) and
  * legacy MCP (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` `initialize` handshake)
  * over Content-Length (any header order) and NDJSON stdio framing, 8 tools, 16 resources, and 8 prompts.

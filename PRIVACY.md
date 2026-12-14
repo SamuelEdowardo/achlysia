@@ -9,7 +9,7 @@ Achlysia runs as a local CLI toolkit and a local `stdio` JSON-RPC 2.0 MCP server
 
 ### 2. Data Processed Strictly Locally (No Outbound Network Calls)
 - **Local PDF Inspection & Extraction (`achlysia_inspect_pdf`, `achlysia_extract_pdf`):** Reads only the user-specified local PDF file bytes into memory and optionally runs a local Poppler `pdftotext` subprocess (when installed on `PATH`) or Node.js built-in `zlib` extraction. Local PDF paths and contents are never uploaded over the network.
-- **Local Skill Routing (`achlysia_match_skill`):** Evaluates the prompt in memory against Achlysia's local module files (`references/modules/`) and reads only YAML frontmatter (up to `4,096` bytes) of local `SKILL.md` files under workspace/global skill directories or `ACHLYSIA_SKILL_DIRS`. Prompts are not sent over the network.
+- **Local Skill Routing (`achlysia_match_skill`):** Evaluates the prompt in memory against Achlysia's local module files (`references/modules/`) and reads only YAML frontmatter in `4,096`-byte chunks up to a maximum of `65,536` bytes (`64 KB`) from local `SKILL.md` files under workspace/global skill directories or `ACHLYSIA_SKILL_DIRS`. Prompts are not sent over the network.
 - **Offline Diagnostics (`achlysia_doctor` with `offline: true`, default):** Verifies local Node.js version, required repository files, Poppler `pdftotext` availability, and reports optional environment variables only as `"set"` or `"unset"` without exposing secret values.
 
 ### 3. Data Sent to Academic APIs (Only When Scholar Tools or Live Doctor Are Invoked)
@@ -46,7 +46,7 @@ Achlysia berjalan sebagai toolkit CLI lokal dan server MCP `stdio` JSON-RPC 2.0 
 
 ### 2. Data yang Diproses Sepenuhnya Lokal (Tanpa Panggilan Jaringan)
 - **Inspeksi & Ekstraksi PDF Lokal (`achlysia_inspect_pdf`, `achlysia_extract_pdf`):** Hanya membaca byte file PDF lokal yang diminta ke memori dan opsional memanggil `pdftotext` (Poppler) lokal pada `PATH` atau ekstraktor `zlib` bawaan Node.js. Path maupun isi PDF lokal tidak pernah diunggah ke jaringan.
-- **Routing Skill Lokal (`achlysia_match_skill`):** Mengevaluasi prompt di memori terhadap modul lokal (`references/modules/`) dan hanya membaca YAML frontmatter (maksimal `4.096` byte) dari `SKILL.md` lokal di direktori skill workspace/global atau `ACHLYSIA_SKILL_DIRS`. Prompt tidak dikirim ke jaringan.
+- **Routing Skill Lokal (`achlysia_match_skill`):** Mengevaluasi prompt di memori terhadap modul lokal (`references/modules/`) dan hanya membaca YAML frontmatter dalam chunk `4.096` byte hingga maksimum `65.536` byte (`64 KB`) dari `SKILL.md` lokal di direktori skill workspace/global atau `ACHLYSIA_SKILL_DIRS`. Prompt tidak dikirim ke jaringan.
 - **Diagnostik Offline (`achlysia_doctor` dengan `offline: true`, bawaan):** Memeriksa versi Node.js lokal, kelengkapan file repositori, ketersediaan Poppler `pdftotext`, dan melaporkan status variabel environment opsional hanya sebagai `"set"` atau `"unset"` tanpa menampilkan atau mengirim nilai rahasianya.
 
 ### 3. Data yang Dikirim ke API Akademik (Hanya Saat Tool Scholar atau Doctor Live Dipanggil)

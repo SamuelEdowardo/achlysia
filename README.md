@@ -9,7 +9,7 @@ Think. Research. Challenge. Create.
 
 **English** | **Bahasa Indonesia** (single bilingual file, zero drift between languages)
 
-**EN:** Achlysia (`v1.0.8`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
+**EN:** Achlysia (`v1.0.9`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
 
 - **Forge:** Evaluates ideas from first principles (market, competitors, feasibility, tech stack, architecture) and outputs a weighted score and decision gate.
 - **Argus:** Red-teams ideas, arguments, or designs to expose flaws, assumptions, and failure risks before you build.
@@ -18,7 +18,7 @@ Think. Research. Challenge. Create.
 - **Lens:** Inspects and extracts PDFs or open-access papers by section (`--section`, `--pages`, `--brief`) to avoid wasting tokens.
 - **Enchant + Paraphrasing:** Refines drafts structurally and rewrites academic prose cleanly without changing meaning, qualifiers, or citations.
 
-**ID:** Achlysia (`v1.0.8`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
+**ID:** Achlysia (`v1.0.9`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
 
 - **Forge:** Nilai ide dari prinsip dasar (pasar, kompetitor, feasibility, pilihan tech/stack, arsitektur) lalu dikasih skor dan gate keputusan.
 - **Argus:** Kritik ide, argumen, atau desain untuk mencari kelemahan, asumsi tersembunyi, dan risiko sebelum dibangun.
@@ -125,13 +125,13 @@ npx skills add SamuelEdowardo/achlysia --all -g
 ```
 
 ### 3. Claude Desktop One-Click Extension (`.mcpb`)
-- **EN:** Download `achlysia-v1.0.8.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
-- **ID:** Unduh `achlysia-v1.0.8.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
+- **EN:** Download `achlysia-v1.0.9.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
+- **ID:** Unduh `achlysia-v1.0.9.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
 
 ```bash
 npm run pack:mcpb:validate
 npm run pack:mcpb
-# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.0.8.mcpb
+# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.0.9.mcpb
 ```
 
 ### 4. Claude Web & Chat-Only Hosts (Manual ZIP / Prompt Adapters)
@@ -164,7 +164,8 @@ npm run adapters:check
 npm test
 ```
 
-- **EN / ID:** Run `npm run doctor` without `--offline` to check live HTTPS reachability (`OpenAlex`, `Crossref`, `DOAJ`, `GARUDA`) alongside local file/version/Poppler checks. / Jalankan `npm run doctor` tanpa `--offline` untuk mengecek keterjangkauan HTTPS langsung sekaligus kelengkapan file lokal, kesesuaian versi, dan Poppler.
+- **EN:** Run `npm run doctor` without `--offline` to check live HTTPS reachability (`OpenAlex`, `Crossref`, `DOAJ`, `GARUDA`) alongside local prerequisites. `doctor` exits `0` when healthy or in usable `degraded` mode (optional `pdftotext` absent, Lens falling back to `pure-js-zlib` with explicit warning), exits `1` on CLI usage/runtime errors (note: Windows PowerShell `-Command` without `exit $LASTEXITCODE` also collapses any non-zero exit like `2` into `1`), and exits `2` on hard failures (missing required files/modules/adapters/scripts, version mismatch, Node `< 18`, invalid `mcp_config`, or failed live probes).
+- **ID:** Jalankan `npm run doctor` tanpa `--offline` untuk mengecek keterjangkauan HTTPS langsung (`OpenAlex`, `Crossref`, `DOAJ`, `GARUDA`) sekaligus prasyarat lokal. `doctor` keluar `0` bila sehat atau `degraded` yang masih dapat dipakai (`pdftotext` opsional tidak ada, Lens fallback ke `pure-js-zlib` dengan peringatan eksplisit), keluar `1` untuk error sintaks/runtime CLI (catatan: PowerShell `-Command` di Windows tanpa `exit $LASTEXITCODE` juga meratakan exit non-zero seperti `2` menjadi `1`), dan keluar `2` bila gagal keras (file/modul/adapter/skrip wajib hilang, versi tidak cocok, Node `< 18`, `mcp_config` rusak, atau probe live gagal).
 
 ---
 
@@ -232,8 +233,8 @@ node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
   - **EN:** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) cleanly; `--brief` returns abstract/metadata only; missing sections and invalid `--pages` exit `2`. Poppler `pdftotext` gives better multi-column reading order than the pure-Node fallback; scanned image-only and encrypted PDFs are not OCR-extracted.
   - **ID:** Default `maxChars: 60000` memuat paper referensi 10 halaman JoGTC (`46.680` karakter) tanpa terpotong; `--brief` hanya mengembalikan metadata + abstrak; section tidak ditemukan dan `--pages` di luar rentang keluar dengan kode `2`. Poppler `pdftotext` lebih rapi pada PDF multi-kolom dibanding fallback Node murni; PDF scan gambar dan terenkripsi tidak di-OCR.
 - **Doctor & retry policy / Kebijakan doctor & retry:**
-  - **EN:** `doctor` requires Node.js 18+, `SKILL.md`, `package.json` version parity, all 7 module files, core scripts, adapters, `examples/mcp_config.example.json`, and Poppler `pdftotext` (`localOk: false` with specific Indonesian findings if any are missing or mismatched). Default `search` queries `openalex`, `crossref`, `doaj`, and `arxiv` concurrently (`60s` single-source / `30s` multi-source retry wait cap).
-  - **ID:** `doctor` mewajibkan Node.js 18+, `SKILL.md`, kesesuaian versi `package.json` vs `SKILL.md`, 7 file modul, skrip inti, adapter, `examples/mcp_config.example.json`, dan Poppler `pdftotext` (`localOk: false` beserta daftar temuan spesifik berbahasa Indonesia jika ada yang hilang atau tidak cocok). Pencarian default memakai `openalex`, `crossref`, `doaj`, dan `arxiv` paralel (batas tunggu retry `60s` sumber tunggal / `30s` multi-sumber).
+  - **EN:** `doctor` requires Node.js 18+, `SKILL.md`, `package.json` version parity, all 7 module files, core scripts, adapters, and `examples/mcp_config.example.json` (`ok: false`, `localOk: false`, exit `2` with specific Indonesian findings if any required check fails). Poppler `pdftotext` is optional with built-in `pure-js-zlib` fallback: its absence alone produces `status: "degraded"`, `degraded: true`, `ok: true`, `pdftotextOk: false`, an explicit fallback + Poppler install warning, and exit `0` (while failed live probes in online mode still set `ok: false` and exit `2`; CLI syntax errors exit `1`, and Windows PowerShell `-Command` maps non-zero exits to `1`). Default `search` queries `openalex`, `crossref`, `doaj`, and `arxiv` concurrently (`60s` single-source / `30s` multi-source retry wait cap).
+  - **ID:** `doctor` mewajibkan Node.js 18+, `SKILL.md`, kesesuaian versi `package.json` vs `SKILL.md`, 7 file modul, skrip inti, adapter, dan `examples/mcp_config.example.json` (`ok: false`, `localOk: false`, exit `2` beserta temuan spesifik berbahasa Indonesia jika ada prasyarat wajib yang gagal). Poppler `pdftotext` bersifat opsional karena ada fallback `pure-js-zlib`: ketiadaannya saja menghasilkan `status: "degraded"`, `degraded: true`, `ok: true`, `pdftotextOk: false`, peringatan eksplisit beserta langkah pasang Poppler, dan exit `0` (sedangkan probe live yang gagal tetap `ok: false`, exit `2`; error CLI exit `1`, dan PowerShell `-Command` memetakan exit non-zero menjadi `1`). Pencarian default memakai `openalex`, `crossref`, `doaj`, dan `arxiv` paralel (batas tunggu retry `60s` sumber tunggal / `30s` multi-sumber).
 
 ---
 
@@ -253,7 +254,7 @@ node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 
 ```text
 achlysia/
-├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.8)
+├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.9)
 ├── package.json                      # Metadata, npm scripts, and CLI entry points
 ├── manifest.json                     # MCPB v0.3 desktop extension manifest for Claude Desktop
 ├── PRIVACY.md                        # Local & outbound data-flow privacy policy
@@ -281,5 +282,5 @@ achlysia/
 
 ## Releases, Changelog, Privacy & License / Rilis, Changelog, Privasi & Lisensi
 
-- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.0.8`), and [`PRIVACY.md`](./PRIVACY.md) for local and outbound API data flows. Released under the [MIT License](./LICENSE). Requires Node.js 18+.
-- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.0.8`), serta [`PRIVACY.md`](./PRIVACY.md) untuk rincian aliran data lokal dan API eksternal. Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.
+- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.0.9`), and [`PRIVACY.md`](./PRIVACY.md) for local and outbound API data flows. Released under the [MIT License](./LICENSE). Requires Node.js 18+.
+- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.0.9`), serta [`PRIVACY.md`](./PRIVACY.md) untuk rincian aliran data lokal dan API eksternal. Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.

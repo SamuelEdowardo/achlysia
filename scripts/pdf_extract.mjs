@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v1.0.8 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v1.0.9 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v1.0.8
+  console.log(`Achlysia Lens PDF Text Extractor v1.0.9
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]

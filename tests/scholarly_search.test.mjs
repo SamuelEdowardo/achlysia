@@ -874,9 +874,14 @@ test("Mocked HTTP fetch verifies retry 429, S2_API_KEY, OA PDF fallback, Europe 
     assert.equal(doc.checks.mcpConfig, true);
 
     const docNoPoppler = await runDoctor({ offline: true, _pdftotextOverride: { installed: false, detail: "not found" } });
-    assert.equal(docNoPoppler.localOk, false);
-    assert.equal(docNoPoppler.ok, false);
+    assert.equal(docNoPoppler.localOk, true);
+    assert.equal(docNoPoppler.ok, true);
+    assert.equal(docNoPoppler.status, "degraded");
+    assert.equal(docNoPoppler.degraded, true);
     assert.equal(docNoPoppler.pdftotextOk, false);
+    assert.equal(docNoPoppler.checks.pdftotext, false);
+    assert.ok(docNoPoppler.warnings.some((w) => /pure-js-zlib/i.test(w) && /Poppler/i.test(w)));
+    assert.match(toMarkdown(docNoPoppler), /DEGRADED/);
   } finally {
     globalThis.fetch = originalFetch;
     if (prevS2Key === undefined) delete process.env.S2_API_KEY;
@@ -1649,6 +1654,77 @@ test("v1.0.6 doctor rejects missing modules/adapters/scripts and version mismatc
     assert.equal(parsedCli.ok, false);
     assert.equal(parsedCli.checks.scripts, false);
     assert.ok(parsedCli.findings.some((f) => f.includes("scripts/pdf_extract.mjs")));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("v1.0.9 doctor degrades cleanly (exit 0) when pdftotext is missing on PATH, fails hard (exit 2) when required files vanish, and documents exit codes", async () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "achlysia-doctor-v109-"));
+  try {
+    for (const dir of ["scripts", "references", "adapters", "examples"]) {
+      fs.cpSync(path.join(repoRoot, dir), path.join(tmpRoot, dir), { recursive: true });
+    }
+    for (const file of ["SKILL.md", "package.json"]) {
+      fs.copyFileSync(path.join(repoRoot, file), path.join(tmpRoot, file));
+    }
+
+    // 1. Clean copy with simulated PATH lacking Poppler -> degraded:true, ok:true, exit 0
+    const noPopplerCli = spawnSync(
+      process.execPath,
+      [path.join(tmpRoot, "scripts/scholarly_search.mjs"), "doctor", "--offline"],
+      { env: { ...process.env, PATH: "" }, encoding: "utf8" }
+    );
+    assert.equal(noPopplerCli.status, 0, `Expected degraded doctor exit 0, stderr: ${noPopplerCli.stderr}`);
+    const parsedDegraded = JSON.parse(noPopplerCli.stdout);
+    assert.equal(parsedDegraded.ok, true);
+    assert.equal(parsedDegraded.localOk, true);
+    assert.equal(parsedDegraded.status, "degraded");
+    assert.equal(parsedDegraded.degraded, true);
+    assert.equal(parsedDegraded.pdftotextOk, false);
+    assert.deepEqual(parsedDegraded.missingFiles, []);
+    assert.deepEqual(parsedDegraded.findings, []);
+    assert.ok(parsedDegraded.warnings.some((w) => /pure-js-zlib/i.test(w) && /Install Poppler/i.test(w)));
+    assert.match(toMarkdown(parsedDegraded), /DEGRADED \(pdftotext missing; pure-js-zlib fallback\)/);
+
+    // 2. Healthy with pdftotext present -> status:"healthy", ok:true, degraded:false, warnings:[]
+    const healthy = await runDoctor({
+      offline: true,
+      _rootDir: tmpRoot,
+      _pdftotextOverride: { installed: true, detail: "pdftotext version 26.09.0" },
+    });
+    assert.equal(healthy.ok, true);
+    assert.equal(healthy.status, "healthy");
+    assert.equal(healthy.degraded, false);
+    assert.deepEqual(healthy.warnings, []);
+    assert.match(toMarkdown(healthy), /### Achlysia Doctor \(HEALTHY\)/);
+
+    // 3. --help documents explicit exit codes 0 / 1 / 2 and README documents them too
+    const helpCli = spawnSync(
+      process.execPath,
+      [path.join(tmpRoot, "scripts/scholarly_search.mjs"), "--help"],
+      { encoding: "utf8" }
+    );
+    assert.equal(helpCli.status, 0);
+    assert.match(helpCli.stdout, /Doctor Exit Codes:/);
+    const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+    assert.match(readme, /pure-js-zlib/);
+
+    // 4. Hard failure (delete required SKILL.md) even with no Poppler -> status:"failed", ok:false, exit 2
+    fs.rmSync(path.join(tmpRoot, "SKILL.md"));
+    const hardFailCli = spawnSync(
+      process.execPath,
+      [path.join(tmpRoot, "scripts/scholarly_search.mjs"), "doctor", "--offline"],
+      { env: { ...process.env, PATH: "" }, encoding: "utf8" }
+    );
+    assert.equal(hardFailCli.status, 2, `Expected hard failure exit 2, stderr: ${hardFailCli.stderr}`);
+    const parsedFail = JSON.parse(hardFailCli.stdout);
+    assert.equal(parsedFail.ok, false);
+    assert.equal(parsedFail.status, "failed");
+    assert.equal(parsedFail.localOk, false);
+    assert.ok(parsedFail.findings.some((f) => f.includes("SKILL.md")));
+    assert.match(toMarkdown(parsedFail), /### Achlysia Doctor \(ISSUES DETECTED\)/);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
