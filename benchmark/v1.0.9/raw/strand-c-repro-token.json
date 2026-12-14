@@ -1,0 +1,206 @@
+{
+  "C01_npm_test": {
+    "command": "npm test",
+    "exitCode": 0,
+    "durationMs": 4100,
+    "testsTotal": 56,
+    "testsPass": 56,
+    "testsFail": 0,
+    "testsSkipped": 0,
+    "tapDurationMs": 3118.0788,
+    "stdoutTail": "✔ All relative markdown links in SKILL.md and references resolve on disk (11.9864ms)\n✔ Core skill and modules remain tool-agnostic without Antigravity-only tool names (3.6436ms)\n✔ evals/trigger-and-integrity-evals.json is valid and complete (1.0571ms)\n✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (336.964ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (18.6324ms)\n✔ PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants (2.5929ms)\nℹ tests 56\nℹ suites 0\nℹ pass 56\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 3118.0788\n",
+    "stderr": ""
+  },
+  "C02_isolated_copy": {
+    "mode": "isolated_local_clean_copy_pre_tag",
+    "remoteTagCloneAvailable": false,
+    "reason": "v1.0.9 is a local unreleased candidate before tag/push",
+    "npmTestCommand": "npm test",
+    "exitCode": 0,
+    "durationMs": 3737,
+    "testsTotal": 56,
+    "testsPass": 56,
+    "testsFail": 0,
+    "stdoutTail": "✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (464.3596ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (26.7019ms)\n✔ PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants (28.8331ms)\nℹ tests 56\nℹ suites 0\nℹ pass 56\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 2835.8632\n",
+    "stderr": ""
+  },
+  "C03_adapters_check": {
+    "command": "npm run adapters:check",
+    "exitCode": 0,
+    "durationMs": 998,
+    "stdout": "\n> achlysia@1.0.9 adapters:check\n> node scripts/build_adapters.mjs --check\n\nAll adapters are in sync.\n",
+    "stderr": ""
+  },
+  "C04_sizes": {
+    "skillMdBytes": 4420,
+    "systemPromptBytes": 23171,
+    "systemPromptCapBytes": 25000,
+    "systemPromptHeadroomBytes": 1829,
+    "systemPromptCompactBytes": 2010,
+    "moduleFiles": [
+      {
+        "file": "references/modules/argus.md",
+        "bytes": 1417
+      },
+      {
+        "file": "references/modules/enchant.md",
+        "bytes": 1332
+      },
+      {
+        "file": "references/modules/forge.md",
+        "bytes": 1560
+      },
+      {
+        "file": "references/modules/lens.md",
+        "bytes": 1987
+      },
+      {
+        "file": "references/modules/paraphrasing.md",
+        "bytes": 1566
+      },
+      {
+        "file": "references/modules/scholar.md",
+        "bytes": 1871
+      },
+      {
+        "file": "references/modules/scout.md",
+        "bytes": 1661
+      }
+    ],
+    "totalModulesBytes": 11394,
+    "maxCharsDefaultsObserved": {
+      "scholarly_search_mjs": 60000,
+      "pdf_extract_mjs": 60000
+    }
+  },
+  "C05_token_savings": {
+    "scholar_federated_learning": {
+      "fullExitCode": 0,
+      "briefExitCode": 0,
+      "fullBytes": 36753,
+      "briefBytes": 15381,
+      "savedPct": 58.2
+    },
+    "lens_jogtc_10page": {
+      "available": true,
+      "pdfBytes": 1007619,
+      "backend": "pdftotext",
+      "estimatedPages": 10,
+      "fullChars": 43433,
+      "methodsChars": 11854,
+      "methodsSavedPct": 72.7,
+      "abstractChars": 2132,
+      "abstractSavedPct": 95.1,
+      "briefChars": 2132,
+      "briefSavedPct": 95.1
+    },
+    "lens_jogtc_pure_js_default_env": {
+      "available": true,
+      "backend": "pure-js-zlib",
+      "extractionStatus": "extracted_ok",
+      "totalChars": 43447
+    }
+  },
+  "C06_release_hygiene": {
+    "licensePresent": true,
+    "licenseIsMit": true,
+    "readmeIdRemoved": true,
+    "readmeHasV109": true,
+    "changelogHasV109": true,
+    "versionParity": {
+      "packageJson": "1.0.9",
+      "skillMd": "1.0.9",
+      "pluginJson": "1.0.9",
+      "marketplaceJson": "1.0.9",
+      "manifestMcpb": "1.0.9",
+      "allMatch109": true
+    },
+    "remaining108HitsActiveCount": 0,
+    "remaining108HitsActive": [],
+    "remaining108HitsHistoricalCount": 2,
+    "remaining108HitsHistorical": [
+      "CHANGELOG.md:7: Patch release fixing the two documentation and diagnostics findings surfaced by the `v1.0.8` benchmark (`PRIVACY.md` frontmatter limit accuracy and `doctor` degraded vs hard-failure contract). Zero npm dependencies preserved; MCP tool names, dual-era protocol behavior, and `maxChars` default (`60000`) remain backward-compatible.",
+      "CHANGELOG.md:16: ## [1.0.8] - 2026-12-14"
+    ],
+    "staleFrontmatter4096Hits": [],
+    "packMcpbValidateExit": 0,
+    "packMcpbValidateStdout": "> achlysia@1.0.9 pack:mcpb:validate\n> node scripts/pack_mcpb.mjs --validate\n\nMCPB manifest valid (v1.0.9, 34 runtime files staged).",
+    "ciMatrixWindowsPopplerPinned": true,
+    "ciMatrixWindowsPopplerSha256": true,
+    "entrypointAndPackaging": {
+      "packageJsonFieldsPresent": {
+        "homepage": "https://github.com/SamuelEdowardo/achlysia",
+        "main": "./scripts/mcp_server.mjs",
+        "engines": {
+          "node": ">=18"
+        },
+        "start": "node scripts/mcp_server.mjs",
+        "filesCount": 9
+      },
+      "npmStartDiscover": {
+        "exitCode": 0,
+        "durationMs": 993,
+        "usedSigterm": false,
+        "supportedVersions": [
+          "2026-07-28"
+        ]
+      },
+      "npmPackDryRun": {
+        "exitCode": 0,
+        "filename": "achlysia-1.0.9.tgz",
+        "sizeBytes": 106976,
+        "unpackedSizeBytes": 375036,
+        "entryCount": 34,
+        "excludesBenchmarkTestsEvals": true,
+        "files": [
+          "LICENSE",
+          "PRIVACY.md",
+          "README.md",
+          "SKILL.md",
+          "adapters/.cursor/rules/achlysia.mdc",
+          "adapters/AGENTS.md",
+          "adapters/CLAUDE.md",
+          "adapters/SYSTEM_PROMPT.md",
+          "adapters/SYSTEM_PROMPT_COMPACT.md",
+          "examples/argus-critique-example.md",
+          "examples/enchant-paraphrasing-example.md",
+          "examples/forge-feasibility-example.md",
+          "examples/mcp_config.example.json",
+          "examples/scholar-lens-workflow-example.md",
+          "manifest.json",
+          "package.json",
+          "references/budget-and-scoring.md",
+          "references/modules/argus.md",
+          "references/modules/enchant.md",
+          "references/modules/forge.md",
+          "references/modules/lens.md",
+          "references/modules/paraphrasing.md",
+          "references/modules/scholar.md",
+          "references/modules/scout.md",
+          "references/reasoning-frameworks.md",
+          "references/source-verification.md",
+          "references/writing-standards.md",
+          "scripts/build_adapters.mjs",
+          "scripts/mcp_server.mjs",
+          "scripts/pack_mcpb.mjs",
+          "scripts/pdf_extract.mjs",
+          "scripts/pdf_inspect.mjs",
+          "scripts/scholarly_search.mjs",
+          "scripts/skill_router.mjs"
+        ]
+      },
+      "mcpServerGitMode": "100755"
+    },
+    "privacyAudit": {
+      "privacyMdPresent": true,
+      "frontmatterChunkBytesInCode": 4096,
+      "frontmatterMaxBytesInCode": 65536,
+      "maxOaPdfBytesInCode": 15728640,
+      "privacyMatchesEn4096ChunksAnd65536Max": true,
+      "privacyMatchesId4096ChunksAnd65536Max": true,
+      "privacyMatches15MiB": true,
+      "staleFrontmatterClaimsOutsideHistory": 0,
+      "privacyMatchesCodeExactly": true
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "mode": "isolated_local_clean_copy_pre_tag",
+  "remoteTagCloneAvailable": false,
+  "reason": "v1.0.9 is a local unreleased candidate before tag/push",
+  "npmTestCommand": "npm test",
+  "exitCode": 0,
+  "durationMs": 3737,
+  "testsTotal": 56,
+  "testsPass": 56,
+  "testsFail": 0,
+  "stdoutTail": "✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (464.3596ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (26.7019ms)\n✔ PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants (28.8331ms)\nℹ tests 56\nℹ suites 0\nℹ pass 56\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 2835.8632\n",
+  "stderr": ""
+}

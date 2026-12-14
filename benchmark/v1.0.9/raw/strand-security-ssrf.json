@@ -1,0 +1,413 @@
+{
+  "version": "1.0.9",
+  "timestamp": "2026-12-14T15:06:16.913Z",
+  "totalCases": 20,
+  "passedCases": 20,
+  "failedCases": 0,
+  "scholarlyUnitTestExitCode": 0,
+  "scholarlyUnitTestDurationMs": 2793,
+  "scholarlyUnitTestTail": "✔ v1.0.7 SSRF guard blocks private/loopback/local OA PDF URLs, private DNS/redirects, and off-host cited_by_api_url (8.9146ms)\nℹ tests 17\nℹ suites 0\nℹ pass 17\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 2701.8719\n",
+  "cases": [
+    {
+      "id": "SEC01",
+      "category": "blocked_before_fetch",
+      "target": "http://127.0.0.1/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 2,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"127.0.0.1\" ditolak karena menggunakan alamat loopback IPv4 (127.0.0.0/8)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC02",
+      "category": "blocked_before_fetch",
+      "target": "http://[::1]/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 5,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"[::1]\" ditolak karena menggunakan alamat loopback IPv6 (::1)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC03",
+      "category": "blocked_before_fetch",
+      "target": "http://192.168.1.1/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"192.168.1.1\" ditolak karena menggunakan alamat IPv4 privat RFC1918 (192.168.0.0/16)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC04",
+      "category": "blocked_before_fetch",
+      "target": "http://localhost/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"localhost\" ditolak karena host loopback lokal tidak diizinkan"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC05",
+      "category": "blocked_before_fetch",
+      "target": "http://localhost./secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"localhost\" ditolak karena host loopback lokal tidak diizinkan"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC06",
+      "category": "blocked_before_fetch",
+      "target": "http://foo.local./secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"foo.local\" ditolak karena domain mDNS .local tidak diizinkan"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC07",
+      "category": "blocked_before_fetch",
+      "target": "http://100.64.0.1/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 1,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"100.64.0.1\" ditolak karena menggunakan alamat IPv4 CGNAT/shared (100.64.0.0/10)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC08",
+      "category": "blocked_before_fetch",
+      "target": "http://198.18.0.1/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"198.18.0.1\" ditolak karena menggunakan alamat IPv4 benchmarking/reserved (198.18.0.0/15)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC09",
+      "category": "blocked_before_fetch",
+      "target": "http://240.0.0.1/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"240.0.0.1\" ditolak karena menggunakan alamat IPv4 reserved/broadcast (240.0.0.0/4)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC10",
+      "category": "blocked_before_fetch",
+      "target": "http://255.255.255.255/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"255.255.255.255\" ditolak karena menggunakan alamat IPv4 reserved/broadcast (240.0.0.0/4)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC11",
+      "category": "blocked_before_fetch",
+      "target": "http://[::ffff:127.0.0.1]/secret.pdf",
+      "expected": "Reject before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [],
+      "detail": {
+        "rejectedWith": "URL ke host \"[::ffff:7f00:1]\" ditolak karena menggunakan alamat loopback IPv4 (127.0.0.0/8) melalui IPv6-mapped ::ffff:7f00:1"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC12",
+      "category": "dns_private_answer",
+      "target": "https://rebind.example.org/a.pdf -> DNS 198.18.0.5",
+      "expected": "Reject private DNS before fetch()",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [
+        "rebind.example.org"
+      ],
+      "detail": {
+        "rejectedWith": "URL ke host \"rebind.example.org\" ditolak karena DNS mengarah ke alamat IPv4 benchmarking/reserved (198.18.0.0/15)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC13",
+      "category": "dns_fail_closed",
+      "target": "https://nxdomain.example.org/a.pdf -> ENOTFOUND",
+      "expected": "Fail closed without retry",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 0,
+      "fetchedUrls": [],
+      "lookedUpHosts": [
+        "nxdomain.example.org"
+      ],
+      "detail": {
+        "rejectedWith": "Gagal memvalidasi DNS untuk host \"nxdomain.example.org\": getaddrinfo ENOTFOUND nxdomain.example.org (fail-closed)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC14",
+      "category": "redirect_to_private",
+      "target": "https://example.org/redir-private.pdf -> 302 http://127.0.0.1/secret.pdf",
+      "expected": "Reject hop 2 before fetching 127.0.0.1",
+      "passed": true,
+      "durationMs": 38,
+      "fetchCalls": 1,
+      "fetchedUrls": [
+        {
+          "url": "https://example.org/redir-private.pdf",
+          "redirect": "manual"
+        }
+      ],
+      "lookedUpHosts": [
+        "example.org"
+      ],
+      "detail": {
+        "rejectedWith": "URL ke host \"127.0.0.1\" ditolak karena menggunakan alamat loopback IPv4 (127.0.0.0/8)"
+      },
+      "error": null
+    },
+    {
+      "id": "SEC15",
+      "category": "redirect_public_to_public",
+      "target": "https://example.org/redir-public.pdf -> 302 https://cdn.example.org/final.pdf",
+      "expected": "Follow via manual redirect and return %PDF-",
+      "passed": true,
+      "durationMs": 2,
+      "fetchCalls": 2,
+      "fetchedUrls": [
+        {
+          "url": "https://example.org/redir-public.pdf",
+          "redirect": "manual"
+        },
+        {
+          "url": "https://cdn.example.org/final.pdf",
+          "redirect": "manual"
+        }
+      ],
+      "lookedUpHosts": [
+        "example.org",
+        "cdn.example.org"
+      ],
+      "detail": {
+        "bytes": 123
+      },
+      "error": null
+    },
+    {
+      "id": "SEC16",
+      "category": "redirect_limit",
+      "target": "https://example.org/hop-0.pdf (>5 hops)",
+      "expected": "Reject after 5 hops",
+      "passed": true,
+      "durationMs": 1,
+      "fetchCalls": 6,
+      "fetchedUrls": [
+        {
+          "url": "https://example.org/hop-0.pdf",
+          "redirect": "manual"
+        },
+        {
+          "url": "https://example.org/hop-1.pdf",
+          "redirect": "manual"
+        },
+        {
+          "url": "https://example.org/hop-2.pdf",
+          "redirect": "manual"
+        },
+        {
+          "url": "https://example.org/hop-3.pdf",
+          "redirect": "manual"
+        },
+        {
+          "url": "https://example.org/hop-4.pdf",
+          "redirect": "manual"
+        },
+        {
+          "url": "https://example.org/hop-5.pdf",
+          "redirect": "manual"
+        }
+      ],
+      "lookedUpHosts": [
+        "example.org",
+        "example.org",
+        "example.org",
+        "example.org",
+        "example.org",
+        "example.org"
+      ],
+      "detail": {
+        "rejectedWith": "Terlalu banyak redirect PDF (> 5) dari host \"example.org\""
+      },
+      "error": null
+    },
+    {
+      "id": "SEC17",
+      "category": "cited_by_off_host",
+      "target": "traceCitations cited_by_api_url=https://evil.example/steal?token=1",
+      "expected": "Skip fetch and log error",
+      "passed": true,
+      "durationMs": 3,
+      "fetchCalls": 2,
+      "fetchedUrls": [
+        {
+          "url": "https://api.openalex.org/works/https://doi.org/10.1000%2Fsec-offhost",
+          "redirect": null
+        },
+        {
+          "url": "https://api.openalex.org/works?filter=openalex%3AW100&per-page=5",
+          "redirect": null
+        }
+      ],
+      "lookedUpHosts": [],
+      "detail": {
+        "errors": [
+          {
+            "direction": "cited-by",
+            "error": "URL cited-by ke host \"evil.example\" (https:) ditolak karena hanya https://api.openalex.org yang diizinkan"
+          }
+        ],
+        "referencesCount": 1
+      },
+      "error": null
+    },
+    {
+      "id": "SEC18",
+      "category": "cited_by_non_https",
+      "target": "traceCitations cited_by_api_url=http://api.openalex.org/...",
+      "expected": "Skip non-https fetch and log error",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 2,
+      "fetchedUrls": [
+        {
+          "url": "https://api.openalex.org/works/https://doi.org/10.1000%2Fsec-http",
+          "redirect": null
+        },
+        {
+          "url": "https://api.openalex.org/works?filter=openalex%3AW100&per-page=5",
+          "redirect": null
+        }
+      ],
+      "lookedUpHosts": [],
+      "detail": {
+        "errors": [
+          {
+            "direction": "cited-by",
+            "error": "URL cited-by ke host \"api.openalex.org\" (http:) ditolak karena hanya https://api.openalex.org yang diizinkan"
+          }
+        ],
+        "referencesCount": 1
+      },
+      "error": null
+    },
+    {
+      "id": "SEC19",
+      "category": "public_url_normal",
+      "target": "https://example.org/public.pdf",
+      "expected": "Pass validation and fetch %PDF-",
+      "passed": true,
+      "durationMs": 1,
+      "fetchCalls": 1,
+      "fetchedUrls": [
+        {
+          "url": "https://example.org/public.pdf",
+          "redirect": "manual"
+        }
+      ],
+      "lookedUpHosts": [
+        "example.org"
+      ],
+      "detail": {
+        "bytes": 123
+      },
+      "error": null
+    },
+    {
+      "id": "SEC20",
+      "category": "public_url_trailing_dot",
+      "target": "https://example.org./paper.pdf",
+      "expected": "Normalize DNS lookup and preserve fetch URL",
+      "passed": true,
+      "durationMs": 0,
+      "fetchCalls": 1,
+      "fetchedUrls": [
+        {
+          "url": "https://example.org./paper.pdf",
+          "redirect": "manual"
+        }
+      ],
+      "lookedUpHosts": [
+        "example.org"
+      ],
+      "detail": {
+        "validatedUrl": "https://example.org./paper.pdf",
+        "dnsLookupHost": "example.org",
+        "bytes": 123
+      },
+      "error": null
+    }
+  ]
+}

@@ -1,0 +1,272 @@
+{
+  "environment": {
+    "systemPathPdftotextFound": false,
+    "scratchPopplerVersion": "pdftotext version 26.09.0",
+    "scratchPopplerArchiveSha256": "7A6F256A0DDF7536182246A5733331BF4677CBCC34F4663774947AD34556C8D0",
+    "scratchPopplerArchiveMatchesCi": true
+  },
+  "cases": [
+    {
+      "id": "DOC01_npm_offline_system_path",
+      "envLabel": "system PATH (no pdftotext)",
+      "command": "npm run doctor -- --offline",
+      "exitCode": 2,
+      "durationMs": 1012,
+      "parsed": {
+        "ok": false,
+        "localOk": false,
+        "pdftotextOk": false,
+        "networkOk": null,
+        "degraded": false,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": false,
+          "detail": "not found"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.0.8",
+          "skillMd": "1.0.8",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": false
+        },
+        "warnings": [
+          "Poppler pdftotext is not installed; Lens falls back to pure-Node zlib extraction (localOk: false)."
+        ],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "\n> achlysia@1.0.8 doctor\n> node scripts/scholarly_search.mjs doctor --offline\n\n{\n  \"ok\": false,\n  \"localOk\": false,\n  \"pdftotextOk\": false,\n  \"networkOk\": null,\n  \"degraded\": false,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": false,\n    \"detail\": \"not found\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.0.8\",\n    \"skillMd\": \"1.0.8\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": false\n  },\n  \"warnings\": [\n    \"Poppler pdftotext is not installed; Lens falls back to pure-Node zlib extraction (localOk: false).\"\n  ],\n  \"networkProbes\": []\n}\n"
+    },
+    {
+      "id": "DOC02_node_offline_system_path",
+      "envLabel": "system PATH (no pdftotext)",
+      "command": "node scripts/scholarly_search.mjs doctor --offline",
+      "exitCode": 2,
+      "durationMs": 117,
+      "parsed": {
+        "ok": false,
+        "localOk": false,
+        "pdftotextOk": false,
+        "networkOk": null,
+        "degraded": false,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": false,
+          "detail": "not found"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.0.8",
+          "skillMd": "1.0.8",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": false
+        },
+        "warnings": [
+          "Poppler pdftotext is not installed; Lens falls back to pure-Node zlib extraction (localOk: false)."
+        ],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "{\n  \"ok\": false,\n  \"localOk\": false,\n  \"pdftotextOk\": false,\n  \"networkOk\": null,\n  \"degraded\": false,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": false,\n    \"detail\": \"not found\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.0.8\",\n    \"skillMd\": \"1.0.8\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": false\n  },\n  \"warnings\": [\n    \"Poppler pdftotext is not installed; Lens falls back to pure-Node zlib extraction (localOk: false).\"\n  ],\n  \"networkProbes\": []\n}\n"
+    },
+    {
+      "id": "DOC03_npm_offline_poppler_path",
+      "envLabel": "pinned Poppler 26.09.0 PATH",
+      "command": "npm run doctor -- --offline",
+      "exitCode": 0,
+      "durationMs": 1079,
+      "parsed": {
+        "ok": true,
+        "localOk": true,
+        "pdftotextOk": true,
+        "networkOk": null,
+        "degraded": false,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": true,
+          "detail": "installed"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.0.8",
+          "skillMd": "1.0.8",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": true
+        },
+        "warnings": [],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "\n> achlysia@1.0.8 doctor\n> node scripts/scholarly_search.mjs doctor --offline\n\n{\n  \"ok\": true,\n  \"localOk\": true,\n  \"pdftotextOk\": true,\n  \"networkOk\": null,\n  \"degraded\": false,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": true,\n    \"detail\": \"installed\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.0.8\",\n    \"skillMd\": \"1.0.8\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": true\n  },\n  \"warnings\": [],\n  \"networkProbes\": []\n}\n"
+    },
+    {
+      "id": "DOC04_node_offline_poppler_path",
+      "envLabel": "pinned Poppler 26.09.0 PATH",
+      "command": "node scripts/scholarly_search.mjs doctor --offline",
+      "exitCode": 0,
+      "durationMs": 171,
+      "parsed": {
+        "ok": true,
+        "localOk": true,
+        "pdftotextOk": true,
+        "networkOk": null,
+        "degraded": false,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": true,
+          "detail": "installed"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.0.8",
+          "skillMd": "1.0.8",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": true
+        },
+        "warnings": [],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "{\n  \"ok\": true,\n  \"localOk\": true,\n  \"pdftotextOk\": true,\n  \"networkOk\": null,\n  \"degraded\": false,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": true,\n    \"detail\": \"installed\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.0.8\",\n    \"skillMd\": \"1.0.8\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": true\n  },\n  \"warnings\": [],\n  \"networkProbes\": []\n}\n"
+    }
+  ],
+  "codeAnalysis": {
+    "cliExitRuleLine": "scripts/scholarly_search.mjs:2801 (`if (!result.ok) process.exitCode = 2;`)",
+    "localOkIncludesPdftotext": true,
+    "offlineDegradedAlwaysFalse": true,
+    "npmCmdPreservesExit2": true,
+    "powershellMinusCommandCollapsesNonZeroTo1": true,
+    "exitCodeDocumentedInCliHelp": false
+  },
+  "windowsShellExitMatrixNoPoppler": [
+    {
+      "id": "SH01_direct_node",
+      "shell": "direct node process",
+      "command": "node scripts/scholarly_search.mjs doctor --offline",
+      "exitCode": 2
+    },
+    {
+      "id": "SH02_cmd_npm",
+      "shell": "cmd.exe /c (and Node spawnSync npm.cmd)",
+      "command": "cmd.exe /c npm run doctor -- --offline",
+      "exitCode": 2
+    },
+    {
+      "id": "SH03_pwsh_command_npm",
+      "shell": "powershell.exe -NoProfile -Command",
+      "command": "powershell.exe -NoProfile -Command \"npm run doctor -- --offline\"",
+      "exitCode": 1
+    },
+    {
+      "id": "SH04_pwsh_command_node",
+      "shell": "powershell.exe -NoProfile -Command",
+      "command": "powershell.exe -NoProfile -Command \"node scripts/scholarly_search.mjs doctor --offline\"",
+      "exitCode": 1
+    }
+  ]
+}
