@@ -12,17 +12,33 @@
     "stderr": ""
   },
   "C02_isolated_copy": {
-    "mode": "isolated_local_clean_copy_pre_tag",
-    "remoteTagCloneAvailable": false,
-    "reason": "v1.0.9 is a local unreleased candidate before tag/push",
+    "mode": "remote_tag_fresh_clone_v1.0.9",
+    "remoteTagCloneAvailable": true,
+    "cloneCommand": "git clone --depth 1 --branch v1.0.9 https://github.com/SamuelEdowardo/achlysia \"C:\\Users\\samue\\.gemini\\antigravity\\brain\\e2176b11-2d92-4ae8-a926-1322b7bec140\\scratch\\achlysia-v109-clone\"",
+    "cloneExitCode": 0,
+    "cloneHead": "52d74e2c6a13389047d2da88385612112cdda89e",
+    "tagObjectSha": "5637040b341b1797580706de18745af25abcda8e",
     "npmTestCommand": "npm test",
     "exitCode": 0,
-    "durationMs": 3737,
+    "durationMs": 3992,
+    "tapDurationMs": 3017.6047,
     "testsTotal": 56,
     "testsPass": 56,
     "testsFail": 0,
-    "stdoutTail": "✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (464.3596ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (26.7019ms)\n✔ PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants (28.8331ms)\nℹ tests 56\nℹ suites 0\nℹ pass 56\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 2835.8632\n",
-    "stderr": ""
+    "trackedFilesCompared": 89,
+    "byteIdenticalCount": 87,
+    "eolOnlyDiffCount": 2,
+    "contentDiffCount": 0,
+    "stdoutTail": "✔ evals/trigger-and-integrity-evals.json is valid and complete (4.9442ms)\n✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (340.6543ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (22.5736ms)\n✔ PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants (8.0842ms)\nℹ tests 56\nℹ suites 0\nℹ pass 56\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 3017.6047",
+    "stderr": "",
+    "preTagIsolatedLocalCopy": {
+      "mode": "isolated_local_clean_copy_pre_tag",
+      "exitCode": 0,
+      "durationMs": 3737,
+      "testsTotal": 56,
+      "testsPass": 56,
+      "testsFail": 0
+    }
   },
   "C03_adapters_check": {
     "command": "npm run adapters:check",

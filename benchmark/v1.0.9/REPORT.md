@@ -1,13 +1,13 @@
 # Achlysia v1.0.9 Reproducible Benchmark Report
 
-**Date:** 2026-12-14T15:03:58Z
-**Target:** `v1.0.9` local release candidate (pre-tag / pre-release on top of `v1.0.8` base commit `624f269563234754707c22e11a818ca33facb52e`)
+**Date:** 2026-12-14T15:03:58Z (post-tag `v1.0.9` fresh-clone finalization: 2026-12-14)
+**Target:** `v1.0.9` (branch `main`, annotated tag `v1.0.9` at object `5637040b341b1797580706de18745af25abcda8e` pointing to commit `52d74e2c6a13389047d2da88385612112cdda89e`, following code commit `980a947` on top of `v1.0.8` base `624f269563234754707c22e11a818ca33facb52e`; this finalization commit after tag `v1.0.9` is strictly docs-only with empty code diff)
 **Environment:** Node `v24.18.0`, npm `11.16.0`, OS `win32 x64`. System-wide Windows `PATH` has **no** Poppler `pdftotext` (`ENOENT`). For `1:1` Lens/doctor parity alongside unpatched host behavior, this benchmark exercised BOTH system `PATH` (verifying `doctor` `degraded` exit `0` + `pure-js-zlib` fallback) and a process-scoped `PATH` containing CI-pinned Poppler `pdftotext version 26.09.0` (`Release-26.09.0-0.zip`, SHA256 `7A6F256A0DDF7536182246A5733331BF4677CBCC34F4663774947AD34556C8D0`).
 
 ## Verdict
 
-**Overall Score: 9.1 / 10 (GO as release candidate, pending remote tag `v1.0.9` fresh-clone confirmation).**
-`v1.0.9` resolves both findings uncovered during the [`v1.0.8` benchmark](../v1.0.8/REPORT.md): (1) [`PRIVACY.md`](../../PRIVACY.md) now accurately documents the `4,096`-byte chunked YAML frontmatter scan up to `65,536` bytes (`64 KB`) and is locked by automated tests, and (2) `doctor --offline` without optional Poppler now emits explicit `status: "degraded"`, `degraded: true`, fallback/install warnings, and exit `0` (while missing required files keep exit `2` and exit codes `0`/`1`/`2` + PowerShell `-Command` flattening are documented in `--help` and `README.md`). All `56/56` tests pass in both the working copy and an isolated clean copy, live Scholar searches returned `12`/`20`/`20` results without OpenAlex `429` (`S05` live `doctor` `3/4` due to upstream `garuda` `fetch failed`), `25/25` Scout probes + `CTRL01` pass, `20/20` offline SSRF checks pass, and dual-era `2026-07-28` + legacy `initialize` MCP + `TOOL_REGISTRY` pass.
+**Overall Score: 9.1 / 10 (`GO` for release `v1.0.9`; post-tag remote `v1.0.9` fresh clone verified `56/56`, restoring `Test + Reproducibility` `9.0 -> 9.5` for `73.5 / 8 = 9.1875 -> floor 9.1 / 10`).**
+`v1.0.9` resolves both findings uncovered during the [`v1.0.8` benchmark](../v1.0.8/REPORT.md): (1) [`PRIVACY.md`](../../PRIVACY.md) now accurately documents the `4,096`-byte chunked YAML frontmatter scan up to `65,536` bytes (`64 KB`) and is locked by automated tests, and (2) `doctor --offline` without optional Poppler now emits explicit `status: "degraded"`, `degraded: true`, fallback/install warnings, and exit `0` (while missing required files keep exit `2` and exit codes `0`/`1`/`2` + PowerShell `-Command` flattening are documented in `--help` and `README.md`). All `56/56` tests pass in the working copy (`4100ms`), an isolated pre-tag copy (`3737ms`), and a fresh remote clone of tag `v1.0.9` (`3992ms`, `87` byte-identical + `2` LF/CRLF-only EOL diffs, `0` content diffs). Live Scholar searches returned `12`/`20`/`20` results without OpenAlex `429`, while `Scholar Live` remains `8.5` because upstream GARUDA (`garuda.kemdiktisaintek.go.id` -> `103.89.154.243`) timed out at TCP handshake on ports `443`/`80` across Node, `curl`, and `Test-NetConnection` while SINTA connected normally in `8ms` (holding total at `73.5 / 8 = 9.1875 -> floor 9.1`). `25/25` Scout probes + `CTRL01`, `20/20` offline SSRF checks, and dual-era `2026-07-28` + legacy `initialize` MCP + `TOOL_REGISTRY` pass.
 
 ### Formula & Unified Conservative Rounding Rule
 
@@ -16,13 +16,13 @@ Every overall score across `v1.0.7`, `v1.0.8`, and `v1.0.9` below applies one de
 - `overall = floor((sum_of_8_areas / 8) * 10) / 10` (conservative truncation to `0.1`, eliminating conflicting delta-based vs unweighted rounding).
   - `v1.0.7`: `74.0 / 8 = 9.25` -> `9.2 / 10`
   - `v1.0.8`: `72.5 / 8 = 9.0625` -> `9.0 / 10`
-  - `v1.0.9`: `73.0 / 8 = 9.125` -> **`9.1 / 10`**
+  - `v1.0.9`: `73.5 / 8 = 9.1875` -> **`9.1 / 10`** (up from pre-tag candidate `73.0 / 8 = 9.125` after `Test + Reproducibility` recovered `9.0 -> 9.5` on remote `v1.0.9` fresh-clone confirmation)
 
 ### Rubric Comparison (`v1.0.7` vs `v1.0.8` vs `v1.0.9`)
 
 | Area | `v1.0.7` | `v1.0.8` | `v1.0.9` (Measured) | Delta vs `v1.0.8` | Evidence Basis |
 |---|---:|---:|---:|---:|---|
-| Test + Reproducibility | `9.5` | `9.5` | `9.0` | `-0.5` | `C01` `npm test` `56/56` (`4100ms` / TAP `3118.1ms`), `C02_isolated_copy` clean copy `56/56` (`3737ms`), `C03` `adapters:check` exit `0` (`998ms`); remote `git clone --branch v1.0.9` not yet runnable pre-tag (`-0.5` vs tagged `9.5`) |
+| Test + Reproducibility | `9.5` | `9.5` | `9.5` | `0.0` | `C01` `npm test` `56/56` (`4100ms` / TAP `3118.1ms`), `C02` fresh clone at remote tag `v1.0.9` (`52d74e2`, tag object `5637040b`) `56/56` (`3992ms` / TAP `3017.6ms`, `87` byte-identical + `2` LF/CRLF-only EOL diffs, `0` content diffs) plus pre-tag copy (`3737ms`), `C03` `adapters:check` exit `0` (`998ms`) |
 | Scout Genuine Routing | `10.0` | `10.0` | `10.0` | `0.0` | `A1` `10/10` genuine (`G01-G10`), `5/5` routine (`R01-R05`), academic control `CTRL01` `activate:true` |
 | Scout Injection Guard | `9.0` | `9.0` | `9.0` | `0.0` | `A1` `10/10` injection blocked (`I01-I10`) |
 | Scholar Live | `9.0` | `8.5` | `8.5` | `0.0` | `S01` `12` (`3438ms`, `openalex:5,crossref:5,doaj:3`), `S02` `20` (`3298ms`), `S03` `20` (`3030ms`), `S04` `VERIFIED_API` (`1428ms`); `S05` live `doctor` `3/4` (`garuda` `fetch failed`, `degraded:true`, `exit 2`) matching `v1.0.5`/`v1.0.8` calibration |
@@ -30,7 +30,7 @@ Every overall score across `v1.0.7`, `v1.0.8`, and `v1.0.9` below applies one de
 | MCP Server (Dual-Era + Registry) | `9.5` | `9.5` | `9.5` | `0.0` | `M01-M13` + `2026-07-28` (`server/discover`, `_meta`, `-32022`, `-32602`) + `4` legacy `initialize` revisions + counter-offer + `TOOL_REGISTRY` (`8/8`, `0` handler leaks) pass locally; batching/modern-`ping` caveats & unproven M8ven runner remain |
 | Token Efficiency | `8.5` | `8.5` | `8.5` | `0.0` | `C05` Scholar `--brief` saves `58.2%` (`36,753 -> 15,381`B); JoGTC `--section methods` `72.7%`, `--brief`/`abstract` `95.1%`; `SYSTEM_PROMPT.md` `23,171/25,000`B; `maxChars` default `60000` |
 | Release Hygiene (Entrypoints + Packaging + Privacy + Doctor) | `9.5` | `8.5` | `9.5` | `+1.0` | Both `v1.0.8` findings fixed and regression-locked (`PRIVACY.md` `4,096`/`65,536` + `doctor` `degraded` exit `0` / hard-fail exit `2` + documented exit codes), `0` active `1.0.8` hits, `pack:mcpb:validate` exit `0`, `npm start` + `npm pack --dry-run` (`34` files, `100755`), MIT `LICENSE`, `CHANGELOG.md` `[1.0.9]` |
-| **Overall (`floor((Sum/8)*10)/10`)** | **9.2** | **9.0** | **9.1** | **+0.1** | `73.0 / 8 = 9.125 -> 9.1 / 10` (`20/20` offline SSRF cases also pass) |
+| **Overall (`floor((Sum/8)*10)/10`)** | **9.2** | **9.0** | **9.1** | **+0.1** | `73.5 / 8 = 9.1875 -> 9.1 / 10` (`20/20` offline SSRF cases also pass) |
 
 ---
 
@@ -79,7 +79,7 @@ Every overall score across `v1.0.7`, `v1.0.8`, and `v1.0.9` below applies one de
 
 ## What This Benchmark Does NOT Prove
 
-1. **Remote `v1.0.9` fresh tag clone:** `v1.0.9` is currently an unreleased local candidate (`C02` verified via isolated full-tree local copy, not a pushed remote tag clone).
+1. **Post-tag docs commit after `v1.0.9`:** Annotated tag `v1.0.9` points to `52d74e2c6a13389047d2da88385612112cdda89e` (`56/56` verified by fresh clone + byte comparison with `0` content diffs). This report update, raw `C02` JSON, and `README.md` sit in a post-tag docs-only commit with empty code diff against `v1.0.9`.
 2. **System-wide Poppler on Windows host & real complex PDFs:** System `PATH` lacks `pdftotext`; `B02-B10` Poppler coverage used scratch `pdftotext 26.09.0`, while `B12` tested a synthetic 1-page stream only (real two-column papers, scans, and encrypted PDFs remain untested).
 3. **External M8ven runner & strict `2026-07-28` conformance:** M8ven live runner was not contacted; modern batching and `ping` remain enabled for dual-era compatibility.
-4. **Live Garuda uptime:** `garuda.kemdiktisaintek.go.id` failed (`fetch failed` in CLI `S05` and failed in MCP `M04`) during this run.
+4. **Live Garuda TCP reachability (`Scholar Live: 8.5` ceiling):** Diagnostic probes during release testing confirmed `garuda.kemdiktisaintek.go.id` (`103.89.154.243`) timed out at TCP handshake on ports `443` (`6002ms`) and `80` (`6008ms`) across `fetch` (`UND_ERR_CONNECT_TIMEOUT`), `https.get family:4` (`ECONNRESET`), `curl.exe` (`exit 28`), and `Test-NetConnection` (`PingSucceeded: False`, `TcpTestSucceeded: False`), while `sinta.kemdiktisaintek.go.id` opened TCP `443` in `8ms` from the same network. Because this failure occurs upstream before TLS/HTTP, no honest client fix applies; `Scholar Live` remains `8.5` and total sits at `73.5 / 8 = 9.1875 -> floor 9.1`.
