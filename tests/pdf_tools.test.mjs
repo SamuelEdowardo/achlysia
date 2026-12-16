@@ -663,12 +663,28 @@ test("Lens W011 marks poisoned PDFs as untrusted data and Part C resource limits
     assert.equal(corpusRes.extractionStatus, "extracted_ok");
     assert.equal(corpusRes.skippedStreams ?? 0, 0);
 
-    // 6. Platform-aware fallback check & Poppler timeout verification (never silently assumes Windows pdftotext)
-    const popplerCheck = spawnSync("pdftotext", ["-v"], { encoding: "utf8" });
-    const hasPoppler = popplerCheck.status === 0 || /pdftotext version/i.test(String(popplerCheck.stderr || ""));
-    if (!hasPoppler) {
-      assert.equal(corpusRes.backend, "pure-js-zlib");
-    }
+    // 6. Platform-aware pdftotext vs pure-js-zlib check (handles both Poppler stderr/exit-0
+    // and Xpdf/Git-for-Windows stdout/exit-99) plus unconditional isolated pure-js-zlib verification.
+    const pdftotextCheck = spawnSync("pdftotext", ["-v"], { encoding: "utf8" });
+    const pdftotextBanner = `${pdftotextCheck.stderr || ""}\n${pdftotextCheck.stdout || ""}`;
+    const hasPdftotext =
+      !pdftotextCheck.error &&
+      (pdftotextCheck.status === 0 || /pdftotext version/i.test(pdftotextBanner));
+    assert.equal(corpusRes.backend, hasPdftotext ? "pdftotext" : "pure-js-zlib");
+
+    const envWithoutPath = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => key.toLowerCase() !== "path")
+    );
+    envWithoutPath.PATH = "";
+    const fallbackCli = spawnSync(
+      process.execPath,
+      [path.resolve("scripts/pdf_extract.mjs"), fixturePath, "--format", "json"],
+      { env: envWithoutPath, encoding: "utf8" }
+    );
+    assert.equal(fallbackCli.status, 0, `Expected empty-PATH fallback exit 0, stderr: ${fallbackCli.stderr}`);
+    const parsedFallback = JSON.parse(fallbackCli.stdout);
+    assert.equal(parsedFallback.extractionStatus, "extracted_ok");
+    assert.equal(parsedFallback.backend, "pure-js-zlib");
     const execOpts = buildPopplerExecOptions();
     assert.equal(execOpts.timeout, DEFAULT_RESOURCE_LIMITS.pdftotextTimeoutMs);
     assert.equal(execOpts.maxBuffer, DEFAULT_RESOURCE_LIMITS.maxPdftotextOutputBytes);

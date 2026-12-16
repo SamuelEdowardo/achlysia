@@ -6,7 +6,7 @@
  * Zero external dependencies (requires Node.js 18+ with native fetch).
  */
 
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import dns from "node:dns/promises";
 import fs from "node:fs";
 import net from "node:net";
@@ -2715,6 +2715,28 @@ function extractSkillFrontmatterVersion(skillMarkdown) {
 }
 
 /**
+ * Probe whether an external pdftotext binary is callable on PATH (Poppler or Xpdf).
+ * Poppler >= 0.88 writes version info to stderr and exits 0; Xpdf and older Poppler
+ * exit 99 and may write version info to stdout or stderr.
+ */
+export function probePdftotext(spawnFn = spawnSync, timeoutMs = resolveResourceLimits().pdftotextProbeTimeoutMs) {
+  const probe = spawnFn("pdftotext", ["-v"], {
+    encoding: "utf8",
+    timeout: timeoutMs,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const lines = `${probe?.stderr || ""}\n${probe?.stdout || ""}`
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const versionLine = lines.find((line) => /pdftotext version/i.test(line));
+  if (!probe?.error && (probe?.status === 0 || Boolean(versionLine))) {
+    return { installed: true, detail: versionLine || lines[0] || "installed" };
+  }
+  return { installed: false, detail: "not found" };
+}
+
+/**
  * Inspect local Achlysia runtime prerequisites and optional live academic endpoints.
  */
 export async function runDoctor(rawOpts = {}) {
@@ -2729,24 +2751,7 @@ export async function runDoctor(rawOpts = {}) {
     findings.push(`Versi Node.js ${process.version} belum memenuhi syarat minimum >= 18.`);
   }
 
-  let pdftotext = { installed: false, detail: "not found" };
-  if (rawOpts._pdftotextOverride) {
-    pdftotext = rawOpts._pdftotextOverride;
-  } else {
-    try {
-      const out = execFileSync("pdftotext", ["-v"], {
-        encoding: "utf8",
-        timeout: resolveResourceLimits().pdftotextProbeTimeoutMs,
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim();
-      pdftotext = { installed: true, detail: out.split(/\r?\n/)[0] || "installed" };
-    } catch (err) {
-      const stderrFirst = String(err?.stderr || "").trim().split(/\r?\n/)[0];
-      if (/pdftotext version/i.test(stderrFirst)) {
-        pdftotext = { installed: true, detail: stderrFirst };
-      }
-    }
-  }
+  const pdftotext = rawOpts._pdftotextOverride || probePdftotext(rawOpts._spawnSyncFn);
 
   let mcpConfig = { ok: false, detail: "missing examples/mcp_config.example.json" };
   try {

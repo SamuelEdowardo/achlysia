@@ -34,6 +34,7 @@ import {
   parseCrossrefUpdateNotices,
   parseGarudaHtml,
   parsePubMedArticlesXml,
+  probePdftotext,
   readResponseBufferWithLimit,
   reconstructOpenAlexAbstract,
   runDoctor,
@@ -2188,4 +2189,64 @@ test("W011 poisoned third-party abstract/OA text preserves untrustedContent mark
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("probePdftotext and runDoctor detect Poppler stderr/exit-0, Xpdf stdout/exit-99, and missing binary cleanly", async () => {
+  const xpdfOut = probePdftotext(() => ({
+    status: 99,
+    signal: null,
+    error: undefined,
+    stdout: "pdftotext version 4.06 [www.xpdfreader.com]\r\nCopyright 1996-2025 Glyph & Cog, LLC\r\n",
+    stderr: "",
+  }));
+  assert.deepEqual(xpdfOut, {
+    installed: true,
+    detail: "pdftotext version 4.06 [www.xpdfreader.com]",
+  });
+
+  const popplerOut = probePdftotext(() => ({
+    status: 0,
+    signal: null,
+    error: undefined,
+    stdout: "",
+    stderr: "pdftotext version 24.02.0\nCopyright 2005-2024 The Poppler Developers\n",
+  }));
+  assert.deepEqual(popplerOut, {
+    installed: true,
+    detail: "pdftotext version 24.02.0",
+  });
+
+  const missingOut = probePdftotext(() => ({
+    status: null,
+    signal: null,
+    error: Object.assign(new Error("spawnSync pdftotext ENOENT"), { code: "ENOENT" }),
+    stdout: "",
+    stderr: "",
+  }));
+  assert.deepEqual(missingOut, { installed: false, detail: "not found" });
+
+  const bogusNonZero = probePdftotext(() => ({
+    status: 1,
+    signal: null,
+    error: undefined,
+    stdout: "",
+    stderr: "unknown option -v",
+  }));
+  assert.deepEqual(bogusNonZero, { installed: false, detail: "not found" });
+
+  const doctorXpdf = await runDoctor({
+    offline: true,
+    _spawnSyncFn: () => ({
+      status: 99,
+      signal: null,
+      error: undefined,
+      stdout: "pdftotext version 4.06 [www.xpdfreader.com]\r\n",
+      stderr: "",
+    }),
+  });
+  assert.equal(doctorXpdf.ok, true);
+  assert.equal(doctorXpdf.status, "healthy");
+  assert.equal(doctorXpdf.degraded, false);
+  assert.equal(doctorXpdf.pdftotextOk, true);
+  assert.equal(doctorXpdf.pdftotext.detail, "pdftotext version 4.06 [www.xpdfreader.com]");
 });
