@@ -1,0 +1,39 @@
+{
+  "mode": "remote_main_commit_fresh_clone_pre_tag",
+  "cloneCommand": "git clone --depth 1 --branch main https://github.com/SamuelEdowardo/achlysia \"C:\\Users\\samue\\.gemini\\antigravity\\brain\\e2176b11-2d92-4ae8-a926-1322b7bec140\\scratch\\achlysia-v110-clone\"",
+  "cloneHead": "e083f658bd223aa89af78b1ccaac673fc8c6b55a",
+  "tagOnCloneHead": null,
+  "tagV110CreatedYet": false,
+  "preTagIntentionalNote": "Tag v1.1.0 intentionally deferred until benchmark review completes; cloned main commit e083f658bd223aa89af78b1ccaac673fc8c6b55a directly.",
+  "npmTestCommand": "npm test",
+  "exitCode": 0,
+  "durationMs": 4006,
+  "tapDurationMs": 3009.9293,
+  "testsTotal": 64,
+  "testsPass": 64,
+  "testsFail": 0,
+  "testsSkipped": 0,
+  "stdoutTail": "✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (243.2758ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (13.7766ms)\n✔ PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants (6.8541ms)\n✔ CI workflow removes third-party Windows Poppler downloads (W012), and resource-limits.md matches DEFAULT_RESOURCE_LIMITS (33.4848ms)\nℹ tests 64\nℹ suites 0\nℹ pass 64\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 3009.9293",
+  "stderr": "",
+  "byteComparison": {
+    "trackedCount": 92,
+    "identicalCount": 90,
+    "eolOnlyDiffCount": 2,
+    "contentDiffCount": 0,
+    "differing": [
+      {
+        "file": "evals/trigger-and-integrity-evals.json",
+        "cloneSha256": "62a2579ca57ae33ae3dcd11a63e1b2e8c4146d055cd5fb5ccf911afc9204e170",
+        "workingSha256": "c406c74949ed1c6d564d12d890ee76502947a10cdd38f29dd629b210e531d2b3",
+        "lfNormalizedEqual": true
+      },
+      {
+        "file": "examples/enchant-paraphrasing-example.md",
+        "cloneSha256": "4f349a0417cf39e53ef352fdfefca4327ae26442e7a1271bffaf6692c536a796",
+        "workingSha256": "7b379d09d4f5639aa4b12f4366b27b4e94e3e406346dc7963f609bd50b5ed583",
+        "lfNormalizedEqual": true
+      }
+    ],
+    "missingInWorking": []
+  }
+}

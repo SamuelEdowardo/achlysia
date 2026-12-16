@@ -1,0 +1,249 @@
+{
+  "C01_npm_test": {
+    "command": "npm test",
+    "exitCode": 0,
+    "durationMs": 4419,
+    "testsTotal": 64,
+    "testsPass": 64,
+    "testsFail": 0,
+    "testsSkipped": 0,
+    "tapDurationMs": 3151.6687,
+    "withGitXpdfPath": {
+      "exitCode": 0,
+      "durationMs": 4124,
+      "testsTotal": 64,
+      "testsPass": 64,
+      "testsFail": 0,
+      "tapDurationMs": 3297.5687
+    },
+    "stdoutTail": "✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (10.2124ms)\n✔ PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants (5.2061ms)\n✔ CI workflow removes third-party Windows Poppler downloads (W012), and resource-limits.md matches DEFAULT_RESOURCE_LIMITS (37.7389ms)\nℹ tests 64\nℹ suites 0\nℹ pass 64\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 3151.6687\n"
+  },
+  "C02_fresh_clone": {
+    "mode": "remote_main_commit_fresh_clone_pre_tag",
+    "cloneCommand": "git clone --depth 1 --branch main https://github.com/SamuelEdowardo/achlysia \"C:\\Users\\samue\\.gemini\\antigravity\\brain\\e2176b11-2d92-4ae8-a926-1322b7bec140\\scratch\\achlysia-v110-clone\"",
+    "cloneHead": "e083f658bd223aa89af78b1ccaac673fc8c6b55a",
+    "tagOnCloneHead": null,
+    "tagV110CreatedYet": false,
+    "preTagIntentionalNote": "Tag v1.1.0 intentionally deferred until benchmark review completes; cloned main commit e083f658bd223aa89af78b1ccaac673fc8c6b55a directly.",
+    "npmTestCommand": "npm test",
+    "exitCode": 0,
+    "durationMs": 4006,
+    "tapDurationMs": 3009.9293,
+    "testsTotal": 64,
+    "testsPass": 64,
+    "testsFail": 0,
+    "testsSkipped": 0,
+    "stdoutTail": "✔ Claude plugin, marketplace, and MCPB manifest schemas match package.json version and pack cleanly (243.2758ms)\n✔ Single bilingual README replaces README.id.md with parallel EN/ID coverage and zero broken links (13.7766ms)\n✔ PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.mjs OA PDF constants (6.8541ms)\n✔ CI workflow removes third-party Windows Poppler downloads (W012), and resource-limits.md matches DEFAULT_RESOURCE_LIMITS (33.4848ms)\nℹ tests 64\nℹ suites 0\nℹ pass 64\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 3009.9293",
+    "stderr": "",
+    "byteComparison": {
+      "trackedCount": 92,
+      "identicalCount": 90,
+      "eolOnlyDiffCount": 2,
+      "contentDiffCount": 0,
+      "differing": [
+        {
+          "file": "evals/trigger-and-integrity-evals.json",
+          "cloneSha256": "62a2579ca57ae33ae3dcd11a63e1b2e8c4146d055cd5fb5ccf911afc9204e170",
+          "workingSha256": "c406c74949ed1c6d564d12d890ee76502947a10cdd38f29dd629b210e531d2b3",
+          "lfNormalizedEqual": true
+        },
+        {
+          "file": "examples/enchant-paraphrasing-example.md",
+          "cloneSha256": "4f349a0417cf39e53ef352fdfefca4327ae26442e7a1271bffaf6692c536a796",
+          "workingSha256": "7b379d09d4f5639aa4b12f4366b27b4e94e3e406346dc7963f609bd50b5ed583",
+          "lfNormalizedEqual": true
+        }
+      ],
+      "missingInWorking": []
+    }
+  },
+  "C03_adapters_check": {
+    "command": "npm run adapters:check",
+    "exitCode": 0,
+    "durationMs": 944,
+    "stdout": "\n> achlysia@1.1.0 adapters:check\n> node scripts/build_adapters.mjs --check\n\nAll adapters are in sync.\n"
+  },
+  "C04_sizes": {
+    "skillMdBytes": 4872,
+    "systemPromptBytes": 24295,
+    "systemPromptCapBytes": 25000,
+    "systemPromptHeadroomBytes": 705,
+    "systemPromptCompactBytes": 2196,
+    "moduleFiles": [
+      {
+        "file": "references/modules/argus.md",
+        "bytes": 1553
+      },
+      {
+        "file": "references/modules/enchant.md",
+        "bytes": 1332
+      },
+      {
+        "file": "references/modules/forge.md",
+        "bytes": 1974
+      },
+      {
+        "file": "references/modules/lens.md",
+        "bytes": 2113
+      },
+      {
+        "file": "references/modules/paraphrasing.md",
+        "bytes": 1566
+      },
+      {
+        "file": "references/modules/scholar.md",
+        "bytes": 1871
+      },
+      {
+        "file": "references/modules/scout.md",
+        "bytes": 1809
+      }
+    ],
+    "totalModulesBytes": 12218,
+    "maxCharsDefaultsObserved": {
+      "scholarly_search_mjs": 60000,
+      "pdf_extract_mjs": 60000
+    }
+  },
+  "C05_token_savings": {
+    "scholar_federated_learning": {
+      "fullExitCode": 0,
+      "briefExitCode": 0,
+      "fullBytes": 37098,
+      "briefBytes": 15726,
+      "savedPct": 57.6
+    },
+    "lens_jogtc_10page": {
+      "available": true,
+      "pdfBytes": 1007619,
+      "backend": "pdftotext",
+      "estimatedPages": 10,
+      "fullChars": 43433,
+      "methodsChars": 11854,
+      "methodsSavedPct": 72.7,
+      "abstractChars": 2132,
+      "abstractSavedPct": 95.1,
+      "briefChars": 2132,
+      "briefSavedPct": 95.1
+    },
+    "lens_jogtc_pure_js_default_env": {
+      "available": true,
+      "backend": "pure-js-zlib",
+      "extractionStatus": "extracted_ok",
+      "totalChars": 43447
+    }
+  },
+  "C06_release_hygiene": {
+    "licensePresent": true,
+    "licenseIsMit": true,
+    "readmeIdRemoved": true,
+    "readmeHasV110": true,
+    "changelogHasV110": true,
+    "versionParity": {
+      "packageJson": "1.1.0",
+      "skillMd": "1.1.0",
+      "pluginJson": "1.1.0",
+      "marketplaceJson": "1.1.0",
+      "manifestMcpb": "1.1.0",
+      "allMatch110": true
+    },
+    "tagV110Exists": false,
+    "intentionalPreTagBenchmark": true,
+    "remaining109HitsActiveCount": 8,
+    "remaining109HitsActive": [
+      "README.md:174: - **EN:** Quality is measured with a fixed-probe reproducible benchmark ([`benchmark/achlysia-benchmark-prompt.md`](./benchmark/achlysia-benchmark-prompt.md)), not marketing claims. Latest measured run is **`v1.0.9` (2026-12-14, tag `v1.0.9` at `52d74e2`, fresh-clone verified): `9.1/10` (`73.5/8 = 9.1875`, unified conservative floor rounding across 8 areas)** in [`benchmark/v1.0.9/REPORT.md`](./benchmark/v1.0.9/REPORT.md) (historical baselines: `v1.0.8` `9.0/10` in [`benchmark/v1.0.8/REPORT.md`](./benchmark/v1.0.8/REPORT.md), stopped before commit due to two findings fixed in `v1.0.9`; `v1.0.7` `9.2/10` in [`benchmark/v1.0.7/REPORT.md`](./benchmark/v1.0.7/REPORT.md); `v1.0.6` `9.2/10` in [`benchmark/v1.0.6/REPORT.md`](./benchmark/v1.0.6/REPORT.md); `v1.0.5` `9.2/10` with [`benchmark/v1.0.5/ADDENDUM.md`](./benchmark/v1.0.5/ADDENDUM.md) / `8.9/10` initial [`benchmark/v1.0.5/REPORT.md`](./benchmark/v1.0.5/REPORT.md); `v1.0.4` `7.6/10`).",
+      "README.md:175: - **ID:** Kualitas Achlysia dibuktikan dengan benchmark reproducible berdaftar probe tetap ([`benchmark/achlysia-benchmark-prompt.md`](./benchmark/achlysia-benchmark-prompt.md)), bukan klaim kosong. Hasil terukur terbaru adalah **`v1.0.9` (2026-12-14, tag `v1.0.9` di `52d74e2`, terverifikasi fresh-clone): `9,1/10` (`73,5/8 = 9,1875`, pembulatan konservatif ke bawah di 8 area)** di [`benchmark/v1.0.9/REPORT.md`](./benchmark/v1.0.9/REPORT.md) (baseline historis: `v1.0.8` `9,0/10` di [`benchmark/v1.0.8/REPORT.md`](./benchmark/v1.0.8/REPORT.md), berhenti sebelum commit karena dua temuan yang diperbaiki di `v1.0.9`; `v1.0.7` `9,2/10` di [`benchmark/v1.0.7/REPORT.md`](./benchmark/v1.0.7/REPORT.md); `v1.0.6` `9,2/10` di [`benchmark/v1.0.6/REPORT.md`](./benchmark/v1.0.6/REPORT.md); `v1.0.5` `9,2/10` dengan [`benchmark/v1.0.5/ADDENDUM.md`](./benchmark/v1.0.5/ADDENDUM.md) / `8,9/10` run awal [`benchmark/v1.0.5/REPORT.md`](./benchmark/v1.0.5/REPORT.md); `v1.0.4` `7,6/10`).",
+      "README.md:177: - **Verified `v1.0.9` evidence highlights / Ringkasan bukti terukur `v1.0.9`:**",
+      "README.md:178: - `Test & Reproducibility`: `npm test` `56/56` pass on the working copy (`4100ms` / TAP `3118.1ms`), pre-tag clean copy (`3737ms`), and remote tag `v1.0.9` fresh clone (`52d74e2`, `3992ms` / TAP `3017.6ms`, `87` byte-identical + `2` LF/CRLF-only EOL diffs, `0` content diffs); `npm run adapters:check` (`998ms`), `npm run pack:mcpb:validate` (`34` runtime files), `npm start` (`993ms` `server/discover` + EOF exit `0`), and `npm pack --dry-run` (`34` runtime files, git mode `100755`) all pass.",
+      "README.md:183: - `Lens` & `Dual-Era MCP`: `B01-B11` pass via Poppler `pdftotext 26.09.0` plus `pure-js-zlib` fallback verification (`931` chars on fixture, `43,447` chars on live JoGTC; real complex two-column/scanned/encrypted PDFs untested); MCP passes legacy `M01-M13` (`serverInfo.version: \"1.0.9\"`), modern `2026-07-28` (`server/discover`, stateless `_meta`, `-32022`/`-32602`), all `4` legacy `initialize` versions + `2025-11-25` counter-offer, unified `TOOL_REGISTRY` (`8/8`, `0` handler leaks), and clean EOF exit (`199ms`/`5322ms`), with batching and modern `ping` caveats retained for dual-era compatibility.",
+      "README.md:185: - Artifacts: [`benchmark/v1.0.9/REPORT.md`](./benchmark/v1.0.9/REPORT.md), [`benchmark/v1.0.9/raw/`](./benchmark/v1.0.9/raw/), and [`benchmark/v1.0.9/run-benchmark.sh`](./benchmark/v1.0.9/run-benchmark.sh) (plus historical [`benchmark/v1.0.8/REPORT.md`](./benchmark/v1.0.8/REPORT.md), [`benchmark/v1.0.7/REPORT.md`](./benchmark/v1.0.7/REPORT.md), and [`benchmark/v1.0.6/REPORT.md`](./benchmark/v1.0.6/REPORT.md)).",
+      "README.md:285: ├── benchmark/                        # Fixed benchmark prompt, v1.0.5 through v1.0.9 reports, raw JSON & scripts",
+      "tests/scholarly_search.test.mjs:1665: test(\"v1.0.9 doctor degrades cleanly (exit 0) when pdftotext is missing on PATH, fails hard (exit 2) when required files vanish, and documents exit codes\", async () => {"
+    ],
+    "remaining109HitsHistoricalCount": 1,
+    "packMcpbValidateExit": 0,
+    "packMcpbValidateStdout": "> achlysia@1.1.0 pack:mcpb:validate\n> node scripts/pack_mcpb.mjs --validate\n\nMCPB manifest valid (v1.1.0, 36 runtime files staged).",
+    "ciWorkflowChecks": {
+      "removedThirdPartyPopplerDownloads": true,
+      "zeroExternalDownloadUrls": true,
+      "ubuntuInstallsPopplerUtils": true,
+      "strategyFailFastFalse": true
+    },
+    "entrypointAndPackaging": {
+      "packageJsonFieldsPresent": {
+        "homepage": "https://github.com/SamuelEdowardo/achlysia",
+        "main": "./scripts/mcp_server.mjs",
+        "engines": {
+          "node": ">=18"
+        },
+        "start": "node scripts/mcp_server.mjs",
+        "filesCount": 9
+      },
+      "npmStartDiscover": {
+        "exitCode": 0,
+        "durationMs": 919,
+        "usedSigterm": false,
+        "supportedVersions": [
+          "2026-07-28"
+        ]
+      },
+      "npmPackDryRun": {
+        "exitCode": 0,
+        "filename": "achlysia-1.1.0.tgz",
+        "sizeBytes": 119032,
+        "unpackedSizeBytes": 418579,
+        "entryCount": 36,
+        "excludesBenchmarkTestsEvals": true,
+        "files": [
+          "LICENSE",
+          "PRIVACY.md",
+          "README.md",
+          "SKILL.md",
+          "adapters/.cursor/rules/achlysia.mdc",
+          "adapters/AGENTS.md",
+          "adapters/CLAUDE.md",
+          "adapters/SYSTEM_PROMPT.md",
+          "adapters/SYSTEM_PROMPT_COMPACT.md",
+          "examples/argus-critique-example.md",
+          "examples/enchant-paraphrasing-example.md",
+          "examples/forge-feasibility-example.md",
+          "examples/mcp_config.example.json",
+          "examples/scholar-lens-workflow-example.md",
+          "manifest.json",
+          "package.json",
+          "references/budget-and-scoring.md",
+          "references/modules/argus.md",
+          "references/modules/enchant.md",
+          "references/modules/forge.md",
+          "references/modules/lens.md",
+          "references/modules/paraphrasing.md",
+          "references/modules/scholar.md",
+          "references/modules/scout.md",
+          "references/reasoning-frameworks.md",
+          "references/resource-limits.md",
+          "references/source-verification.md",
+          "references/writing-standards.md",
+          "scripts/build_adapters.mjs",
+          "scripts/mcp_server.mjs",
+          "scripts/pack_mcpb.mjs",
+          "scripts/pdf_extract.mjs",
+          "scripts/pdf_inspect.mjs",
+          "scripts/resource_limits.mjs",
+          "scripts/scholarly_search.mjs",
+          "scripts/skill_router.mjs"
+        ]
+      },
+      "mcpServerGitMode": "100755"
+    },
+    "privacyAudit": {
+      "privacyMdPresent": true,
+      "frontmatterChunkBytesInCode": 4096,
+      "frontmatterMaxBytesInCode": 65536,
+      "maxOaPdfBytesInCode": 15728640,
+      "privacyMatchesEn4096ChunksAnd65536Max": true,
+      "privacyMatchesId4096ChunksAnd65536Max": true,
+      "privacyMatches15MiB": true,
+      "privacyMatchesCodeExactly": true
+    }
+  }
+}

@@ -1,0 +1,385 @@
+{
+  "environment": {
+    "systemPath": {
+      "found": false,
+      "error": "ENOENT",
+      "note": "Default Windows PowerShell PATH contains neither Poppler nor Git mingw64\\bin."
+    },
+    "gitForWindowsXpdfPath": {
+      "pathDir": "C:\\Program Files\\Git\\mingw64\\bin",
+      "found": true,
+      "status": 99,
+      "stream": "stdout",
+      "banner": "pdftotext version 4.06 [www.xpdfreader.com]",
+      "kind": "Xpdf pdftotext"
+    },
+    "scratchPopplerPath": {
+      "pathDir": "C:\\Users\\samue\\.gemini\\antigravity\\brain\\e2176b11-2d92-4ae8-a926-1322b7bec140\\scratch\\poppler\\poppler-26.09.0\\Library\\bin",
+      "found": true,
+      "status": 0,
+      "stream": "stderr",
+      "banner": "pdftotext version 26.09.0",
+      "kind": "Poppler pdftotext",
+      "archiveSha256": "7A6F256A0DDF7536182246A5733331BF4677CBCC34F4663774947AD34556C8D0"
+    }
+  },
+  "cases": [
+    {
+      "id": "DOC01_npm_offline_system_path",
+      "envLabel": "system PATH (no pdftotext)",
+      "command": "npm run doctor -- --offline",
+      "exitCode": 0,
+      "durationMs": 1260,
+      "parsed": {
+        "ok": true,
+        "status": "degraded",
+        "localOk": true,
+        "pdftotextOk": false,
+        "networkOk": null,
+        "degraded": true,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": false,
+          "detail": "not found"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.1.0",
+          "skillMd": "1.1.0",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": false
+        },
+        "warnings": [
+          "Optional dependency Poppler pdftotext is not installed; Lens falls back to pure-js-zlib extraction (degraded mode). Install Poppler (pdftotext) for best multi-column/CID layout extraction."
+        ],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "\n> achlysia@1.1.0 doctor\n> node scripts/scholarly_search.mjs doctor --offline\n\n{\n  \"ok\": true,\n  \"status\": \"degraded\",\n  \"localOk\": true,\n  \"pdftotextOk\": false,\n  \"networkOk\": null,\n  \"degraded\": true,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": false,\n    \"detail\": \"not found\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.1.0\",\n    \"skillMd\": \"1.1.0\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": false\n  },\n  \"warnings\": [\n    \"Optional dependency Poppler pdftotext is not installed; Lens falls back to pure-js-zlib extraction (degraded mode). Install Poppler (pdftotext) for best multi-column/CID layout extraction.\"\n  ],\n  \"networkProbes\": []\n}\n"
+    },
+    {
+      "id": "DOC02_node_offline_system_path",
+      "envLabel": "system PATH (no pdftotext)",
+      "command": "node scripts/scholarly_search.mjs doctor --offline",
+      "exitCode": 0,
+      "durationMs": 138,
+      "parsed": {
+        "ok": true,
+        "status": "degraded",
+        "localOk": true,
+        "pdftotextOk": false,
+        "networkOk": null,
+        "degraded": true,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": false,
+          "detail": "not found"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.1.0",
+          "skillMd": "1.1.0",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": false
+        },
+        "warnings": [
+          "Optional dependency Poppler pdftotext is not installed; Lens falls back to pure-js-zlib extraction (degraded mode). Install Poppler (pdftotext) for best multi-column/CID layout extraction."
+        ],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "{\n  \"ok\": true,\n  \"status\": \"degraded\",\n  \"localOk\": true,\n  \"pdftotextOk\": false,\n  \"networkOk\": null,\n  \"degraded\": true,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": false,\n    \"detail\": \"not found\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.1.0\",\n    \"skillMd\": \"1.1.0\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": false\n  },\n  \"warnings\": [\n    \"Optional dependency Poppler pdftotext is not installed; Lens falls back to pure-js-zlib extraction (degraded mode). Install Poppler (pdftotext) for best multi-column/CID layout extraction.\"\n  ],\n  \"networkProbes\": []\n}\n"
+    },
+    {
+      "id": "DOC03_npm_offline_poppler_path",
+      "envLabel": "scratch Poppler 26.09.0 PATH",
+      "command": "npm run doctor -- --offline",
+      "exitCode": 0,
+      "durationMs": 936,
+      "parsed": {
+        "ok": true,
+        "status": "healthy",
+        "localOk": true,
+        "pdftotextOk": true,
+        "networkOk": null,
+        "degraded": false,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": true,
+          "detail": "pdftotext version 26.09.0"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.1.0",
+          "skillMd": "1.1.0",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": true
+        },
+        "warnings": [],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "\n> achlysia@1.1.0 doctor\n> node scripts/scholarly_search.mjs doctor --offline\n\n{\n  \"ok\": true,\n  \"status\": \"healthy\",\n  \"localOk\": true,\n  \"pdftotextOk\": true,\n  \"networkOk\": null,\n  \"degraded\": false,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": true,\n    \"detail\": \"pdftotext version 26.09.0\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.1.0\",\n    \"skillMd\": \"1.1.0\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": true\n  },\n  \"warnings\": [],\n  \"networkProbes\": []\n}\n"
+    },
+    {
+      "id": "DOC04_node_offline_poppler_path",
+      "envLabel": "scratch Poppler 26.09.0 PATH",
+      "command": "node scripts/scholarly_search.mjs doctor --offline",
+      "exitCode": 0,
+      "durationMs": 153,
+      "parsed": {
+        "ok": true,
+        "status": "healthy",
+        "localOk": true,
+        "pdftotextOk": true,
+        "networkOk": null,
+        "degraded": false,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": true,
+          "detail": "pdftotext version 26.09.0"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.1.0",
+          "skillMd": "1.1.0",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": true
+        },
+        "warnings": [],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "{\n  \"ok\": true,\n  \"status\": \"healthy\",\n  \"localOk\": true,\n  \"pdftotextOk\": true,\n  \"networkOk\": null,\n  \"degraded\": false,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": true,\n    \"detail\": \"pdftotext version 26.09.0\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.1.0\",\n    \"skillMd\": \"1.1.0\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": true\n  },\n  \"warnings\": [],\n  \"networkProbes\": []\n}\n"
+    },
+    {
+      "id": "DOC05_node_offline_git_xpdf_path",
+      "envLabel": "Git for Windows Xpdf 4.06 PATH",
+      "command": "node scripts/scholarly_search.mjs doctor --offline",
+      "exitCode": 0,
+      "durationMs": 145,
+      "parsed": {
+        "ok": true,
+        "status": "healthy",
+        "localOk": true,
+        "pdftotextOk": true,
+        "networkOk": null,
+        "degraded": false,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": true,
+          "detail": "pdftotext version 4.06 [www.xpdfreader.com]"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.1.0",
+          "skillMd": "1.1.0",
+          "match": true
+        },
+        "missingFiles": [],
+        "findings": [],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": true,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": true,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": true
+        },
+        "warnings": [],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "{\n  \"ok\": true,\n  \"status\": \"healthy\",\n  \"localOk\": true,\n  \"pdftotextOk\": true,\n  \"networkOk\": null,\n  \"degraded\": false,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": true,\n    \"detail\": \"pdftotext version 4.06 [www.xpdfreader.com]\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.1.0\",\n    \"skillMd\": \"1.1.0\",\n    \"match\": true\n  },\n  \"missingFiles\": [],\n  \"findings\": [],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": true,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": true,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": true\n  },\n  \"warnings\": [],\n  \"networkProbes\": []\n}\n"
+    },
+    {
+      "id": "DOC06_hard_failure_missing_skill_md",
+      "envLabel": "isolated temp copy missing SKILL.md",
+      "command": "node C:\\Users\\samue\\AppData\\Local\\Temp\\achlysia-v110-docfail-1797441022979\\scripts\\scholarly_search.mjs doctor --offline",
+      "exitCode": 2,
+      "durationMs": 282,
+      "parsed": {
+        "ok": false,
+        "status": "failed",
+        "localOk": false,
+        "pdftotextOk": false,
+        "networkOk": null,
+        "degraded": false,
+        "probesPassed": null,
+        "offline": true,
+        "node": {
+          "ok": true,
+          "version": "v24.18.0"
+        },
+        "pdftotext": {
+          "installed": false,
+          "detail": "not found"
+        },
+        "mcpConfig": {
+          "ok": true,
+          "detail": "examples/mcp_config.example.json valid"
+        },
+        "version": {
+          "packageJson": "1.1.0",
+          "skillMd": null,
+          "match": false
+        },
+        "missingFiles": [],
+        "findings": [
+          "File wajib tidak ditemukan: SKILL.md."
+        ],
+        "env": {
+          "ACHLYSIA_MAILTO": "unset",
+          "OPENALEX_API_KEY": "unset",
+          "S2_API_KEY": "unset",
+          "SERPAPI_API_KEY": "unset"
+        },
+        "checks": {
+          "skillMd": false,
+          "packageJson": true,
+          "modules": true,
+          "scripts": true,
+          "adapters": true,
+          "versionMatch": false,
+          "node": true,
+          "mcpConfig": true,
+          "pdftotext": false
+        },
+        "warnings": [
+          "File wajib tidak ditemukan: SKILL.md.",
+          "Optional dependency Poppler pdftotext is not installed; Lens falls back to pure-js-zlib extraction (degraded mode). Install Poppler (pdftotext) for best multi-column/CID layout extraction."
+        ],
+        "networkProbes": []
+      },
+      "stderr": "",
+      "stdout": "{\n  \"ok\": false,\n  \"status\": \"failed\",\n  \"localOk\": false,\n  \"pdftotextOk\": false,\n  \"networkOk\": null,\n  \"degraded\": false,\n  \"probesPassed\": null,\n  \"offline\": true,\n  \"node\": {\n    \"ok\": true,\n    \"version\": \"v24.18.0\"\n  },\n  \"pdftotext\": {\n    \"installed\": false,\n    \"detail\": \"not found\"\n  },\n  \"mcpConfig\": {\n    \"ok\": true,\n    \"detail\": \"examples/mcp_config.example.json valid\"\n  },\n  \"version\": {\n    \"packageJson\": \"1.1.0\",\n    \"skillMd\": null,\n    \"match\": false\n  },\n  \"missingFiles\": [],\n  \"findings\": [\n    \"File wajib tidak ditemukan: SKILL.md.\"\n  ],\n  \"env\": {\n    \"ACHLYSIA_MAILTO\": \"unset\",\n    \"OPENALEX_API_KEY\": \"unset\",\n    \"S2_API_KEY\": \"unset\",\n    \"SERPAPI_API_KEY\": \"unset\"\n  },\n  \"checks\": {\n    \"skillMd\": false,\n    \"packageJson\": true,\n    \"modules\": true,\n    \"scripts\": true,\n    \"adapters\": true,\n    \"versionMatch\": false,\n    \"node\": true,\n    \"mcpConfig\": true,\n    \"pdftotext\": false\n  },\n  \"warnings\": [\n    \"File wajib tidak ditemukan: SKILL.md.\",\n    \"Optional dependency Poppler pdftotext is not installed; Lens falls back to pure-js-zlib extraction (degraded mode). Install Poppler (pdftotext) for best multi-column/CID layout extraction.\"\n  ],\n  \"networkProbes\": []\n}\n"
+    }
+  ],
+  "contractChecks": {
+    "degradedWithoutPdftotextExits0": true,
+    "healthyWithPopplerExits0AndPrintsVersion": true,
+    "healthyWithGitXpdfExits0AndPrintsVersion": true,
+    "hardFailureExits2": true
+  }
+}
