@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { TOOLS } from "../scripts/mcp_server.mjs";
 import { packMcpb, validateMcpbManifest } from "../scripts/pack_mcpb.mjs";
+import { DEFAULT_RESOURCE_LIMITS } from "../scripts/resource_limits.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -240,4 +241,34 @@ test("PRIVACY.md limits match skill_router.mjs frontmatter and scholarly_search.
 
   assert.match(scholarCode, /MAX_OA_PDF_BYTES\s*=\s*15\s*\*\s*1024\s*\*\s*1024/);
   assert.match(privacy, /15 MiB/);
+});
+
+test("CI workflow removes third-party Windows Poppler downloads (W012), and resource-limits.md matches DEFAULT_RESOURCE_LIMITS", () => {
+  const ciYml = fs.readFileSync(path.join(ROOT, ".github", "workflows", "ci.yml"), "utf8");
+  assert.doesNotMatch(ciYml, /oschwartz10612|poppler-windows|Release-26\.09\.0-0\.zip|Invoke-WebRequest/i);
+  assert.doesNotMatch(ciYml, /https?:\/\//i, "ci.yml must contain zero external download URLs");
+  assert.match(ciYml, /poppler-utils/);
+  assert.match(ciYml, /pure-js-zlib/);
+
+  const limitsMd = fs.readFileSync(path.join(ROOT, "references", "resource-limits.md"), "utf8");
+  const expectedNums = [
+    DEFAULT_RESOURCE_LIMITS.maxLocalPdfBytes.toLocaleString("en-US"),
+    DEFAULT_RESOURCE_LIMITS.maxPdfStreamInflatedBytes.toLocaleString("en-US"),
+    DEFAULT_RESOURCE_LIMITS.maxPdfTotalInflatedBytes.toLocaleString("en-US"),
+    DEFAULT_RESOURCE_LIMITS.maxPdfStreams.toLocaleString("en-US"),
+    String(DEFAULT_RESOURCE_LIMITS.maxPdfCompressionRatio),
+    DEFAULT_RESOURCE_LIMITS.pdftotextTimeoutMs.toLocaleString("en-US"),
+    DEFAULT_RESOURCE_LIMITS.maxApiJsonBytes.toLocaleString("en-US"),
+    DEFAULT_RESOURCE_LIMITS.maxApiTextBytes.toLocaleString("en-US"),
+    DEFAULT_RESOURCE_LIMITS.maxOaPdfBytes.toLocaleString("en-US"),
+    DEFAULT_RESOURCE_LIMITS.maxMcpMessageBytes.toLocaleString("en-US"),
+  ];
+  for (const numStr of expectedNums) {
+    assert.ok(limitsMd.includes(numStr), `references/resource-limits.md missing documented default constant value ${numStr}`);
+  }
+
+  const skillText = fs.readFileSync(path.join(ROOT, "SKILL.md"), "utf8");
+  assert.match(skillText, /UNTRUSTED DATA/);
+  assert.match(skillText, /Any idea\/plan/);
+  assert.match(skillText, /Critique any argument, idea, plan, proposal, or decision/);
 });

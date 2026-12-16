@@ -6,7 +6,10 @@ on:
   pull_request:
     branches: [main]
 
-# Covers cross-OS adapter sync, unit/spec/MCP/PDF/router tests, and offline doctor checks.
+# Covers cross-OS adapter sync, unit/spec/MCP/PDF/router/fuzz tests, and offline doctor checks.
+# Ubuntu installs official apt poppler-utils to exercise Poppler pdftotext extraction.
+# Windows runs without third-party Poppler ZIP downloads, explicitly exercising Lens pure-js-zlib
+# fallback and doctor --offline degraded mode (exit 0); Windows Poppler is an optional user install.
 # Excludes standalone linting, code coverage thresholds, and live third-party network probes.
 jobs:
   test:
@@ -29,26 +32,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
 
-      - name: Install Poppler pdftotext (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $url = "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip"
-          $expectedSha256 = "7A6F256A0DDF7536182246A5733331BF4677CBCC34F4663774947AD34556C8D0"
-          $zipPath = "$env:TEMP\poppler-v26.09.0-0.zip"
-          Invoke-WebRequest -Uri $url -OutFile $zipPath
-          $actualSha256 = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToUpperInvariant()
-          if ($actualSha256 -ne $expectedSha256) {
-            throw "Poppler archive SHA256 mismatch: expected $expectedSha256, got $actualSha256"
-          }
-          Expand-Archive $zipPath -DestinationPath "C:\poppler" -Force
-          $binDir = Get-ChildItem -Path "C:\poppler" -Recurse -Filter "pdftotext.exe" | Select-Object -First 1 -ExpandProperty DirectoryName
-          Add-Content -Path $env:GITHUB_PATH -Value $binDir
-
       - name: Verify generated adapters match SKILL.md and references
         run: npm run adapters:check
 
-      - name: Run unit, spec, MCP, and adapter tests
+      - name: Run unit, spec, MCP, PDF, router, and fuzz tests
         run: npm test
 
       - name: Run offline environment doctor check

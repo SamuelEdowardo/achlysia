@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scout v1.0.9 — Zero-Dependency Dynamic Skill & Module Router.
+ * Achlysia Scout v1.1.0 — Zero-Dependency Dynamic Skill & Module Router.
  * Matches any EN/ID prompt against Achlysia's 7 built-in modules and installed host
  * SKILL.md frontmatter metadata (name + description only) to minimize context tokens.
  */
@@ -18,13 +18,16 @@ export const BUILTIN_MODULES = [
   {
     id: "forge",
     name: "Achlysia Forge",
-    role: "Tech brainstorming, budget & feasibility",
+    role: "Idea brainstorming, planning, budget & feasibility (any domain)",
     file: "references/modules/forge.md",
     keywords: [
       "ide", "idea", "brainstorm", "architecture", "arsitektur", "stack", "tech stack",
       "budget", "modal", "biaya", "cost", "pricing", "mvp", "saas", "feasibility",
       "kelayakan", "go no-go", "pivot", "build", "rancang", "sistem", "startup",
       "merumuskan topik", "topik skripsi", "topik penelitian", "topik tesis", "ide penelitian",
+      "ide usaha", "ide bisnis", "usaha sampingan", "rencana usaha", "rencana acara",
+      "rencana bisnis", "perencanaan", "strategi usaha", "masuk akal", "layak dijalankan",
+      "worth it", "untung rugi", "pro kontra", "pros and cons", "pilih mana", "mending mana",
     ],
   },
   {
@@ -65,7 +68,7 @@ export const BUILTIN_MODULES = [
   {
     id: "argus",
     name: "Achlysia Argus",
-    role: "Critical thinking, red-teaming, bias & risk analysis",
+    role: "Critical thinking, red-teaming, bias & risk analysis (any domain)",
     file: "references/modules/argus.md",
     keywords: [
       "critique", "kritisi", "kritik", "kritik metodologi", "critique this argument",
@@ -73,6 +76,8 @@ export const BUILTIN_MODULES = [
       "red team", "red-team", "flaw", "bias", "fallacy", "sesat pikir", "pre-mortem", "premortem",
       "risk", "risiko", "evaluate", "evaluasi", "rate", "audit", "tradeoff", "worth", "layak",
       "keputusan", "decision", "assumptions", "asumsi", "steelman", "validitas",
+      "kelemahan rencana", "kritisi rencana", "risiko rencana", "apa risikonya",
+      "kelemahan ide", "kritisi ide", "cari kelemahan", "find the flaws",
     ],
   },
   {
@@ -126,15 +131,20 @@ const HIGH_SPECIFICITY_KEYWORDS = new Set([
 const ROUTINE_ACTION_RE =
   /\b(?:debug|review\s+pr|review\s+code|pull\s+request|code\s+review|pr|api\s+timeout|500\s+error|error\s+500|500|race\s+condition|middleware|typeerror|syntaxerror|referenceerror|syntax\s+error|cannot\s+read\s+properties|undefined\s+is\s+not|stack\s+trace|npm\s+run\s+build|eslint|prettier|refactor|database\s+migration|bikin\s+unit\s+test|unit\s+test|jest|vitest|pytest|explain\s+git|fix\s+css|css\s+bug|bug\s+css|perbaiki\s+css|edit\s+css|ubah\s+css|fix\s+bug|perbaiki\s+error|perbaiki\s+bug|perbaiki\s+tampilan|edit\s+warna|ubah\s+warna|style\.css|css\s+padding|button\s+color|navbar|warna\s+tombol|padding\s+mobile|font\s+size|tailwind|dockerfile|baris\s+\d+|line\s+\d+)\b/gi;
 
-// Routine infra/styling topics that are non-Achlysia alone, but allowed when studied as a paper topic
+// Routine infra/styling/runtime-bug topics that are non-Achlysia alone, but allowed when studied as a paper topic or explicit Achlysia limits query
 const ROUTINE_TOPIC_RE =
-  /\b(?:backend|deploy|docker|git\s+rebase|git|styling|layout|endpoint|css)\b/gi;
+  /\b(?:backend|deploy|docker|git\s+rebase|git|styling|layout|endpoint|css|hang|crash|oom|out\s+of\s+memory|memory\s+leak|kebocoran\s+(?:memori|ram)|ram|stack\s+overflow|segfault|fuzzing)\b/gi;
 
 const PAPER_TOPIC_EXEMPT_RE =
   /\b(?:paper|jurnal|artikel|studi|penelitian|skripsi|tesis)\b[^\n.?!]{0,40}\b(?:tentang|mengenai|about|on)\b/i;
 
+const ACHLYSIA_RESILIENCE_DOC_PATH = "references/resource-limits.md";
+
+const ACHLYSIA_RESILIENCE_QUERY_RE =
+  /\bachlysia\b[^\n]{0,120}\b(?:batas(?:\s+(?:ukuran|file|memori|ram|inflate|pdf|sumber\s+daya))?|resource\s+limits?|limit|ketahanan|resilience|hang|crash|oom|ram|inflate|timeout|fuzzing)\b|\b(?:batas(?:\s+(?:ukuran|file|memori|ram|inflate|pdf|sumber\s+daya))?|resource\s+limits?|ketahanan|hang|crash|oom|ram|inflate|timeout|fuzzing)\b[^\n]{0,120}\bachlysia\b/i;
+
 export function printHelp() {
-  console.log(`Achlysia Scout Skill Router v1.0.9 (Zero-Dependency)
+  console.log(`Achlysia Scout Skill Router v1.1.0 (Zero-Dependency)
 
 Usage:
   node scripts/skill_router.mjs match --prompt "<text>" [options]
@@ -677,6 +687,12 @@ function applyWorkflowSynergy(moduleMap, lowerPrompt) {
       return true;
     }
   }
+  if (ACHLYSIA_RESILIENCE_QUERY_RE.test(lowerPrompt)) {
+    boost("scout", 4, "doc:resource-limits");
+    if (/\b(pdf|inflate|pdftotext|extract|stream|ukuran\s+file|batas\s+file|ram|memori)\b/i.test(lowerPrompt)) {
+      boost("lens", 3, "doc:resource-limits");
+    }
+  }
   return false;
 }
 
@@ -750,8 +766,9 @@ export function matchPromptToSkills(rawOpts) {
   const topSlice = sortedCandidates.slice(0, limit);
 
   const paperFramed = PAPER_TOPIC_EXEMPT_RE.test(lowerPrompt);
-  const actionHits = (lowerPrompt.match(ROUTINE_ACTION_RE) || []).length;
-  const topicHits = paperFramed ? 0 : (lowerPrompt.match(ROUTINE_TOPIC_RE) || []).length;
+  const isResilienceDocQuery = ACHLYSIA_RESILIENCE_QUERY_RE.test(lowerPrompt);
+  const actionHits = isResilienceDocQuery ? 0 : (lowerPrompt.match(ROUTINE_ACTION_RE) || []).length;
+  const topicHits = paperFramed || isResilienceDocQuery ? 0 : (lowerPrompt.match(ROUTINE_TOPIC_RE) || []).length;
   const routineCueCount = actionHits + topicHits;
   const achlysiaCueCount = new Set(
     moduleMatches.filter((m) => m.id !== "scout").flatMap((m) => m.matchedKeywords || [])
@@ -804,6 +821,12 @@ export function matchPromptToSkills(rawOpts) {
       ? `npx skills find "${registryKeywords || "agent skill"}"`
       : null;
 
+  const docAbsPath = path.join(rootDir, ACHLYSIA_RESILIENCE_DOC_PATH);
+  const attachedDocumentation =
+    isResilienceDocQuery && shouldActivateAchlysia && fs.existsSync(docAbsPath)
+      ? { path: ACHLYSIA_RESILIENCE_DOC_PATH, content: fs.readFileSync(docAbsPath, "utf8") }
+      : null;
+
   return {
     prompt,
     inScope: (!isRoutineCoding && shouldActivateAchlysia) || hostMatches.length > 0,
@@ -815,6 +838,8 @@ export function matchPromptToSkills(rawOpts) {
     blockedHostSkills,
     matches: ranked,
     registrySearchHint,
+    ...(isResilienceDocQuery && shouldActivateAchlysia ? { documentationRef: ACHLYSIA_RESILIENCE_DOC_PATH } : {}),
+    ...(attachedDocumentation ? { attachedDocumentation } : {}),
     ...(attachedPlaybook ? { attachedPlaybook } : {}),
   };
 }
@@ -878,6 +903,9 @@ export function formatRouterMarkdown(payload) {
   }
   if (payload.registrySearchHint) {
     lines.push("", `- **External Discovery Hint:** \`${payload.registrySearchHint}\``);
+  }
+  if (payload.attachedDocumentation) {
+    lines.push("", `**Documented Resource Limits (${payload.attachedDocumentation.path}):**`, "", payload.attachedDocumentation.content);
   }
   if (payload.attachedPlaybook) {
     lines.push("", `---`, "", payload.attachedPlaybook.content);

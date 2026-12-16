@@ -1,6 +1,6 @@
 {
   "name": "achlysia",
-  "version": "1.0.9",
+  "version": "1.1.0",
   "description": "Token-optimized multi-surface AI intelligence & research system (7 modules incl. Scout skill discovery, MCP stdio server, & self-contained adapters).",
   "homepage": "https://github.com/SamuelEdowardo/achlysia",
   "type": "module",

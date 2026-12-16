@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia MCP Server v1.0.9 — Zero-Dependency Dual-Era Stdio JSON-RPC 2.0 Server.
+ * Achlysia MCP Server v1.1.0 — Zero-Dependency Dual-Era Stdio JSON-RPC 2.0 Server.
  * Supports modern MCP (2026-07-28: `server/discover` + stateless per-request `_meta`) and
  * legacy MCP (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` `initialize` handshake)
  * over Content-Length (any header order) and NDJSON stdio framing, 8 tools, 16 resources, and 8 prompts.
@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractPdfText } from "./pdf_extract.mjs";
 import { inspectPdf } from "./pdf_inspect.mjs";
+import { UNTRUSTED_CONTENT_TEXT_BANNER, resolveResourceLimits } from "./resource_limits.mjs";
 import { formatRouterMarkdown, matchPromptToSkills } from "./skill_router.mjs";
 import {
   fetchOaText,
@@ -307,8 +308,11 @@ export const TOOL_REGISTRY = [
         pureJs: Boolean(args.pureJs),
       });
       if ((args.format || "json") === "text") {
-        return res.extractionStatus === "extracted_ok"
-          ? res.text
+        if (res.extractionStatus === "extracted_ok") {
+          return `${UNTRUSTED_CONTENT_TEXT_BANNER}\n\n${res.text}`;
+        }
+        return res.errorCode
+          ? `[${res.errorCode}] ${res.resourceWarning || `Extraction status: ${res.extractionStatus}`}`
           : `Extraction status: ${res.extractionStatus} (${res.recommendedAction})`;
       }
       return JSON.stringify(res, null, 2);
@@ -726,10 +730,15 @@ export async function handleJsonRpcMessage(msg, session = null) {
             )
           );
         } catch (toolErr) {
+          const rawMsg = toolErr?.message || String(toolErr);
+          const formattedErr =
+            toolErr?.code && !rawMsg.startsWith(`[${toolErr.code}]`)
+              ? `[${toolErr.code}] ${rawMsg}`
+              : rawMsg;
           return makeResponse(
             id,
             formatEraResult(
-              { content: [{ type: "text", text: toolErr?.message || String(toolErr) }], isError: true },
+              { content: [{ type: "text", text: formattedErr }], isError: true },
               { modern: isModernRequest }
             )
           );
@@ -808,9 +817,12 @@ export async function handleJsonRpcPayload(parsed, session = null) {
 /**
  * Parse both Content-Length framed messages and NDJSON lines incrementally from a stdio Buffer.
  */
-export function drainStdioMessages(inputBuffer) {
+export function drainStdioMessages(inputBuffer, opts = {}) {
+  const maxMessageBytes =
+    opts.maxMessageBytes ?? resolveResourceLimits().maxMcpMessageBytes;
   let buf = Buffer.isBuffer(inputBuffer) ? inputBuffer : Buffer.from(inputBuffer || "", "utf8");
   const messages = [];
+  const rejected = [];
 
   while (buf.length > 0) {
     let leadIdx = 0;
@@ -837,7 +849,13 @@ export function drainStdioMessages(inputBuffer) {
         sepIdx = lfEnd;
         sepLen = 2;
       }
-      if (sepIdx === -1) break;
+      if (sepIdx === -1) {
+        if (buf.length > maxMessageBytes) {
+          rejected.push({ framing: "content-length", code: -32600, reason: "Header Content-Length melebihi batas" });
+          buf = Buffer.alloc(0);
+        }
+        break;
+      }
 
       const headerStr = buf.subarray(0, sepIdx).toString("latin1");
       const lenMatch = headerStr.match(/Content-Length:\s*(\d+)/i);
@@ -847,6 +865,15 @@ export function drainStdioMessages(inputBuffer) {
         buf = buf.subarray(bodyStart);
         continue;
       }
+      if (bodyLen > maxMessageBytes) {
+        rejected.push({
+          framing: "content-length",
+          code: -32600,
+          reason: `Content-Length (${bodyLen} byte) melebihi batas pesan MCP (${maxMessageBytes} byte)`,
+        });
+        buf = buf.length >= bodyStart + bodyLen ? buf.subarray(bodyStart + bodyLen) : Buffer.alloc(0);
+        continue;
+      }
       if (buf.length < bodyStart + bodyLen) break;
 
       const body = buf.subarray(bodyStart, bodyStart + bodyLen).toString("utf8");
@@ -854,7 +881,26 @@ export function drainStdioMessages(inputBuffer) {
       messages.push({ framing: "content-length", body });
     } else {
       const nlIdx = buf.indexOf(10);
-      if (nlIdx === -1) break;
+      if (nlIdx === -1) {
+        if (buf.length > maxMessageBytes) {
+          rejected.push({
+            framing: "ndjson",
+            code: -32600,
+            reason: `Baris NDJSON melebihi batas pesan MCP (${maxMessageBytes} byte)`,
+          });
+          buf = Buffer.alloc(0);
+        }
+        break;
+      }
+      if (nlIdx > maxMessageBytes) {
+        rejected.push({
+          framing: "ndjson",
+          code: -32600,
+          reason: `Baris NDJSON (${nlIdx} byte) melebihi batas pesan MCP (${maxMessageBytes} byte)`,
+        });
+        buf = buf.subarray(nlIdx + 1);
+        continue;
+      }
       const line = buf.subarray(0, nlIdx).toString("utf8").trim();
       buf = buf.subarray(nlIdx + 1);
       if (line) {
@@ -863,7 +909,7 @@ export function drainStdioMessages(inputBuffer) {
     }
   }
 
-  return { messages, remainder: buf };
+  return { messages, remainder: buf, ...(rejected.length > 0 ? { rejected } : {}) };
 }
 
 export function serializeStdioMessage(payload, framing = "ndjson") {
@@ -876,6 +922,7 @@ export function serializeStdioMessage(payload, framing = "ndjson") {
 }
 
 export function startStdioServer() {
+  const maxMessageBytes = resolveResourceLimits().maxMcpMessageBytes;
   let pending = Buffer.alloc(0);
   let queue = Promise.resolve();
   const session = createMcpSession();
@@ -895,9 +942,29 @@ export function startStdioServer() {
   };
 
   process.stdin.on("data", (chunk) => {
-    pending = Buffer.concat([pending, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8")]);
-    const drained = drainStdioMessages(pending);
+    const chunkBuf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
+    if (pending.length + chunkBuf.length > maxMessageBytes * 2) {
+      pending = Buffer.alloc(0);
+      queue = queue.then(() => {
+        process.stdout.write(
+          serializeStdioMessage(
+            makeError(null, -32600, `Stdio input buffer exceeded ${maxMessageBytes * 2} bytes limit`),
+            "ndjson"
+          )
+        );
+      });
+      return;
+    }
+    pending = Buffer.concat([pending, chunkBuf]);
+    const drained = drainStdioMessages(pending, { maxMessageBytes });
     pending = drained.remainder;
+    if (drained.rejected) {
+      for (const rej of drained.rejected) {
+        queue = queue.then(() => {
+          process.stdout.write(serializeStdioMessage(makeError(null, rej.code, rej.reason), rej.framing));
+        });
+      }
+    }
     for (const frame of drained.messages) {
       queue = queue.then(() => processFrame(frame));
     }

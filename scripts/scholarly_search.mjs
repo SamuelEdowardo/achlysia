@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Scholar v1.0.9 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
+ * Achlysia Scholar v1.1.0 — Deterministic Academic Search, Indonesian Journal & DOAJ Discovery,
  * Cross-Source Deduplication, DOI Verification, Citation Chaining, Open-Access Text Retrieval,
  * BibTeX/RIS/APA Export, Token-Brief Mode, and Environment Doctor.
  * Zero external dependencies (requires Node.js 18+ with native fetch).
@@ -12,6 +12,13 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  UNTRUSTED_CONTENT_MARKDOWN_NOTE,
+  UNTRUSTED_CONTENT_TEXT_BANNER,
+  createResourceLimitError,
+  resolveResourceLimits,
+  withUntrustedContentMeta,
+} from "./resource_limits.mjs";
 
 let _pdfExtractModulePromise = null;
 async function loadPdfExtractModule() {
@@ -26,16 +33,16 @@ const DEFAULT_TIMEOUT_MS = 15000;
 export const DEFAULT_MAX_RETRY_WAIT_MS = 60000;
 export const DEFAULT_MULTI_SOURCE_RETRY_WAIT_MS = 30000;
 export const DEFAULT_SEARCH_SOURCES = ["openalex", "crossref", "doaj", "arxiv"];
-const MAX_OA_PDF_BYTES = 15 * 1024 * 1024;
+export const MAX_OA_PDF_BYTES = 15 * 1024 * 1024;
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 export function getUserAgent() {
   const mailto = process.env.ACHLYSIA_MAILTO ? `; mailto:${process.env.ACHLYSIA_MAILTO}` : "";
-  return `AchlysiaScholar/1.0.9 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
+  return `AchlysiaScholar/1.1.0 (https://github.com/SamuelEdowardo/achlysia${mailto})`;
 }
 
 export function printHelp() {
-  console.log(`Achlysia Scholar CLI v1.0.9 (Node.js zero-dependency)
+  console.log(`Achlysia Scholar CLI v1.1.0 (Node.js zero-dependency)
 
 Commands:
   search     Search scholarly sources (OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv, DOAJ, Garuda, optional Google Scholar via SERPAPI_API_KEY)
@@ -287,6 +294,93 @@ function makeRetryCapError(reason, delayMs, capMs, retryAfterRaw = null) {
   return err;
 }
 
+/**
+ * Read a Fetch Response body incrementally chunk-by-chunk, enforcing maxBytes during
+ * streaming rather than buffering an unbounded arrayBuffer/text payload in RAM.
+ */
+export async function readResponseBufferWithLimit(
+  res,
+  maxBytes,
+  contextLabel = "HTTP",
+  overrideEnvHint = "ACHLYSIA_MAX_API_BODY_BYTES"
+) {
+  const rawLen = res?.headers?.get?.("content-length");
+  if (rawLen !== undefined && rawLen !== null && String(rawLen).trim() !== "") {
+    const declaredLen = Number.parseInt(String(rawLen).trim(), 10);
+    if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+      await res.body?.cancel?.("Content-Length exceeded limit").catch(() => {});
+      throw createResourceLimitError(
+        "ERR_RESPONSE_TOO_LARGE",
+        `Respons ${contextLabel} ditolak karena header Content-Length (${declaredLen} byte) melebihi batas ${maxBytes} byte. Setel ${overrideEnvHint} bila sumber tepercaya (peringatan: berisiko meningkatkan pemakaian RAM).`
+      );
+    }
+  }
+
+  if (res?.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk =
+          value instanceof Uint8Array
+            ? value
+            : Buffer.from(typeof value === "string" ? value : value || "");
+        totalBytes += chunk.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel("Response body limit exceeded").catch(() => {});
+          throw createResourceLimitError(
+            "ERR_RESPONSE_TOO_LARGE",
+            `Ukuran body ${contextLabel} saat streaming melebihi batas ${maxBytes} byte (dihentikan pada ${totalBytes} byte). Gunakan --section/--brief atau setel ${overrideEnvHint} hanya untuk sumber tepercaya (peringatan: menaikkan batas meningkatkan pemakaian RAM).`
+          );
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+    return Buffer.concat(chunks, totalBytes);
+  }
+
+  if (typeof res?.arrayBuffer === "function") {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) {
+      throw createResourceLimitError(
+        "ERR_RESPONSE_TOO_LARGE",
+        `Ukuran body ${contextLabel} (${buf.length} byte) melebihi batas ${maxBytes} byte. Gunakan --section/--brief atau setel ${overrideEnvHint} hanya untuk sumber tepercaya.`
+      );
+    }
+    return buf;
+  }
+
+  if (typeof res?.text === "function") {
+    const buf = Buffer.from(await res.text(), "utf8");
+    if (buf.length > maxBytes) {
+      throw createResourceLimitError(
+        "ERR_RESPONSE_TOO_LARGE",
+        `Ukuran body ${contextLabel} (${buf.length} byte) melebihi batas ${maxBytes} byte.`
+      );
+    }
+    return buf;
+  }
+
+  if (typeof res?.json === "function") {
+    const data = await res.json();
+    const serialized = Buffer.from(JSON.stringify(data), "utf8");
+    if (serialized.length > maxBytes) {
+      throw createResourceLimitError(
+        "ERR_RESPONSE_TOO_LARGE",
+        `Ukuran body ${contextLabel} (${serialized.length} byte) melebihi batas ${maxBytes} byte.`
+      );
+    }
+    return serialized;
+  }
+
+  return Buffer.alloc(0);
+}
+
 export async function fetchWithTimeout(
   url,
   accept,
@@ -300,6 +394,8 @@ export async function fetchWithTimeout(
 ) {
   let lastError;
   let cumulativeWaitMs = 0;
+  const limits = resolveResourceLimits();
+  const maxBodyBytes = asJson ? limits.maxApiJsonBytes : limits.maxApiTextBytes;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
@@ -316,6 +412,7 @@ export async function fetchWithTimeout(
         const delayMs = computeRetryDelayMs(res, attempt);
         const rawAfter = res.headers?.get?.("retry-after");
         clearTimeout(timer);
+        await res.body?.cancel?.().catch(() => {});
         if (shouldAbortRetry?.({ status: res.status, attempt, delayMs, cumulativeWaitMs })) {
           const abortErr = makeRetryCapError(`HTTP ${res.status}`, delayMs, maxTotalRetryWaitMs, rawAfter);
           abortErr.message = `HTTP ${res.status} (${rawAfter ? `Retry-After=${rawAfter}; ` : ""}aborted ${delayMs}ms retry: other sources already returned results)`;
@@ -330,9 +427,17 @@ export async function fetchWithTimeout(
         continue;
       }
       if (!res.ok) {
+        await res.body?.cancel?.().catch(() => {});
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
       }
-      return asJson ? await res.json() : await res.text();
+      const bodyBuf = await readResponseBufferWithLimit(
+        res,
+        maxBodyBytes,
+        asJson ? "JSON API" : "teks/XML API",
+        "ACHLYSIA_MAX_API_BODY_BYTES"
+      );
+      const text = bodyBuf.toString("utf8");
+      return asJson ? JSON.parse(text) : text;
     } catch (err) {
       lastError = err;
       if (attempt < maxRetries && isRetryableNetworkError(err)) {
@@ -583,12 +688,13 @@ export async function assertPublicHttpUrl(rawUrl, opts = {}) {
 export async function fetchPdfBuffer(
   url,
   timeoutMs = DEFAULT_TIMEOUT_MS,
-  maxBytes = MAX_OA_PDF_BYTES,
+  maxBytes = undefined,
   maxRetries = 2,
   sleepFn = sleep,
   maxTotalRetryWaitMs = DEFAULT_MAX_RETRY_WAIT_MS,
   reqOpts = {}
 ) {
+  const effectiveMaxBytes = maxBytes ?? resolveResourceLimits().maxOaPdfBytes;
   const lookupFn = reqOpts?.lookupFn || dns.lookup;
   let currentUrl = await assertPublicHttpUrl(url, { lookupFn });
   let redirectCount = 0;
@@ -612,6 +718,7 @@ export async function fetchPdfBuffer(
         if (REDIRECT_STATUSES.has(res.status)) {
           const location = res.headers?.get?.("location");
           clearTimeout(timer);
+          await res.body?.cancel?.().catch(() => {});
           if (!location) {
             throw createSsrfError(
               `Redirect HTTP ${res.status} dari host "${currentUrl.hostname}" tidak menyertakan header Location`
@@ -631,6 +738,7 @@ export async function fetchPdfBuffer(
           const delayMs = computeRetryDelayMs(res, attempt);
           const rawAfter = res.headers?.get?.("retry-after");
           clearTimeout(timer);
+          await res.body?.cancel?.().catch(() => {});
           if (cumulativeWaitMs + delayMs > maxTotalRetryWaitMs) {
             throw makeRetryCapError(`HTTP ${res.status}`, delayMs, maxTotalRetryWaitMs, rawAfter);
           }
@@ -640,17 +748,16 @@ export async function fetchPdfBuffer(
           continue;
         }
         if (!res.ok) {
+          await res.body?.cancel?.().catch(() => {});
           throw new Error(`HTTP ${res.status} ${res.statusText}`);
         }
-        const contentLength = Number.parseInt(res.headers?.get?.("content-length") || "0", 10);
-        if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-          throw new Error(`PDF exceeds max allowed size (${contentLength} bytes)`);
-        }
         const contentType = (res.headers?.get?.("content-type") || "").toLowerCase();
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.length > maxBytes) {
-          throw new Error(`PDF exceeds max allowed size (${buf.length} bytes)`);
-        }
+        const buf = await readResponseBufferWithLimit(
+          res,
+          effectiveMaxBytes,
+          "PDF OA",
+          "ACHLYSIA_MAX_OA_PDF_BYTES"
+        );
         const hasMagicHeader = buf.subarray(0, 5).toString("latin1") === "%PDF-";
         if (!hasMagicHeader && !contentType.includes("pdf")) {
           throw new Error(`Response from ${currentUrl.hostname} is not a valid PDF document`);
@@ -711,15 +818,15 @@ export function decodeXmlEntities(text) {
 }
 
 export function extractXmlTag(block, tag) {
-  const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "i");
-  const m = block.match(re);
-  return m ? decodeXmlEntities(m[1].replace(/<[^>]+>/g, " ")) : null;
+  const re = new RegExp(`<${tag}(?:\\s[^<>]{0,1024})?>([\\s\\S]*?)<\\/${tag}>`, "i");
+  const m = String(block || "").match(re);
+  return m ? decodeXmlEntities(m[1].replace(/<[^<>]{0,2048}>/g, " ")) : null;
 }
 
 export function extractAllXmlTags(block, tag) {
-  const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "gi");
-  return [...block.matchAll(re)].map((m) =>
-    decodeXmlEntities(m[1].replace(/<[^>]+>/g, " "))
+  const re = new RegExp(`<${tag}(?:\\s[^<>]{0,1024})?>([\\s\\S]*?)<\\/${tag}>`, "gi");
+  return [...String(block || "").matchAll(re)].map((m) =>
+    decodeXmlEntities(m[1].replace(/<[^<>]{0,2048}>/g, " "))
   );
 }
 
@@ -868,9 +975,12 @@ export function parseCrossrefUpdateNotices(item) {
 }
 
 export function mapOpenAlexWork(w) {
-  const authors = (w.authorships || [])
+  if (!w || typeof w !== "object") {
+    w = {};
+  }
+  const authors = (Array.isArray(w.authorships) ? w.authorships : [])
     .map((a) => a?.author?.display_name)
-    .filter(Boolean);
+    .filter((n) => typeof n === "string" && n.trim());
   const doi = normalizeDoi(w.doi);
   const venue = w.primary_location?.source?.display_name || null;
   const isPreprint = isPreprintVenueOrType(w.type, venue, "");
@@ -943,8 +1053,17 @@ async function searchOpenAlex(opts) {
 }
 
 export function mapCrossrefItem(item) {
-  const authors = (item.author || [])
-    .map((a) => [a.given, a.family].filter(Boolean).join(" ").trim())
+  if (!item || typeof item !== "object") {
+    item = {};
+  }
+  const authors = (Array.isArray(item.author) ? item.author : [])
+    .map((a) =>
+      a && typeof a === "object"
+        ? [a.given, a.family].filter((s) => typeof s === "string").join(" ").trim()
+        : typeof a === "string"
+          ? a.trim()
+          : ""
+    )
     .filter(Boolean);
   const dateParts =
     item.published?.["date-parts"]?.[0] ||
@@ -1100,7 +1219,7 @@ export function mapEuropePmcResult(r, sourceTag = "europepmc") {
     isRetracted: null,
     retractionStatus: UNKNOWN_RETRACTION_STATUS,
     abstract: r.abstractText
-      ? decodeXmlEntities(r.abstractText.replace(/<[^>]+>/g, " "))
+      ? decodeXmlEntities(String(r.abstractText).replace(/<[^<>]{0,2048}>/g, " "))
       : null,
     verificationStatus: isPreprint ? "VERIFIED_PREPRINT" : "VERIFIED_API",
   };
@@ -1266,8 +1385,11 @@ async function searchPubMed(opts) {
 }
 
 export function mapSemanticScholarPaper(p) {
-  const ext = p.externalIds || {};
-  const doi = normalizeDoi(ext.DOI);
+  if (!p || typeof p !== "object") {
+    p = {};
+  }
+  const ext = p.externalIds && typeof p.externalIds === "object" ? p.externalIds : {};
+  const doi = normalizeDoi(typeof ext.DOI === "string" ? ext.DOI : null);
   const arxivId = ext.ArXiv || null;
   const venue = p.venue || null;
   const types = Array.isArray(p.publicationTypes) ? p.publicationTypes.join(", ") : "";
@@ -1276,7 +1398,7 @@ export function mapSemanticScholarPaper(p) {
     source: "semanticscholar",
     sources: ["semanticscholar"],
     title: p.title || null,
-    authors: (p.authors || []).map((a) => a.name).filter(Boolean),
+    authors: (Array.isArray(p.authors) ? p.authors : []).map((a) => a?.name).filter((n) => typeof n === "string" && n.trim()),
     year: p.year || null,
     type: types || null,
     venue: venue || (arxivId ? "arXiv" : null),
@@ -1410,18 +1532,18 @@ export function parseGarudaHtml(html, opts = {}) {
     );
     if (!detailMatch) continue;
     const detailId = detailMatch[1];
-    const title = decodeXmlEntities(detailMatch[2].replace(/<\/?xmp[^>]*>/gi, " ").replace(/<[^>]+>/g, " "));
+    const title = decodeXmlEntities(detailMatch[2].replace(/<\/?xmp[^<>]{0,256}>/gi, " ").replace(/<[^<>]{0,2048}>/g, " "));
     if (!title) continue;
 
     const authors = [...card.matchAll(/<a[^>]*class=["'][^"']*author-article[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)]
-      .map((m) => decodeXmlEntities(m[1].replace(/<\/?xmp[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")))
+      .map((m) => decodeXmlEntities(m[1].replace(/<\/?xmp[^<>]{0,256}>/gi, " ").replace(/<[^<>]{0,2048}>/g, " ")))
       .filter(Boolean);
 
     const journalMatch = card.match(
       /<a[^>]*class=["'][^"']*\b(?:title-journal|journal-title)\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
     );
     const structuredVenue = journalMatch
-      ? decodeXmlEntities(journalMatch[1].replace(/<\/?xmp[^>]*>/gi, " ").replace(/<[^>]+>/g, " "))
+      ? decodeXmlEntities(journalMatch[1].replace(/<\/?xmp[^<>]{0,256}>/gi, " ").replace(/<[^<>]{0,2048}>/g, " "))
       : null;
 
     const subtitleMatch = card.match(/<xmp[^>]*class=["']subtitle-article["'][^>]*>([\s\S]*?)<\/xmp>/i);
@@ -1723,7 +1845,7 @@ export async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
       }
     : null;
 
-  return {
+  return withUntrustedContentMeta({
     doi,
     verified,
     isRetracted,
@@ -1734,7 +1856,7 @@ export async function verifyDoi(rawDoi, timeoutMs = DEFAULT_TIMEOUT_MS) {
     crossref: checks.crossref,
     openalex: checks.openalex,
     errors: checks.errors,
-  };
+  });
 }
 
 export async function traceCitations(rawOpts) {
@@ -1801,14 +1923,14 @@ export async function traceCitations(rawOpts) {
   }
 
   await Promise.all(jobs);
-  return {
+  return withUntrustedContentMeta({
     doi,
     seed: seedSummary,
     direction: opts.direction,
     citedBy,
     references,
     errors,
-  };
+  });
 }
 
 export function extractTextFromEuropePmcXml(xml) {
@@ -1819,7 +1941,7 @@ export function extractTextFromEuropePmcXml(xml) {
   const blockRe = /<(title|p)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
   for (const m of cleaned.matchAll(blockRe)) {
     const tag = m[1].toLowerCase();
-    const text = decodeXmlEntities(m[2].replace(/<[^>]+>/g, " "));
+    const text = decodeXmlEntities(m[2].replace(/<[^<>]{0,2048}>/g, " "));
     if (!text) continue;
     parts.push(tag === "title" ? `\n## ${text}\n` : text);
   }
@@ -1844,7 +1966,7 @@ function extractBlocksFromHtmlFragment(fragment) {
     ) {
       continue;
     }
-    const txt = decodeXmlEntities(m[3].replace(/<[^>]+>/g, " "));
+    const txt = decodeXmlEntities(m[3].replace(/<[^<>]{0,2048}>/g, " "));
     if (!txt || txt.length < 3) continue;
     blocks.push(tag.startsWith("h") ? `\n## ${txt}\n` : txt);
   }
@@ -1869,7 +1991,7 @@ export function extractTextFromHtml(html) {
 async function buildOaTextResponse({ doi, pmcid, arxivId, title, oaPdfUrl, scope, rawText, section, maxChars }) {
   const { sliceTextBySection } = await loadPdfExtractModule();
   const sliced = sliceTextBySection(rawText, section, maxChars);
-  return {
+  return withUntrustedContentMeta({
     doi,
     pmcid,
     arxivId,
@@ -1883,7 +2005,7 @@ async function buildOaTextResponse({ doi, pmcid, arxivId, title, oaPdfUrl, scope
     totalChars: sliced.totalChars,
     truncated: sliced.truncated,
     text: sliced.text,
-  };
+  });
 }
 
 /**
@@ -2023,7 +2145,7 @@ export async function fetchOaText(rawOpts) {
       const pdfBuf = await fetchPdfBuffer(
         candidatePdfUrl,
         timeoutMs,
-        MAX_OA_PDF_BYTES,
+        resolveResourceLimits().maxOaPdfBytes,
         2,
         opts._sleepFn || sleep,
         oaReqOpts.maxTotalRetryWaitMs,
@@ -2036,7 +2158,7 @@ export async function fetchOaText(rawOpts) {
         maxChars,
       });
       if (extracted.extractionStatus === "extracted_ok" && extracted.text.length >= 50) {
-        return {
+        return withUntrustedContentMeta({
           doi: doi || metadata?.doi || null,
           pmcid,
           arxivId,
@@ -2051,7 +2173,7 @@ export async function fetchOaText(rawOpts) {
           totalChars: extracted.totalChars,
           truncated: extracted.truncated,
           text: extracted.text,
-        };
+        });
       }
       pdfFallbackNote = `PDF extracted status: ${extracted.extractionStatus} (${extracted.recommendedAction})`;
     } catch (err) {
@@ -2060,7 +2182,7 @@ export async function fetchOaText(rawOpts) {
   }
 
   const fallbackText = metadata?.abstract || "";
-  return {
+  return withUntrustedContentMeta({
     doi: doi || metadata?.doi || null,
     pmcid,
     arxivId,
@@ -2071,23 +2193,35 @@ export async function fetchOaText(rawOpts) {
     truncated: fallbackText.length > maxChars,
     ...(pdfFallbackNote ? { pdfFallbackNote } : {}),
     text: fallbackText.slice(0, maxChars),
-  };
+  });
 }
 
 function escapeBibtex(str) {
   return String(str || "").replace(/[{}]/g, "");
 }
 
+function normalizeItemFieldStr(val) {
+  return typeof val === "string" ? val : val === null || val === undefined ? "" : String(val);
+}
+
+function normalizeItemAuthors(authors) {
+  if (!Array.isArray(authors)) return [];
+  return authors
+    .map((a) => (typeof a === "string" ? a.trim() : a === null || a === undefined ? "" : String(a).trim()))
+    .filter(Boolean);
+}
+
 function makeUniqueCiteKey(item, idx, usedKeys) {
-  const firstAuthor = item.authors?.[0] || "unknown";
+  const safeAuthors = normalizeItemAuthors(item?.authors);
+  const firstAuthor = safeAuthors[0] || "unknown";
   const tokens = firstAuthor.trim().split(/\s+/).filter(Boolean);
   const lastToken = tokens[tokens.length - 1] || "unknown";
   const surnameToken =
     tokens.length >= 2 && /^[a-z]{1,2}\.?$/i.test(lastToken) ? tokens[0] : lastToken;
   const authorKey = surnameToken.toLowerCase().replace(/[^a-z0-9]/g, "") || "ref";
-  const year = item.year || "nd";
+  const year = item?.year || "nd";
   const titleWord =
-    (item.title || "")
+    normalizeItemFieldStr(item?.title)
       .toLowerCase()
       .split(/\s+/)
       .find((w) => w.length > 3 && /^[a-z0-9]+$/i.test(w)) || `item${idx + 1}`;
@@ -2113,43 +2247,50 @@ function makeUniqueCiteKey(item, idx, usedKeys) {
 
 export function toBibtex(items) {
   const usedKeys = new Set();
-  return items
+  return (Array.isArray(items) ? items : [])
+    .filter((item) => item && typeof item === "object")
     .map((item, idx) => {
       const isPreprint = item.verificationStatus === "VERIFIED_PREPRINT";
-      const isConf = /proceeding|conference/i.test(item.type || "");
+      const isConf = /proceeding|conference/i.test(normalizeItemFieldStr(item.type));
       const entryType = isPreprint ? "misc" : isConf ? "inproceedings" : "article";
       const key = makeUniqueCiteKey(item, idx, usedKeys);
+      const authors = normalizeItemAuthors(item.authors);
+      const titleStr = normalizeItemFieldStr(item.title);
+      const venueStr = normalizeItemFieldStr(item.venue);
       const fields = [];
-      if (item.title) fields.push(`  title = {${escapeBibtex(item.title)}}`);
-      if (item.authors?.length) fields.push(`  author = {${escapeBibtex(item.authors.join(" and "))}}`);
+      if (titleStr) fields.push(`  title = {${escapeBibtex(titleStr)}}`);
+      if (authors.length) fields.push(`  author = {${escapeBibtex(authors.join(" and "))}}`);
       if (item.year) fields.push(`  year = {${item.year}}`);
-      if (item.venue) {
+      if (venueStr) {
         const venueField =
           entryType === "inproceedings" ? "booktitle" : entryType === "article" ? "journal" : "howpublished";
-        fields.push(`  ${venueField} = {${escapeBibtex(item.venue)}}`);
+        fields.push(`  ${venueField} = {${escapeBibtex(venueStr)}}`);
       }
       if (item.doi) fields.push(`  doi = {${item.doi}}`);
       if (item.arxivId) fields.push(`  eprint = {${item.arxivId}}`);
       if (item.url) fields.push(`  url = {${item.url}}`);
-      fields.push(`  note = {Verification: ${item.verificationStatus}}`);
+      fields.push(`  note = {Verification: ${item.verificationStatus || "UNVERIFIED"}}`);
       return `@${entryType}{${key},\n${fields.join(",\n")}\n}`;
     })
     .join("\n\n");
 }
 
 export function toRis(items) {
-  return items
+  return (Array.isArray(items) ? items : [])
+    .filter((item) => item && typeof item === "object")
     .map((item) => {
-      const isConf = /proceeding|conference/i.test(item.type || "");
+      const isConf = /proceeding|conference/i.test(normalizeItemFieldStr(item.type));
       const ty = item.verificationStatus === "VERIFIED_PREPRINT" ? "ELEC" : isConf ? "CONF" : "JOUR";
       const lines = [`TY  - ${ty}`];
-      if (item.title) lines.push(`TI  - ${item.title}`);
-      for (const a of item.authors || []) lines.push(`AU  - ${a}`);
+      const titleStr = normalizeItemFieldStr(item.title);
+      const venueStr = normalizeItemFieldStr(item.venue);
+      if (titleStr) lines.push(`TI  - ${titleStr}`);
+      for (const a of normalizeItemAuthors(item.authors)) lines.push(`AU  - ${a}`);
       if (item.year) lines.push(`PY  - ${item.year}`);
-      if (item.venue) lines.push(`JO  - ${item.venue}`);
+      if (venueStr) lines.push(`JO  - ${venueStr}`);
       if (item.doi) lines.push(`DO  - ${item.doi}`);
       if (item.url) lines.push(`UR  - ${item.url}`);
-      lines.push(`N1  - Verification: ${item.verificationStatus}`);
+      lines.push(`N1  - Verification: ${item.verificationStatus || "UNVERIFIED"}`);
       lines.push("ER  - ");
       return lines.join("\n");
     })
@@ -2256,13 +2397,15 @@ function formatApaAuthorList(authors) {
 }
 
 export function toApa(items) {
-  return items
+  return (Array.isArray(items) ? items : [])
+    .filter((item) => item && typeof item === "object")
     .map((item) => {
-      const authorsStr = formatApaAuthorList(item.authors);
+      const authorsStr = formatApaAuthorList(normalizeItemAuthors(item.authors));
       const yearStr = item.year || "n.d.";
-      const rawTitle = String(item.title || "Untitled").trim();
+      const rawTitle = normalizeItemFieldStr(item.title || "Untitled").trim() || "Untitled";
       const punctuatedTitle = /[.?!]$/.test(rawTitle) ? rawTitle : `${rawTitle}.`;
-      const venueStr = item.venue ? ` *${item.venue.replace(/\.$/, "")}*.` : "";
+      const rawVenue = normalizeItemFieldStr(item.venue).trim();
+      const venueStr = rawVenue ? ` *${rawVenue.replace(/\.$/, "")}*.` : "";
       const locStr = item.doi ? ` https://doi.org/${item.doi}` : item.url ? ` ${item.url}` : "";
       return `${authorsStr} (${yearStr}). ${punctuatedTitle}${venueStr}${locStr}`;
     })
@@ -2368,6 +2511,7 @@ export function toMarkdown(payload) {
   if ("scope" in payload && "text" in payload) {
     const lines = [
       `### Open-Access Retrieval (${payload.scope})`,
+      UNTRUSTED_CONTENT_MARKDOWN_NOTE,
       `- **Title:** ${payload.title || "[N/A]"}`,
       `- **Identifier:** ${payload.doi || payload.pmcid || payload.arxivId || "N/A"}`,
       `- **OA PDF:** ${payload.oaPdfUrl || "None reported"}`,
@@ -2387,6 +2531,7 @@ export function toMarkdown(payload) {
   if ("seed" in payload) {
     const lines = [
       `### Citation Chain for \`${payload.doi}\``,
+      UNTRUSTED_CONTENT_MARKDOWN_NOTE,
       `- **Seed Title:** ${payload.seed.title || "[N/A]"} (${payload.seed.year || "N/A"})`,
       `- **Cited-By Returned:** ${payload.citedBy.length} | **References Returned:** ${payload.references.length}`,
     ];
@@ -2404,6 +2549,7 @@ export function toMarkdown(payload) {
     const primary = payload.merged || (parts.length > 0 ? deduplicateResults(parts)[0] : null) || {};
     return [
       `### DOI Verification: \`${payload.doi}\``,
+      UNTRUSTED_CONTENT_MARKDOWN_NOTE,
       `- **Status:** ${payload.verificationStatus}${formatRetractionTag(payload, true)}`,
       `- **Retraction Status:** ${payload.retractionStatus || UNKNOWN_RETRACTION_STATUS}`,
       `- **Title:** ${primary.title || "[N/A]"}`,
@@ -2415,6 +2561,7 @@ export function toMarkdown(payload) {
 
   const lines = [
     `### Scholar Search Results for \`${payload.query}\``,
+    UNTRUSTED_CONTENT_MARKDOWN_NOTE,
     `- **Sources queried:** ${payload.sourcesQueried.join(", ")}`,
     `- **Total results:** ${payload.results.length}`,
     "",
@@ -2436,7 +2583,9 @@ export function toMarkdown(payload) {
 }
 
 export function formatPayload(payload, format = "json") {
-  if (format === "text" && "text" in payload) return payload.text || "";
+  if (format === "text" && "text" in payload) {
+    return `${UNTRUSTED_CONTENT_TEXT_BANNER}\n\n${payload.text || ""}`;
+  }
   if (format === "markdown") return toMarkdown(payload);
   if (format === "bibtex") return toBibtex(collectExportItems(payload));
   if (format === "ris") return toRis(collectExportItems(payload));
@@ -2518,7 +2667,7 @@ export async function searchPapers(rawOpts) {
         ]
       : [];
 
-  return {
+  return withUntrustedContentMeta({
     query: opts.query,
     sourcesQueried: opts.sources,
     brief: Boolean(opts.brief),
@@ -2527,7 +2676,7 @@ export async function searchPapers(rawOpts) {
     results,
     errors,
     ...(warnings.length > 0 ? { warnings } : {}),
-  };
+  });
 }
 
 const DOCTOR_REQUIRED_MODULES = [
@@ -2547,6 +2696,7 @@ const DOCTOR_REQUIRED_SCRIPTS = [
   "scripts/pdf_extract.mjs",
   "scripts/mcp_server.mjs",
   "scripts/build_adapters.mjs",
+  "scripts/resource_limits.mjs",
 ];
 
 const DOCTOR_REQUIRED_ADAPTERS = [
@@ -2586,6 +2736,7 @@ export async function runDoctor(rawOpts = {}) {
     try {
       const out = execFileSync("pdftotext", ["-v"], {
         encoding: "utf8",
+        timeout: resolveResourceLimits().pdftotextProbeTimeoutMs,
         stdio: ["ignore", "pipe", "pipe"],
       }).trim();
       pdftotext = { installed: true, detail: out.split(/\r?\n/)[0] || "installed" };

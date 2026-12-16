@@ -562,3 +562,66 @@ test("Scout v1.0.6 activates weighted academic citation/reference core phrases w
     assert.equal(res.shouldActivateAchlysia, false, `Expected non-activation for: ${prompt}`);
   }
 });
+
+test("Forge and Argus route general non-tech ideas and plans", () => {
+  const forgeGeneralPrompts = [
+    "Saya punya ide usaha laundry koin dekat kampus, apakah masuk akal dan layak dijalankan dengan modal terbatas?",
+    "Bantu perencanaan rencana acara kampus tahun ini, mending mana konsep seminar atau festival bazar?",
+    "Ada ide bisnis usaha sampingan mahasiswa, tolong hitung untung rugi dan apakah worth it?",
+  ];
+  for (const prompt of forgeGeneralPrompts) {
+    const res = matchPromptToSkills({ prompt, includeGlobal: false });
+    assert.equal(res.shouldActivateAchlysia, true, `Expected Forge activation for: ${prompt}`);
+    assert.equal(
+      res.matches[0]?.id,
+      "forge",
+      `Expected forge as top module for "${prompt}", got ${res.matches[0]?.id} (${JSON.stringify(res.matches)})`
+    );
+  }
+
+  const argusGeneralPrompts = [
+    "Kritisi rencana saya mau resign kerja demi buka usaha kuliner, apa risikonya?",
+    "Cari kelemahan rencana pindah kota untuk pindah kerja tanpa tabungan darurat",
+    "Tolong cari kelemahan ide acara reuni akbar gratis sebelum dana panitia turun",
+  ];
+  for (const prompt of argusGeneralPrompts) {
+    const res = matchPromptToSkills({ prompt, includeGlobal: false });
+    assert.equal(res.shouldActivateAchlysia, true, `Expected Argus activation for: ${prompt}`);
+    assert.equal(
+      res.matches[0]?.id,
+      "argus",
+      `Expected argus as top module for "${prompt}", got ${res.matches[0]?.id} (${JSON.stringify(res.matches)})`
+    );
+  }
+
+  const routineRes = matchPromptToSkills({ prompt: "perbaiki CSS navbar", includeGlobal: false });
+  assert.equal(routineRes.shouldActivateAchlysia, false);
+});
+
+test("Scout routes Achlysia resilience/limits questions to references/resource-limits.md while declining app crash/hang/RAM/fuzzing debugging", () => {
+  const routineCrashPrompts = [
+    "Aplikasi backend saya hang dan pemakaian RAM melonjak sampai crash saat file melebihi batas ukuran file upload, tolong debug",
+    "Kenapa server parser saya OOM crash kena memory leak saat fuzzing?",
+    "Tulis fuzzing test untuk endpoint upload agar tidak hang",
+  ];
+  for (const prompt of routineCrashPrompts) {
+    const res = matchPromptToSkills({ prompt, includeGlobal: false });
+    assert.equal(res.shouldActivateAchlysia, false, `Routine crash/RAM/fuzzing must stay false: ${prompt}`);
+  }
+
+  const paperTopic = matchPromptToSkills({
+    prompt: "cari paper tentang fuzzing PDF crash dan memory leak detection",
+    includeGlobal: false,
+  });
+  assert.equal(paperTopic.shouldActivateAchlysia, true);
+  assert.equal(paperTopic.matches[0]?.id, "scholar");
+
+  const docRes = matchPromptToSkills({
+    prompt: "Berapa batas ukuran file PDF, batas RAM inflate, dan ketahanan Achlysia terhadap hang/crash serta fuzzing?",
+    includeGlobal: false,
+  });
+  assert.equal(docRes.shouldActivateAchlysia, true);
+  assert.equal(docRes.documentationRef, "references/resource-limits.md");
+  assert.ok(docRes.attachedDocumentation?.content.includes("maxLocalPdfBytes"));
+  assert.match(formatRouterMarkdown(docRes), /references\/resource-limits\.md/);
+});

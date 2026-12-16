@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Achlysia Lens v1.0.9 — Cross-Agent PDF Text Extractor (Zero-Dependency).
+ * Achlysia Lens v1.1.0 — Cross-Agent PDF Text Extractor (Zero-Dependency).
  * Strategy:
  *   1. Uses system `pdftotext` (Poppler) if installed on PATH for highest fidelity.
  *   2. Falls back to pure Node.js zlib FlateDecode + BT/ET text stream extraction
@@ -16,20 +16,32 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { inspectPdfBuffer } from "./pdf_inspect.mjs";
+import {
+  UNTRUSTED_CONTENT_TEXT_BANNER,
+  createResourceLimitError,
+  resolveResourceLimits,
+  withUntrustedContentMeta,
+} from "./resource_limits.mjs";
 
 export function printHelp() {
-  console.log(`Achlysia Lens PDF Text Extractor v1.0.9
+  console.log(`Achlysia Lens PDF Text Extractor v1.1.0
 
 Usage:
   node scripts/pdf_extract.mjs <file.pdf> [options]
 
 Options:
-  --pages <start-end>   Page/stream range (e.g. 1-5 or 2)
-  --section <name>      Extract a matching section (e.g. abstract, methods, results, conclusion)
-  --max-chars <n>       Maximum characters to return (default: 60000)
-  --brief               Return metadata, detected sections, and abstract/preview only (saves tokens)
-  --format <fmt>        json | text (default: json)
-  --pure-js             Skip external pdftotext and use built-in Node zlib fallback
+  --pages <start-end>     Page/stream range (e.g. 1-5 or 2)
+  --section <name>        Extract a matching section (e.g. abstract, methods, results, conclusion)
+  --max-chars <n>         Maximum characters to return (default: 60000)
+  --brief                 Return metadata, detected sections, and abstract/preview only (saves tokens)
+  --format <fmt>          json | text (default: json)
+  --pure-js               Skip external pdftotext and use built-in Node zlib fallback
+  --max-pdf-bytes <n>     Override max local PDF file size in bytes (default: 26214400 / 25 MiB)
+  --max-inflate-bytes <n> Override max cumulative FlateDecode inflate bytes (default: 16777216 / 16 MiB)
+
+Resource Env Overrides (trusted giant documents only; raising increases RAM/OOM risk):
+  ACHLYSIA_MAX_PDF_BYTES, ACHLYSIA_MAX_PDF_STREAM_BYTES, ACHLYSIA_MAX_PDF_INFLATE_BYTES,
+  ACHLYSIA_MAX_PDF_STREAMS, ACHLYSIA_MAX_PDF_COMPRESSION_RATIO, ACHLYSIA_PDFTOTEXT_TIMEOUT_MS
 `);
 }
 
@@ -45,6 +57,8 @@ export function parseExtractArgs(argv) {
     brief: false,
     format: "json",
     pureJs: false,
+    maxPdfBytes: undefined,
+    maxInflateBytes: undefined,
   };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -60,6 +74,18 @@ export function parseExtractArgs(argv) {
       opts.format = (args[++i] || "json").toLowerCase();
     } else if (a === "--pure-js") {
       opts.pureJs = true;
+    } else if (a === "--max-pdf-bytes") {
+      const parsed = Number.parseInt(args[++i], 10);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new Error(`Invalid --max-pdf-bytes value "${args[i]}". Expected positive integer bytes.`);
+      }
+      opts.maxPdfBytes = parsed;
+    } else if (a === "--max-inflate-bytes") {
+      const parsed = Number.parseInt(args[++i], 10);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new Error(`Invalid --max-inflate-bytes value "${args[i]}". Expected positive integer bytes.`);
+      }
+      opts.maxInflateBytes = parsed;
     } else if (!a.startsWith("-") && !opts.filePath) {
       opts.filePath = a;
     } else {
@@ -390,7 +416,7 @@ function extractLiteralsFromTextObject(block, cmapCtx = null, ctm = [1, 0, 0, 1,
       const dictClose = block.indexOf(">>", i + 2);
       i = dictClose === -1 ? i + 2 : dictClose + 2;
     } else if (block[i] === "/") {
-      const tfMatch = block.slice(i).match(/^\/([A-Za-z0-9_+.-]+)\s+(\d+(?:\.\d+)?)\s+Tf\b/);
+      const tfMatch = block.slice(i, i + 96).match(/^\/([A-Za-z0-9_+.-]+)\s+(\d+(?:\.\d+)?)\s+Tf\b/);
       if (tfMatch) {
         activeFont = tfMatch[1];
         activeTfSize = Number.parseFloat(tfMatch[2]) || 10;
@@ -399,7 +425,7 @@ function extractLiteralsFromTextObject(block, cmapCtx = null, ctm = [1, 0, 0, 1,
         i++;
       }
     } else if (inTjArray && block[i] === "-") {
-      const kernMatch = block.slice(i).match(/^-(\d+(?:\.\d+)?)/);
+      const kernMatch = block.slice(i, i + 32).match(/^-(\d+(?:\.\d+)?)/);
       if (kernMatch) {
         if (Number.parseFloat(kernMatch[1]) >= 120 && isVisible()) {
           chunks.push(" ");
@@ -661,7 +687,7 @@ export function sliceTextBySection(fullText, sectionQuery, maxChars = 60000) {
 }
 
 function buildPageOutOfRangePayload(info, backend, extraMeta, opts, maxCount) {
-  return {
+  return withUntrustedContentMeta({
     ...info,
     backend,
     ...extraMeta,
@@ -675,7 +701,7 @@ function buildPageOutOfRangePayload(info, backend, extraMeta, opts, maxCount) {
     totalChars: 0,
     truncated: false,
     text: "",
-  };
+  });
 }
 
 function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
@@ -723,16 +749,22 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
   } else {
     sliced = sliceTextBySection(rawText, opts.section, maxChars);
   }
+  const hitResourceLimit = Boolean(extraMeta?._resourceLimitHit);
+  const cleanedExtraMeta = { ...extraMeta };
+  delete cleanedExtraMeta._resourceLimitHit;
+
   const extractionStatus = !readable
-    ? "needs_host_pdf_reader_or_ocr"
+    ? hitResourceLimit
+      ? "resource_limit_exceeded"
+      : "needs_host_pdf_reader_or_ocr"
     : opts.section && !sliced.sectionMatched
       ? "section_not_found"
       : "extracted_ok";
 
-  return {
+  return withUntrustedContentMeta({
     ...info,
     backend,
-    ...extraMeta,
+    ...cleanedExtraMeta,
     ...(brief ? { brief: true, ...(briefScope ? { briefScope } : {}) } : {}),
     pagesRequested: opts.pages || null,
     sectionsDetected: sliced.sectionsDetected,
@@ -745,7 +777,7 @@ function finalizeExtractedOutput(rawText, info, backend, extraMeta, opts) {
     ...(sliced.fullChars !== undefined ? { fullChars: sliced.fullChars } : {}),
     truncated: sliced.truncated,
     text: sliced.text,
-  };
+  });
 }
 
 export function sliceStreamDictWindow(raw, startOffset) {
@@ -925,49 +957,168 @@ function joinTextObjectsByBaseline(entries, cmapCtx, mediaBox = null) {
 }
 
 export function extractPdfTextFromBuffer(buf, opts = {}) {
-  const info = inspectPdfBuffer(buf, opts.filePath || "<buffer>");
+  const safeBuf = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || "", "latin1");
+  const limits = resolveResourceLimits({
+    maxLocalPdfBytes: opts.maxPdfBytes,
+    maxPdfStreamInflatedBytes: opts.maxStreamInflatedBytes,
+    maxPdfTotalInflatedBytes: opts.maxInflateBytes,
+    maxPdfStreams: opts.maxPdfStreams,
+    maxPdfCompressionRatio: opts.maxPdfCompressionRatio,
+  });
+  const info = inspectPdfBuffer(safeBuf, opts.filePath || "<buffer>", {
+    maxPdfBytes: limits.maxLocalPdfBytes,
+  });
   if (!info.isValidPdfHeader) {
-    return {
+    return withUntrustedContentMeta({
       ...info,
       backend: "pure-js-zlib",
       extractionStatus: "invalid_pdf",
       text: "",
-    };
+    });
   }
   if (info.isEncrypted) {
-    return {
+    return withUntrustedContentMeta({
       ...info,
       backend: "pure-js-zlib",
       extractionStatus: "encrypted_pdf",
       text: "",
-    };
+    });
+  }
+  if (safeBuf.length > limits.maxLocalPdfBytes) {
+    return withUntrustedContentMeta({
+      ...info,
+      backend: "pure-js-zlib",
+      extractionStatus: "resource_limit_exceeded",
+      errorCode: "ERR_PDF_FILE_TOO_LARGE",
+      resourceWarning: `Ukuran buffer PDF (${safeBuf.length} byte) melebihi batas ${limits.maxLocalPdfBytes} byte. Pecah dokumen atau naikkan ACHLYSIA_MAX_PDF_BYTES / --max-pdf-bytes bila dokumen tepercaya (peringatan: berisiko menaikkan pemakaian RAM).`,
+      skippedStreams: 0,
+      text: "",
+    });
   }
 
-  const raw = buf.toString("latin1");
+  const raw = safeBuf.toString("latin1");
   const inflatedStreams = [];
   const objStreamBodies = [];
   const cmapByObj = new Map();
   const allCmaps = [];
 
-  // 1. Decompress FlateDecode streams first so /ToUnicode CMaps and /ObjStm dicts are indexed
+  let totalStreamsSeen = 0;
+  let processedFlateStreams = 0;
+  let totalInflatedBytes = 0;
+  let skippedStreams = 0;
+  const skippedStreamReasons = {};
+  const skippedStreamDetails = [];
+  let resourceLimitHit = false;
+
+  const recordSkippedStream = (reason, detail) => {
+    skippedStreams++;
+    skippedStreamReasons[reason] = (skippedStreamReasons[reason] || 0) + 1;
+    if (reason !== "zlib_error") resourceLimitHit = true;
+    if (skippedStreamDetails.length < 25) {
+      skippedStreamDetails.push({ reason, ...detail });
+    }
+  };
+
+  // 1. Decompress FlateDecode streams first under bounded per-stream, cumulative, count & ratio caps
+  const streamRanges = [];
+  const maxRawStreamsScan = limits.maxPdfStreams * 5;
   const streamRe = /stream\r?\n([\s\S]*?)endstream/g;
   for (const m of raw.matchAll(streamRe)) {
+    totalStreamsSeen++;
     const startOffset = m.index ?? 0;
+    const endOffset = startOffset + m[0].length;
+    streamRanges.push([startOffset, endOffset]);
+    if (totalStreamsSeen > maxRawStreamsScan) {
+      recordSkippedStream("stream_count_limit", {
+        streamIndex: totalStreamsSeen,
+        maxRawStreamsScan,
+      });
+      break;
+    }
     const dictWindow = sliceStreamDictWindow(raw, startOffset);
     if (!/\/FlateDecode\b/.test(dictWindow)) continue;
     if (/\/Subtype\s*\/Image\b/i.test(dictWindow)) continue;
+    processedFlateStreams++;
+    if (processedFlateStreams > limits.maxPdfStreams) {
+      recordSkippedStream("stream_count_limit", {
+        streamIndex: totalStreamsSeen,
+        processedFlateStreams,
+        maxPdfStreams: limits.maxPdfStreams,
+      });
+      break;
+    }
     const rawStreamStr = m[1];
     const trimmedStreamStr = rawStreamStr.replace(/\r?\n$/, "");
-    let inflated = null;
+    const remainingTotal = limits.maxPdfTotalInflatedBytes - totalInflatedBytes;
+    if (remainingTotal <= 0) {
+      recordSkippedStream("total_inflate_limit", {
+        streamIndex: totalStreamsSeen,
+        compressedBytes: trimmedStreamStr.length,
+        totalInflatedBytes,
+        maxTotalInflatedBytes: limits.maxPdfTotalInflatedBytes,
+      });
+      continue;
+    }
+    const maxOutputLength = Math.min(limits.maxPdfStreamInflatedBytes, remainingTotal);
+
+    let inflatedBuf = null;
+    let usedCompressedBytes = trimmedStreamStr.length;
+    let hitOutputLimit = false;
     for (const candidateStr of [trimmedStreamStr, rawStreamStr]) {
       try {
-        inflated = zlib.inflateSync(Buffer.from(candidateStr, "latin1")).toString("latin1");
+        inflatedBuf = zlib.inflateSync(Buffer.from(candidateStr, "latin1"), {
+          maxOutputLength,
+        });
+        usedCompressedBytes = candidateStr.length;
         break;
-      } catch {
-        // Retry without trimming trailing newline if needed
+      } catch (zErr) {
+        if (
+          zErr?.code === "ERR_BUFFER_TOO_LARGE" ||
+          /Cannot create a Buffer larger than/i.test(zErr?.message || "")
+        ) {
+          hitOutputLimit = true;
+          usedCompressedBytes = candidateStr.length;
+          break;
+        }
       }
     }
-    if (inflated === null) continue;
+    if (hitOutputLimit) {
+      const reason =
+        remainingTotal < limits.maxPdfStreamInflatedBytes
+          ? "total_inflate_limit"
+          : "stream_output_limit";
+      recordSkippedStream(reason, {
+        streamIndex: totalStreamsSeen,
+        compressedBytes: usedCompressedBytes,
+        maxOutputLength,
+      });
+      continue;
+    }
+    if (inflatedBuf === null) {
+      recordSkippedStream("zlib_error", {
+        streamIndex: totalStreamsSeen,
+        compressedBytes: usedCompressedBytes,
+      });
+      continue;
+    }
+    const compDenom = Math.max(1, usedCompressedBytes);
+    const ratio = inflatedBuf.length / compDenom;
+    if (
+      inflatedBuf.length > limits.maxPdfCompressionMinCheckBytes &&
+      ratio > limits.maxPdfCompressionRatio
+    ) {
+      recordSkippedStream("compression_ratio_limit", {
+        streamIndex: totalStreamsSeen,
+        compressedBytes: usedCompressedBytes,
+        inflatedBytes: inflatedBuf.length,
+        ratio: Number(ratio.toFixed(1)),
+        maxCompressionRatio: limits.maxPdfCompressionRatio,
+      });
+      continue;
+    }
+
+    totalInflatedBytes += inflatedBuf.length;
+    const inflated = inflatedBuf.toString("latin1");
     const objMatches = [...dictWindow.matchAll(/(\d+)\s+\d+\s+obj\b/g)];
     const objNum = objMatches.length > 0 ? objMatches[objMatches.length - 1][1] : null;
     const cmap = parseToUnicodeCmap(inflated);
@@ -995,9 +1146,23 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
   const pageSegments = [];
 
   // 2. Collect uncompressed BT...ET blocks outside streams and inside unfiltered plain streams
-  const rawOutsideStreams = raw.replace(/stream\r?\n[\s\S]*?endstream/g, "\n");
+  let outsideCursor = 0;
+  const outsideChunks = [];
+  for (const [sStart, sEnd] of streamRanges) {
+    if (sStart > outsideCursor) {
+      outsideChunks.push(raw.slice(outsideCursor, sStart));
+    }
+    outsideCursor = sEnd;
+  }
+  if (outsideCursor < raw.length) {
+    outsideChunks.push(raw.slice(outsideCursor));
+  }
+  const rawOutsideStreams = outsideChunks.join("\n");
   const directBlocks = extractPositionedTextObjects(rawOutsideStreams);
+  let unfilteredScanned = 0;
   for (const m of raw.matchAll(streamRe)) {
+    unfilteredScanned++;
+    if (unfilteredScanned > limits.maxPdfStreams) break;
     const startOffset = m.index ?? 0;
     const dictWindow = sliceStreamDictWindow(raw, startOffset);
     if (/\/Filter\b/.test(dictWindow)) continue;
@@ -1027,6 +1192,8 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
         segmentsTotal: pageSegments.length,
         segmentsSelected: 0,
         toUnicodeCmapsFound: allCmaps.length,
+        skippedStreams,
+        ...(skippedStreams > 0 ? { skippedStreamReasons, skippedStreamDetails } : {}),
       },
       opts,
       maxPageCount
@@ -1048,50 +1215,86 @@ export function extractPdfTextFromBuffer(buf, opts = {}) {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
+  const resourceWarning = resourceLimitHit
+    ? `Sebagian atau seluruh stream PDF dilewati karena melampaui anggaran sumber daya (${Object.entries(skippedStreamReasons)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(", ")}). Gunakan --pages/--section atau naikkan env ACHLYSIA_MAX_PDF_STREAM_BYTES / ACHLYSIA_MAX_PDF_INFLATE_BYTES hanya untuk dokumen tepercaya (peringatan: berisiko menaikkan RAM).`
+    : null;
+
   return finalizeExtractedOutput(
     rawText,
     info,
     "pure-js-zlib",
     {
+      _resourceLimitHit: resourceLimitHit,
       segmentsTotal: pageSegments.length,
       segmentsSelected: selectedSegments.length,
       toUnicodeCmapsFound: allCmaps.length,
+      totalInflatedBytes,
+      skippedStreams,
+      ...(skippedStreams > 0 ? { skippedStreamReasons, skippedStreamDetails } : {}),
+      ...(resourceLimitHit ? { errorCode: "ERR_PDF_RESOURCE_LIMIT", resourceWarning } : {}),
       ...(pageWarning ? { pageWarning } : {}),
     },
     opts
   );
 }
 
-function tryPopplerPdftotext(resolvedPath, opts) {
+export function buildPopplerExecOptions(limits = resolveResourceLimits()) {
+  return {
+    encoding: "utf8",
+    timeout: limits.pdftotextTimeoutMs,
+    maxBuffer: limits.maxPdftotextOutputBytes,
+    stdio: ["ignore", "pipe", "pipe"],
+  };
+}
+
+function tryPopplerPdftotext(resolvedPath, opts, limits) {
   const args = ["-layout"];
   const range = parsePageRange(opts.pages);
   if (range) {
     args.push("-f", String(range.start), "-l", String(range.end));
   }
   args.push(resolvedPath, "-");
-  return execFileSync("pdftotext", args, {
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const execFn = opts._execFileSyncFn || execFileSync;
+  return execFn("pdftotext", args, buildPopplerExecOptions(limits));
 }
 
 export function extractPdfText(filePath, opts = {}) {
   const resolved = path.resolve(filePath);
-  if (!fs.existsSync(resolved)) {
+  const fsImpl = opts._fsImpl || fs;
+  if (!fsImpl.existsSync(resolved)) {
     throw new Error(`File not found: ${resolved}`);
   }
-  const buf = fs.readFileSync(resolved);
+  const stat = fsImpl.statSync(resolved);
+  if (!stat.isFile()) {
+    throw new Error(`Path is not a file: ${resolved}`);
+  }
+  const limits = resolveResourceLimits({
+    maxLocalPdfBytes: opts.maxPdfBytes,
+    maxPdfStreamInflatedBytes: opts.maxStreamInflatedBytes,
+    maxPdfTotalInflatedBytes: opts.maxInflateBytes,
+    maxPdfStreams: opts.maxPdfStreams,
+    maxPdfCompressionRatio: opts.maxPdfCompressionRatio,
+    pdftotextTimeoutMs: opts.pdftotextTimeoutMs,
+  });
+  if (stat.size > limits.maxLocalPdfBytes) {
+    throw createResourceLimitError(
+      "ERR_PDF_FILE_TOO_LARGE",
+      `Ukuran file PDF terlalu besar (${stat.size} byte melebihi batas ${limits.maxLocalPdfBytes} byte). Gunakan --pages/--section pada dokumen terpecah atau naikkan ACHLYSIA_MAX_PDF_BYTES / --max-pdf-bytes khusus dokumen tepercaya (peringatan: menaikkan batas meningkatkan pemakaian RAM/risiko OOM).`
+    );
+  }
+  const buf = fsImpl.readFileSync(resolved);
 
   if (!opts.pureJs) {
     try {
-      const info = inspectPdfBuffer(buf, resolved);
+      const info = inspectPdfBuffer(buf, resolved, { maxPdfBytes: limits.maxLocalPdfBytes });
       const range = parsePageRange(opts.pages);
       if (range && info.estimatedPages && range.start > info.estimatedPages) {
         return buildPageOutOfRangePayload(info, "pdftotext", {}, opts, info.estimatedPages);
       }
       if (info.isValidPdfHeader && !info.isEncrypted) {
-        const popplerText = normalizeLayoutText(tryPopplerPdftotext(resolved, opts));
+        const popplerText = normalizeLayoutText(tryPopplerPdftotext(resolved, opts, limits));
         const pageWarning =
           range && info.estimatedPages && range.end > info.estimatedPages
             ? `Requested page range "${opts.pages}" exceeds document page count (${info.estimatedPages}); clamped to ${range.start}-${info.estimatedPages}.`
@@ -1108,7 +1311,7 @@ export function extractPdfText(filePath, opts = {}) {
         }
       }
     } catch {
-      // pdftotext not installed or failed; fall back to pure-JS extractor
+      // pdftotext not installed, timed out, or failed; fall back to bounded pure-JS extractor
     }
   }
 
@@ -1128,7 +1331,8 @@ if (isDirectRun) {
       if (opts.format === "text") {
         if (result.extractionStatus === "extracted_ok") {
           if (result.pageWarning) console.error(result.pageWarning);
-          console.log(result.text);
+          if (result.resourceWarning) console.error(result.resourceWarning);
+          console.log(`${UNTRUSTED_CONTENT_TEXT_BANNER}\n\n${result.text}`);
         } else if (result.extractionStatus === "section_not_found") {
           console.error(
             result.sectionWarning || `Requested section "${result.sectionRequested}" was not found.`
@@ -1139,6 +1343,9 @@ if (isDirectRun) {
             result.pageWarning || `Requested page range "${result.pagesRequested}" exceeds PDF page count.`
           );
           process.exitCode = 2;
+        } else if (result.extractionStatus === "resource_limit_exceeded") {
+          console.error(result.resourceWarning || `Extraction exceeded resource limits (${result.errorCode}).`);
+          process.exitCode = 2;
         } else {
           console.error(`Extraction status: ${result.extractionStatus} (${result.recommendedAction})`);
           process.exitCode = 2;
@@ -1146,6 +1353,9 @@ if (isDirectRun) {
       } else {
         console.log(JSON.stringify(result, null, 2));
         if (result.extractionStatus === "invalid_pdf") {
+          process.exitCode = 2;
+        } else if (result.extractionStatus === "resource_limit_exceeded") {
+          console.error(result.resourceWarning || `Extraction exceeded resource limits (${result.errorCode}).`);
           process.exitCode = 2;
         } else if (result.extractionStatus === "section_not_found") {
           console.error(
@@ -1163,7 +1373,12 @@ if (isDirectRun) {
       }
     }
   } catch (err) {
-    console.error(JSON.stringify({ error: err?.message || String(err) }));
-    process.exitCode = 1;
+    console.error(
+      JSON.stringify({
+        ...(err?.code ? { code: err.code } : {}),
+        error: err?.message || String(err),
+      })
+    );
+    process.exitCode = err?.isResourceLimitError ? 2 : 1;
   }
 }

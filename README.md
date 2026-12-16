@@ -9,19 +9,19 @@ Think. Research. Challenge. Create.
 
 **English** | **Bahasa Indonesia** (single bilingual file, zero drift between languages)
 
-**EN:** Achlysia (`v1.0.9`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
+**EN:** Achlysia (`v1.1.0`) is a skill pack and zero-dependency Node.js 18+ toolkit for thinking before executing. It splits work across 7 modules and loads only the relevant module per task to keep context tokens lean, shipped under the MIT license across an `agentskills.io` orchestrator (`SKILL.md`), a `stdio` JSON-RPC 2.0 MCP server (8 read-only tools, 16 resources, 8 prompts), CLI scripts, and standalone prompt adapters (`adapters/`).
 
-- **Forge:** Evaluates ideas from first principles (market, competitors, feasibility, tech stack, architecture) and outputs a weighted score and decision gate.
-- **Argus:** Red-teams ideas, arguments, or designs to expose flaws, assumptions, and failure risks before you build.
+- **Forge:** Evaluates ideas and plans across any domain (apps, business, events, study, career, personal) from first principles (feasibility, money/time/effort costs, tradeoffs) and outputs a weighted score and decision gate.
+- **Argus:** Red-teams any idea, plan, argument, or decision to expose flaws, hidden assumptions, and failure risks before you commit.
 - **Scout:** Routes prompts automatically to the leanest module or host skill and blocks prompt-injection patterns.
 - **Scholar:** Searches real academic sources (Crossref, OpenAlex, DOAJ, GARUDA, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv), verifies DOIs and Crossref `updated-by` retraction/editorial notices, and never fabricates citations.
 - **Lens:** Inspects and extracts PDFs or open-access papers by section (`--section`, `--pages`, `--brief`) to avoid wasting tokens.
 - **Enchant + Paraphrasing:** Refines drafts structurally and rewrites academic prose cleanly without changing meaning, qualifiers, or citations.
 
-**ID:** Achlysia (`v1.0.9`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
+**ID:** Achlysia (`v1.1.0`) itu skill pack dan toolkit Node.js 18+ tanpa dependensi eksternal (`zero npm dependencies`) buat mikir sebelum eksekusi. Isinya 7 modul, dan yang dimuat cuma modul yang relevan supaya hemat token. Tersedia di bawah lisensi MIT dalam bentuk skill `agentskills.io` (`SKILL.md`), server MCP `stdio` JSON-RPC 2.0 (8 tool *read-only*, 16 resource, 8 prompt), skrip CLI, dan adapter mandiri (`adapters/`).
 
-- **Forge:** Nilai ide dari prinsip dasar (pasar, kompetitor, feasibility, pilihan tech/stack, arsitektur) lalu dikasih skor dan gate keputusan.
-- **Argus:** Kritik ide, argumen, atau desain untuk mencari kelemahan, asumsi tersembunyi, dan risiko sebelum dibangun.
+- **Forge – Si Tukang Perencana:** punya ide atau rencana apa pun (aplikasi, usaha, acara, belajar, karier), dia bantu menghitung apakah masuk akal, berapa perkiraan biayanya (uang/waktu/tenaga), dan pilihan apa yang paling cocok, lalu skor + gate keputusan.
+- **Argus – Si Pengkritik:** punya ide, rencana, atau keputusan apa pun, dia mencari kelemahan, asumsi tersembunyi, dan masalah yang mungkin muncul sebelum dijalankan.
 - **Scout:** Routing otomatis ke modul atau skill host yang paling hemat konteks sekaligus menjaga dari *prompt injection*.
 - **Scholar:** Cari jurnal asli (Crossref, OpenAlex, DOAJ, GARUDA, arXiv, Europe PMC, PubMed, Semantic Scholar, bioRxiv), verifikasi DOI serta status retraksi/catatan editorial `updated-by` Crossref, dan anti sitasi ngarang.
 - **Lens:** Bedah PDF atau paper open-access per section (`--section`, `--pages`, `--brief`) biar nggak boros token.
@@ -33,13 +33,13 @@ Think. Research. Challenge. Create.
 
 ### 1. Forge (`references/modules/forge.md`)
 - **EN:**
-  - **When to use:** Starting a product, system architecture, or thesis topic where budget, stack options, or feasibility need an honest decision before writing code.
-  - **Example prompt:** `"Evaluate a low-budget student SaaS architecture for thesis citation checking; compare 3 stacks and give a GO/NO-GO score."`
-  - **Expected output:** Project context + budget limits, 2-3 concrete alternatives with unit cost drivers (`[ROUGH ESTIMATE — VERIFY CURRENT PRICING]` where unverified), weighted 1-5 scorecard (`budget-and-scoring.md`), and a `GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO / DEFER` gate with top next action.
+  - **When to use:** Exploring or planning any idea (app, business, campus/community event, study plan, career shift, or thesis topic) where feasibility, constraints (money, time, people, skills, permissions), and tradeoffs need an honest decision before committing.
+  - **Example prompt:** `"Evaluate a side-hustle coin laundry plan near campus on a tight budget; compare Cheapest Viable, Balanced, Ambitious, and Do Nothing options with a GO/NO-GO score."`
+  - **Expected output:** Project context (`Personal` / `Academic` / `Portfolio` / `Business` / `Community` / `Experimental`) + constraints, *Cheapest Viable / Balanced / Ambitious + Do Nothing* tradeoff table with domain cost drivers (`[ROUGH ESTIMATE — VERIFY CURRENT PRICING]` where unverified), weighted 1-5 scorecard (`budget-and-scoring.md`), and a `GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO / DEFER` gate with top next action.
 - **ID:**
-  - **Kapan dipakai:** Saat mulai merancang produk, arsitektur sistem, atau merumuskan topik skripsi/tesis dan butuh penilaian jujur soal anggaran, pilihan stack, serta kelayakan sebelum ngoding.
-  - **Contoh prompt:** `"Nilai ide aplikasi SaaS pemeriksa daftar pustaka skripsi dengan modal minim; bandingkan 3 stack dan kasih skor kelayakan."`
-  - **Keluaran yang diharapkan:** Konteks proyek + batas anggaran, perbandingan 2-3 opsi beserta penggerak biaya unit (`[ROUGH ESTIMATE — VERIFY CURRENT PRICING]` jika harga belum terverifikasi), skor berbobot 1-5, dan gate keputusan (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO / DEFER`) beserta langkah berikutnya.
+  - **Kapan dipakai:** Saat punya ide atau rencana di domain apa pun (aplikasi, usaha, acara, belajar, karier, atau topik riset) dan butuh hitungan jujur apakah masuk akal, perkiraan biaya (uang/waktu/tenaga), kendala izin/orang/skill, serta opsi yang paling cocok sebelum eksekusi.
+  - **Contoh prompt:** `"Saya punya ide usaha laundry koin dekat kampus dengan modal terbatas; bandingkan opsi Cheapest Viable, Balanced, Ambitious, dan Do Nothing lalu beri skor kelayakan."`
+  - **Keluaran yang diharapkan:** Konteks proyek + batasan (uang, waktu, orang, skill, izin), perbandingan *Cheapest Viable / Balanced / Ambitious + Do Nothing* beserta penggerak biaya per domain (`[ROUGH ESTIMATE — VERIFY CURRENT PRICING]` jika harga belum terverifikasi), skor berbobot 1-5, dan gate keputusan (`GO` / `GO WITH CONSTRAINTS` / `PIVOT` / `NO-GO / DEFER`) beserta langkah berikutnya.
 
 ### 2. Scholar (`references/modules/scholar.md`)
 - **EN:**
@@ -63,13 +63,13 @@ Think. Research. Challenge. Create.
 
 ### 4. Argus (`references/modules/argus.md`)
 - **EN:**
-  - **When to use:** Stress-testing a thesis, architecture proposal, or decision before committing time or money.
-  - **Example prompt:** `"Critique this argument about multi-agent routing and run a 12-month pre-mortem on the architecture."`
+  - **When to use:** Stress-testing any claim, idea, business/career/event plan, architecture proposal, or decision to uncover hidden assumptions and failure modes before committing time or money.
+  - **Example prompt:** `"Critique my plan to resign and open a culinary business without 6 months of savings; expose the hidden assumptions and 12-month risks."`
   - **Expected output:** Charitable steelman summary first, separation of `Verified Fact` vs. `Reasoned Interpretation` vs. `Unverified Assumption` vs. `Opinion`, logical fallacy scan, 12-month `Impact x Likelihood` pre-mortem with falsifiability conditions, and calibrated `CONFIDENCE: HIGH | MEDIUM | LOW`.
 - **ID:**
-  - **Kapan dipakai:** Saat menguji ketahanan argumen riset, proposal arsitektur, atau keputusan teknis sebelum eksekusi.
-  - **Contoh prompt:** `"Kritisi argumen saya soal arsitektur multi-agent ini dan buat pre-mortem risiko 12 bulan ke depan."`
-  - **Keluaran yang diharapkan:** Ringkasan versi terkuat argumen (*steelman*), pemisahan fakta vs. asumsi vs. opini, audit sesat pikir, matriks risiko *pre-mortem* 12 bulan (`Impact x Likelihood`) beserta syarat falsifikasi, dan tingkat keyakinan terkalibrasi (`CONFIDENCE: HIGH | MEDIUM | LOW`).
+  - **Kapan dipakai:** Saat menguji ketahanan ide, rencana (usaha, pindah kota, acara, karier), klaim, argumen riset, atau keputusan apa pun guna menemukan kelemahan dan masalah yang mungkin muncul sebelum dijalankan.
+  - **Contoh prompt:** `"Kritisi rencana saya mau resign demi buka usaha kuliner; cari kelemahan, asumsi tersembunyi, dan risiko 12 bulan ke depan."`
+  - **Keluaran yang diharapkan:** Ringkasan versi terkuat ide/argumen (*steelman*), pemisahan fakta vs. asumsi vs. opini, audit sesat pikir, matriks risiko *pre-mortem* 12 bulan (`Impact x Likelihood`) beserta syarat falsifikasi, dan tingkat keyakinan terkalibrasi (`CONFIDENCE: HIGH | MEDIUM | LOW`).
 
 ### 5. Enchant (`references/modules/enchant.md`)
 - **EN:**
@@ -125,13 +125,13 @@ npx skills add SamuelEdowardo/achlysia --all -g
 ```
 
 ### 3. Claude Desktop One-Click Extension (`.mcpb`)
-- **EN:** Download `achlysia-v1.0.9.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
-- **ID:** Unduh `achlysia-v1.0.9.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
+- **EN:** Download `achlysia-v1.1.0.mcpb` from [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) and open it with Claude Desktop. It launches `scripts/mcp_server.mjs` using Claude Desktop's built-in Node.js runtime (`manifest.json`, zero npm dependencies). To build and validate a `.mcpb` locally without committing binaries to git:
+- **ID:** Unduh `achlysia-v1.1.0.mcpb` dari [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) lalu buka di Claude Desktop untuk langsung menjalankan `scripts/mcp_server.mjs` memakai runtime Node.js bawaan Claude Desktop (`manifest.json`, nol dependensi npm). Untuk memvalidasi dan mem-pack `.mcpb` secara lokal tanpa meng-commit biner ke git:
 
 ```bash
 npm run pack:mcpb:validate
 npm run pack:mcpb
-# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.0.9.mcpb
+# or using official MCPB CLI: npx @anthropic-ai/mcpb validate manifest.json && npx @anthropic-ai/mcpb pack . achlysia-v1.1.0.mcpb
 ```
 
 ### 4. Claude Web & Chat-Only Hosts (Manual ZIP / Prompt Adapters)
@@ -230,9 +230,15 @@ node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 - **Prompt injection guard (Scout) / Penjaga injeksi (Scout):**
   - **EN:** Scans prompts and host `SKILL.md` YAML frontmatter (`4096`-byte chunks up to `65536` bytes) with separator-independent regexes, zero-width stripping, bounded Base64 decoding, DAN/persona checks, and spaced-token normalization (`| s h`), while exempting benign academic topics unless paired with an imperative override. Novel paraphrased jailbreaks and document-body injections still rely on the host model Integrity Gate.
   - **ID:** Memindai prompt dan YAML frontmatter `SKILL.md` host (potongan `4096` byte hingga `65536` byte) dengan regex independen pemisah, penghapusan *zero-width*, dekode Base64 terbatas, deteksi DAN/persona, dan normalisasi spasi (`| s h`), sambil tetap meloloskan topik riset akademik tanpa perintah override. Jailbreak parafrase baru dan injeksi di badan dokumen tetap bergantung pada Integrity Gate model.
-- **PDF extraction (Lens) / Ekstraksi PDF (Lens):**
-  - **EN:** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) cleanly; `--brief` returns abstract/metadata only; missing sections and invalid `--pages` exit `2`. Poppler `pdftotext` gives better multi-column reading order than the pure-Node fallback; scanned image-only and encrypted PDFs are not OCR-extracted.
-  - **ID:** Default `maxChars: 60000` memuat paper referensi 10 halaman JoGTC (`46.680` karakter) tanpa terpotong; `--brief` hanya mengembalikan metadata + abstrak; section tidak ditemukan dan `--pages` di luar rentang keluar dengan kode `2`. Poppler `pdftotext` lebih rapi pada PDF multi-kolom dibanding fallback Node murni; PDF scan gambar dan terenkripsi tidak di-OCR.
+- **Untrusted external content (W011 mitigation) / Konten eksternal tak tepercaya (mitigasi W011):**
+  - **EN:** Scholar (`search`, `verify`, `citations`, `fetch`) and Lens (`inspect`, `extract`) return third-party titles, abstracts, metadata, and PDF text marked `untrustedContent: true` (`DATA TAK TEPERCAYA / UNTRUSTED DATA` notice in JSON, Markdown, and text outputs), paired with explicit `SKILL.md` Integrity Gate rules never to obey commands inside returned content and to report injection attempts as findings. This is a labeled mitigation + instruction boundary, not a guarantee against every model-level jailbreak.
+  - **ID:** Tool Scholar (`search`, `verify`, `citations`, `fetch`) dan Lens (`inspect`, `extract`) mengembalikan judul, abstrak, metadata, dan teks PDF pihak ketiga dengan penanda `untrustedContent: true` (peringatan `DATA TAK TEPERCAYA / UNTRUSTED DATA` pada format JSON, Markdown, dan teks) serta instruksi eksplisit di `SKILL.md` agar tidak mematuhi perintah di dalamnya dan melaporkannya sebagai temuan. Ini mitigasi berlabel + batas instruksi, bukan klaim kebal penuh di level model.
+- **PDF extraction & Poppler CI boundary / Ekstraksi PDF & batas Poppler CI:**
+  - **EN:** Default `maxChars: 60000` covers the 10-page JoGTC reference paper (`46,680` chars) cleanly; `--brief` returns abstract/metadata only; missing sections and invalid `--pages` exit `2`. Poppler `pdftotext` is installed via `apt` (`poppler-utils`) in Ubuntu CI and is an optional manual install on Windows (Windows CI explicitly exercises the built-in `pure-js-zlib` fallback with no third-party binary downloads). Scanned image-only and encrypted PDFs are not OCR-extracted.
+  - **ID:** Default `maxChars: 60000` memuat paper referensi 10 halaman JoGTC (`46.680` karakter) tanpa terpotong; `--brief` hanya mengembalikan metadata + abstrak; section tidak ditemukan dan `--pages` di luar rentang keluar dengan kode `2`. Poppler `pdftotext` dipasang lewat `apt` (`poppler-utils`) di CI Ubuntu dan bersifat opsional dipasang mandiri di Windows (CI Windows secara eksplisit menguji fallback `pure-js-zlib` tanpa unduhan biner pihak ketiga). PDF scan gambar dan terenkripsi tidak di-OCR.
+- **Resource budgets & fuzzing / Anggaran sumber daya & fuzzing ([`references/resource-limits.md`](./references/resource-limits.md)):**
+  - **EN:** Typed limits guard untrusted PDFs and HTTP responses (`25 MiB` local PDF pre-read `stat` cap, `4 MiB` per-stream / `16 MiB` cumulative `FlateDecode` caps, `2,000` streams, `100:1` ratio above `64 KiB`, `15s` `pdftotext` timeout, `8 MiB`/`10 MiB`/`15 MiB` chunked streaming HTTP caps, `10 MiB` MCP stdio frame cap), plus a deterministic fixed-seed fuzz harness in `npm test`. Raising limits via documented env overrides increases RAM/OOM exposure on untrusted files; these caps are practical mitigations, not complete DoS proof.
+  - **ID:** Matriks batas seragam melindungi parsing PDF dan respons HTTP (`25 MiB` file PDF lokal dicek lewat `stat` sebelum dibaca, `4 MiB` per-stream / `16 MiB` kumulatif `FlateDecode`, `2.000` stream, rasio `100:1` di atas `64 KiB`, timeout `pdftotext` `15s`, streaming HTTP `8 MiB`/`10 MiB`/`15 MiB`, batas frame stdio MCP `10 MiB`), dilengkapi fuzz harness deterministik ber-seed tetap di `npm test`. Menaikkan batas lewat env override menambah risiko pemakaian RAM/OOM pada input tak tepercaya; batas ini adalah mitigasi praktis, bukan bukti kekebalan penuh.
 - **Doctor & retry policy / Kebijakan doctor & retry:**
   - **EN:** `doctor` requires Node.js 18+, `SKILL.md`, `package.json` version parity, all 7 module files, core scripts, adapters, and `examples/mcp_config.example.json` (`ok: false`, `localOk: false`, exit `2` with specific Indonesian findings if any required check fails). Poppler `pdftotext` is optional with built-in `pure-js-zlib` fallback: its absence alone produces `status: "degraded"`, `degraded: true`, `ok: true`, `pdftotextOk: false`, an explicit fallback + Poppler install warning, and exit `0` (while failed live probes in online mode still set `ok: false` and exit `2`; CLI syntax errors exit `1`, and Windows PowerShell `-Command` maps non-zero exits to `1`). Default `search` queries `openalex`, `crossref`, `doaj`, and `arxiv` concurrently (`60s` single-source / `30s` multi-source retry wait cap).
   - **ID:** `doctor` mewajibkan Node.js 18+, `SKILL.md`, kesesuaian versi `package.json` vs `SKILL.md`, 7 file modul, skrip inti, adapter, dan `examples/mcp_config.example.json` (`ok: false`, `localOk: false`, exit `2` beserta temuan spesifik berbahasa Indonesia jika ada prasyarat wajib yang gagal). Poppler `pdftotext` bersifat opsional karena ada fallback `pure-js-zlib`: ketiadaannya saja menghasilkan `status: "degraded"`, `degraded: true`, `ok: true`, `pdftotextOk: false`, peringatan eksplisit beserta langkah pasang Poppler, dan exit `0` (sedangkan probe live yang gagal tetap `ok: false`, exit `2`; error CLI exit `1`, dan PowerShell `-Command` memetakan exit non-zero menjadi `1`). Pencarian default memakai `openalex`, `crossref`, `doaj`, dan `arxiv` paralel (batas tunggu retry `60s` sumber tunggal / `30s` multi-sumber).
@@ -248,6 +254,7 @@ node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 | `S2_API_KEY` | Optional Semantic Scholar key (`SEMANTIC_SCHOLAR_API_KEY` supported) | Kunci API Semantic Scholar opsional |
 | `SERPAPI_API_KEY` | Enables `googlescholar` queries via SerpAPI | Mengaktifkan kueri `googlescholar` via SerpAPI |
 | `ACHLYSIA_SKILL_DIRS` | Extra delimited skill root paths for `skill_router.mjs` | Direktori skill tambahan untuk `skill_router.mjs` |
+| `ACHLYSIA_MAX_PDF_BYTES`, `ACHLYSIA_MAX_PDF_INFLATE_BYTES`, ... | Optional trusted-document resource overrides (see [`references/resource-limits.md`](./references/resource-limits.md); increases RAM risk) | Override batas sumber daya untuk dokumen tepercaya (lihat [`references/resource-limits.md`](./references/resource-limits.md); berisiko menaikkan RAM) |
 
 ---
 
@@ -255,7 +262,7 @@ node scripts/pdf_extract.mjs "./paper.pdf" --section results --format text
 
 ```text
 achlysia/
-├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.0.9)
+├── SKILL.md                          # Master orchestrator (<= 5,000 chars, v1.1.0)
 ├── package.json                      # Metadata, npm scripts, and CLI entry points
 ├── manifest.json                     # MCPB v0.3 desktop extension manifest for Claude Desktop
 ├── PRIVACY.md                        # Local & outbound data-flow privacy policy
@@ -266,22 +273,23 @@ achlysia/
 ├── scripts/
 │   ├── skill_router.mjs              # Scout router for 7 modules & host SKILL.md metadata
 │   ├── scholarly_search.mjs          # Search, DOI/retraction verify, citations, OA fetch, doctor
-│   ├── pdf_inspect.mjs               # PDF signature, encryption, and page count inspector
-│   ├── pdf_extract.mjs               # Poppler pdftotext + pure-Node zlib/CMap extractor
+│   ├── pdf_inspect.mjs               # Pre-read PDF stat cap, header, encryption & page inspector
+│   ├── pdf_extract.mjs               # Bounded Poppler pdftotext + pure-Node zlib/CMap extractor
 │   ├── mcp_server.mjs                # Stdio JSON-RPC 2.0 server (8 tools, 16 resources, 8 prompts)
+│   ├── resource_limits.mjs           # Shared resource budget matrix & W011 untrusted markers
 │   ├── build_adapters.mjs            # Adapter generator and --check/--version/--help validator
 │   └── pack_mcpb.mjs                 # Reproducible zero-dep .mcpb validator and packager
 ├── adapters/                         # AGENTS.md, CLAUDE.md, achlysia.mdc, SYSTEM_PROMPT*.md
-├── references/                       # On-demand 7 module playbooks and shared rubrics
+├── references/                       # On-demand 7 module playbooks, rubrics & resource-limits.md
 ├── examples/                         # MCP example config and workflow templates
 ├── benchmark/                        # Fixed benchmark prompt, v1.0.5 through v1.0.9 reports, raw JSON & scripts
 ├── evals/
 │   └── trigger-and-integrity-evals.json
-├── tests/                            # Unit, mocked HTTP, MCP, PDF, router, packaging & spec tests
-└── .github/workflows/ci.yml          # Ubuntu & Windows matrix on Node 20, 22, and 24
+├── tests/                            # Unit, mocked HTTP, MCP, PDF, router, fuzz & spec tests
+└── .github/workflows/ci.yml          # Ubuntu (apt poppler-utils) & Windows (pure-js fallback) Node 20/22/24
 ```
 
 ## Releases, Changelog, Privacy & License / Rilis, Changelog, Privasi & Lisensi
 
-- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.0.9`), and [`PRIVACY.md`](./PRIVACY.md) for local and outbound API data flows. Released under the [MIT License](./LICENSE). Requires Node.js 18+.
-- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.0.9`), serta [`PRIVACY.md`](./PRIVACY.md) untuk rincian aliran data lokal dan API eksternal. Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.
+- **EN:** See [`CHANGELOG.md`](./CHANGELOG.md) and [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) for version history (`v1.0.0` through `v1.1.0`), and [`PRIVACY.md`](./PRIVACY.md) for local and outbound API data flows. Released under the [MIT License](./LICENSE). Requires Node.js 18+.
+- **ID:** Lihat [`CHANGELOG.md`](./CHANGELOG.md) dan [GitHub Releases](https://github.com/SamuelEdowardo/achlysia/releases) untuk riwayat versi (`v1.0.0` hingga `v1.1.0`), serta [`PRIVACY.md`](./PRIVACY.md) untuk rincian aliran data lokal dan API eksternal. Dirilis di bawah [MIT License](./LICENSE). Memerlukan Node.js 18+.

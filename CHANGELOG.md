@@ -2,6 +2,18 @@
 
 All notable changes to Achlysia are documented in this file.
 
+## [1.1.0] - 2026-12-16
+
+Minor release generalizing **Forge** and **Argus** to handle ideas, plans, and decisions in any domain alongside Snyk W011/W012 mitigations, bounded PDF/HTTP resource budgets, and deterministic zero-dependency fuzz testing. Zero npm dependencies preserved.
+
+### Changed
+- **General-domain Forge & Argus (EN / ID):** Expanded `references/modules/forge.md`, `references/modules/argus.md`, `references/budget-and-scoring.md`, `SKILL.md`, `scripts/skill_router.mjs`, and `README.md` beyond software-only planning so **Forge** covers any domain (apps, business, events, study, career, community, personal) with money/time/people/skill/permission constraints and *Cheapest Viable / Balanced / Ambitious + Do Nothing* options, and **Argus** stress-tests claims, ideas, plans, and decisions in any domain. / Memperluas **Forge** & **Argus** ke ide, rencana, dan keputusan domain umum sekaligus menjaga prompt coding rutin tetap tidak aktif.
+- **CI Poppler boundary (W012):** Removed the third-party Windows Poppler ZIP download step from `.github/workflows/ci.yml`. Windows CI explicitly tests the built-in `pure-js-zlib` Lens fallback (user Poppler install on Windows remains optional), while Ubuntu CI keeps `poppler-utils` via `apt`. / Menghapus unduhan ZIP Poppler pihak ketiga di CI Windows; fallback `pure-js-zlib` diuji eksplisit di Windows dan `pdftotext` tetap diuji via `apt` di Ubuntu.
+
+### Security & Resilience
+- **Untrusted external-content labeling (W011 mitigation):** Scholar (`search`, `verify`, `citations`, `fetch`) and Lens (`inspect`, `extract`) now label third-party payloads with `untrustedContent: true` and `DATA TAK TEPERCAYA / UNTRUSTED DATA` notices across JSON, Markdown, and text outputs (`SKILL.md` Integrity Gate explicitly forbids following commands inside returned text and instructs reporting injection attempts as findings). Labeled mitigation only; does not claim elimination of model-level indirect injection risks. / Penandaan eksplisit data tak-tepercaya pada keluaran Scholar/Lens plus aturan `SKILL.md` sebagai mitigasi berlabel, bukan penghapusan risiko penuh.
+- **PDF, HTTP & MCP resource budgets + fuzz harness:** Added [`scripts/resource_limits.mjs`](./scripts/resource_limits.mjs) and [`references/resource-limits.md`](./references/resource-limits.md) enforcing pre-read `stat` local PDF limits (`25 MiB`), `zlib.inflateSync` `maxOutputLength` per-stream (`4 MiB`) and cumulative (`16 MiB`) caps, stream count (`2,000`) & ratio (`100:1` above `64 KiB`) skips (`skippedStreams`), `pdftotext` execution timeout (`15s`), chunked streaming HTTP body limits (`8 MiB`/`10 MiB`/`15 MiB`), stdio MCP message caps (`10 MiB`), documented env overrides with RAM/OOM risk warnings, and deterministic zero-dependency fuzzing (`tests/fuzz_harness.test.mjs`). Practical mitigations; does not prove immunity against every exhaustion vector or predict remote Snyk/M8ven re-scan results. / Matriks batas PDF/HTTP/MCP dan fuzz harness deterministik sebagai mitigasi praktis, bukan bukti kekebalan mutlak atau klaim hasil scan ulang Snyk/M8ven.
+
 ## [1.0.9] - 2026-12-14
 
 Patch release fixing the two documentation and diagnostics findings surfaced by the `v1.0.8` benchmark (`PRIVACY.md` frontmatter limit accuracy and `doctor` degraded vs hard-failure contract). Zero npm dependencies preserved; MCP tool names, dual-era protocol behavior, and `maxChars` default (`60000`) remain backward-compatible.
