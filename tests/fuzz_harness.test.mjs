@@ -37,6 +37,9 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_FUZZ_SEED = Number.parseInt(process.env.ACHLYSIA_FUZZ_SEED || "", 10) || 0x4143484c;
 const PER_INPUT_BUDGET_MS = 250;
+// Wall-clock hang guard covers observed Windows Azure VM multi-second preemption stalls
+// (CI run #31 job 153601360080 observed 2.9s-7.3s wall pauses on <15ms CPU tests #5, #7, #64).
+const PER_INPUT_MAX_WALL_MS = 15000;
 
 function createSeededRng(seed) {
   let state = seed >>> 0;
@@ -91,11 +94,24 @@ function mutateString(rng, seedStr, maxLen = 16384) {
   return mutateBytes(rng, Buffer.from(seedStr, "utf8"), maxLen).toString("utf8");
 }
 
-function assertWithinBudget(label, startMs) {
-  const elapsed = Date.now() - startMs;
+function startBudgetTimer() {
+  return {
+    cpu: process.cpuUsage(),
+    wallMs: Date.now(),
+  };
+}
+
+function assertWithinBudget(label, start) {
+  const cpu = process.cpuUsage(start.cpu);
+  const cpuMs = (cpu.user + cpu.system) / 1000;
+  const wallMs = Date.now() - start.wallMs;
   assert.ok(
-    elapsed <= PER_INPUT_BUDGET_MS,
-    `Fuzz target ${label} exceeded ${PER_INPUT_BUDGET_MS}ms per-input budget (${elapsed}ms)`
+    cpuMs <= PER_INPUT_BUDGET_MS,
+    `Fuzz target ${label} exceeded ${PER_INPUT_BUDGET_MS}ms per-input CPU budget (cpu=${cpuMs.toFixed(1)}ms, wall=${wallMs}ms)`
+  );
+  assert.ok(
+    wallMs <= PER_INPUT_MAX_WALL_MS,
+    `Fuzz target ${label} exceeded ${PER_INPUT_MAX_WALL_MS}ms wall-clock hang guard (wall=${wallMs}ms, cpu=${cpuMs.toFixed(1)}ms)`
   );
 }
 
@@ -114,7 +130,7 @@ test("Deterministic zero-dependency fuzz harness enforces bounded invariants acr
   const pdfSeeds = [fixturePdf, hostileSlashPdf, Buffer.from("%PDF-1.7\n1 0 obj << /Encrypt 2 0 R >>\n%%EOF", "latin1")];
   for (let i = 0; i < 40; i++) {
     const base = i < pdfSeeds.length ? pdfSeeds[i] : mutateBytes(rng, pdfSeeds[i % pdfSeeds.length], 32768);
-    const t0 = Date.now();
+    const t0 = startBudgetTimer();
     const inspected = inspectPdfBuffer(base, `fuzz-${i}.pdf`);
     assert.equal(typeof inspected.isValidPdfHeader, "boolean");
     const extracted = extractPdfTextFromBuffer(base, { filePath: `fuzz-${i}.pdf`, maxInflateBytes: 1024 * 1024 });
@@ -133,7 +149,7 @@ test("Deterministic zero-dependency fuzz harness enforces bounded invariants acr
       const dir = path.join(tmpFuzzRoot, `s-${i}`);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, "SKILL.md"), mutatedFm, "utf8");
-      const t0 = Date.now();
+      const t0 = startBudgetTimer();
       const parsed = parseSkillFrontmatter(mutatedFm);
       assert.ok(parsed === null || typeof parsed === "object");
       const inj = detectPromptInjectionInMetadata(mutatedFm, { allowAcademicFraming: true });
@@ -159,7 +175,7 @@ test("Deterministic zero-dependency fuzz harness enforces bounded invariants acr
   ];
   for (let i = 0; i < 40; i++) {
     const frameStr = i < rpcSeeds.length ? rpcSeeds[i] : mutateString(rng, rpcSeeds[i % rpcSeeds.length], 4096);
-    const t0 = Date.now();
+    const t0 = startBudgetTimer();
     const drained = drainStdioMessages(Buffer.from(frameStr, "utf8"), { maxMessageBytes: 2048 });
     assert.ok(Array.isArray(drained.messages));
     assert.ok(Buffer.isBuffer(drained.remainder));
@@ -182,7 +198,7 @@ test("Deterministic zero-dependency fuzz harness enforces bounded invariants acr
   const garudaSeed = `<div class="article-item"><a href="/documents/detail/1">Title</a><xmp class="subtitle-article">Jurnal (2025)</xmp><xmp class="abstract-article">Abstrak.</xmp></div>`;
   const unclosedAngleSoup = "<".repeat(20000) + " title";
   for (let i = 0; i < 35; i++) {
-    const t0 = Date.now();
+    const t0 = startBudgetTimer();
     const x = i === 0 ? unclosedAngleSoup : mutateString(rng, i % 2 === 0 ? arxivSeed : pubmedSeed, 8192);
     assert.ok(Array.isArray(parseArxivEntries(x)));
     assert.ok(Array.isArray(parsePubMedArticlesXml(x)));
@@ -205,7 +221,7 @@ test("Deterministic zero-dependency fuzz harness enforces bounded invariants acr
     { title: "}{Braces}{ Attack", authors: ["Ada, Lovelace"], year: 2026, verificationStatus: "VERIFIED_API" },
   ];
   for (let i = 0; i < 30; i++) {
-    const t0 = Date.now();
+    const t0 = startBudgetTimer();
     const mutatedItem =
       i < weirdItems.length
         ? weirdItems[i]
