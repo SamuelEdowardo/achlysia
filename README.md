@@ -7,6 +7,7 @@ Think. Research. Challenge. Create.
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![M8ven Score](https://m8ven.ai/badge/mcp/samueledowardo/achlysia)](https://m8ven.ai/mcp/samueledowardo/achlysia?s=readme)
 [![On MCP Radar](https://mcp.liqiwa.com/badge.svg)](https://mcp.liqiwa.com/s/SamuelEdowardo--achlysia.html)
+[![mdr](https://markdownregistry.com/badge/art_v7va3qrp6jbs4oqb.svg)](https://markdownregistry.com/a/art_v7va3qrp6jbs4oqb)
 
 ![Achlysia v1.1.0 CLI demo: general business-idea Forge routing, live DOI verification vs fake example DOI rejection, and 7 modular playbooks / Demo CLI Achlysia v1.1.0: routing ide usaha umum ke Forge, verifikasi DOI asli vs contoh sitasi palsu di Scholar, dan ringkasan 7 modul](./docs/assets/achlysia-demo.gif)
 
